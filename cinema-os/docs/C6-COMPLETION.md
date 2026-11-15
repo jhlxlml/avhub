@@ -23,7 +23,7 @@
 | 来源 | 当前证据与限制 |
 | --- | --- |
 | TMDB / DMM | 适配、审阅及持久化协议样本通过；无凭证探测为 401 / 400。成功联网验收按用户要求暂缓 |
-| JavDB | 真实搜索/详情解析、按详情番号重新检索后的三方番号一致已验证；尚未人工确认作品身份及下载实际图片。最新 HEAD 在直连/系统模式分别为 200 / 403 |
+| JavDB | 真实 Electron 已验证同一页面/标题及三方番号一致、一张实际封面缓存/解码、隔离收录、离线重启后记录与图片字节一致。未匹配用户原视频；不代表全部作品可用 |
 | JavBus | 原详情请求遇验证跳转；最新 HEAD 为直连 302、系统 200，不能据此声称详情成功 |
 | AVBase | 真实连接失败/重置；样本及真实 Electron 接入通过 |
 | MGStage | 实际请求 403；未发送年龄确认 Cookie；样本及真实 Electron 接入通过 |
@@ -37,6 +37,7 @@
 - `npm run cinema:test:scraper`：引擎及前端类型检查、46 项引擎测试、两套真实 Electron 桌面验收通过；19 张截图，无报告错误，测试窗口已关闭。
 - `npm run cinema:test`：40 项浏览器 UI harness 回归通过；它是组件回归，不替代桌面验收。
 - 桌面报告：`build/cinema-os/scraper-desktop-iKA7bZ/report.json` 与 `build/cinema-os/c6-desktop-jfSXvS/report.json`。包含批量、身份差异、缓存重启、Windows 加密、FC2、来源回退、候选预览、翻译/演员/剧集、别名、本地原字节图片、备份到新目录、代理设置及 608×400 布局。
+- 真实 JavDB 闭环：`build/cinema-os/c6-record-live-T681JL/report.json`，实际来源封面 157790 字节、800×534；隔离收录 1 条，重启读取零联网。通过真实 Electron 的窄 IPC 验证主进程链路，GUI 点击流程另由离线桌面验收覆盖。未使用 fixture 替换来源响应、未读取用户原媒体，也未声称人工确认本地文件身份。可用 `npm run cinema:test:scraper:record-live` 显式重跑，会下载一张来源封面及向新的测试 profile 写入记录。
 - 自定义 HTTP/SOCKS5 代理报告：`build/cinema-os/c6-proxy-live-uRiUGi/report.json`。测试后恢复直连并关闭 Electron 与本地代理；未修改系统代理。可用 `npm run cinema:test:scraper:proxy` 显式重跑，需要网络访问。
 - 联网报告：`build/cinema-os/c6-live-Z2JFIx/report.json`。仅固定来源 HEAD 与中性翻译，无凭证、无线上图片下载；不把它计为元数据成功验收。
 - 单元及桌面来源响应使用明确虚构 fixture，不冒充供应商实时数据。哈希与历史探测见 [C6-VERIFICATION.json](C6-VERIFICATION.json)。

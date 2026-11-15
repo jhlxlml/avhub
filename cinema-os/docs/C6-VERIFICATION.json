@@ -1,7 +1,7 @@
 {
-  "verifiedAt": "2026-11-15T13:21:19.250Z",
+  "verifiedAt": "2026-11-15T13:26:04.770Z",
   "status": "C6 engineering and local acceptance complete; third-party positive live acceptance conditional/deferred",
-  "sourceSha256": "5b577dfc8e33675bfcc21efc68793cfdd9ee0987637a8a68a82c647465633179",
+  "sourceSha256": "820e023bab975f9fc84431ca1d769b978a86f9513e47398313f2cc32c8a9ff53",
   "compiledEngineSha256": "4a8ffdf494ba888af6f8ae398a6180a4681dd34f97a4e7e91966fbe400262a4c",
   "engineTests": {
     "passed": 46,
@@ -113,7 +113,7 @@
       "identityMatchVerified": false
     }
   ],
-  "livePositiveScrapesScope": "Full identity-reviewed metadata + downloaded assets + persisted restart flow; JavDB public-page search/detail parsing is separately verified above",
+  "livePositiveScrapesScope": "Full human user-file identity review remains unverified; actual JavDB source-data/image/persistence round trip is separately verified in javdbLiveRoundTrip",
   "mdczReuseManifest": "cinema-os/vendor/mdcz/manifest.json",
   "liveNumberConsistencyProbe": {
     "report": "build/cinema-os/jav-metadata-probe-8A1sVy/report.json",
@@ -372,7 +372,7 @@
     "AVBase accessible detail and reviewed identity",
     "MGStage accessible detail and reviewed identity",
     "FC2 actual article detail and reviewed identity",
-    "JavDB human identity review and actual image download"
+    "JavDB human review against user-selected actual media; live image/persistence independently passed"
   ],
   "completionDocument": "cinema-os/docs/C6-COMPLETION.md",
   "customProxyAcceptance": {
@@ -414,5 +414,41 @@
     "status": "passed",
     "electronClosed": true,
     "proxyClosed": true
+  },
+  "javdbLiveRoundTrip": {
+    "report": "build/cinema-os/c6-record-live-T681JL/report.json",
+    "kind": "Real Electron JavDB source identity, one original image, isolated apply and offline restart; not user-file identity acceptance",
+    "at": "2026-11-15T13:25:06.804Z",
+    "credentialsSent": false,
+    "userMediaAccessed": false,
+    "humanIdentityReviewed": false,
+    "recordsApplied": 1,
+    "sourceImagesDownloaded": 1,
+    "errors": [],
+    "sourceIdentityReview": {
+      "provider": "javdb",
+      "sameSourcePage": true,
+      "sameTitle": true,
+      "numberStatus": "same",
+      "userFileMatchAsserted": false
+    },
+    "image": {
+      "role": "cover",
+      "bytes": 157790,
+      "sha256": "b5da876c460b66b2fd8011587d4633a1269c7a3b24decdbe0eb19683a46f397a",
+      "decoded": {
+        "width": 800,
+        "height": 534
+      }
+    },
+    "restartNetworkAttempts": 0,
+    "restartPreservesRecordAndOriginalImage": true,
+    "status": "passed",
+    "closed": true
+  },
+  "liveSourceRoundTripVerified": {
+    "provider": "javdb",
+    "status": "passed",
+    "scope": "Source page/title/number consistency, one original cover, isolated apply, byte-identical offline restart; not human user-file identity verification"
   }
 }

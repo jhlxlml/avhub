@@ -48,7 +48,9 @@ npm run cinema:scraper
 
 46 项引擎测试、两套真实 Electron 验收（19 张截图）及 40 项明确标记的浏览器 UI harness 回归通过。虚构协议样本与实际网络探测严格分开，完整记录见 [交付清单](C6-COMPLETION.md) 和 [验证 JSON](C6-VERIFICATION.json)。
 
-`npm run cinema:test:scraper` 运行类型检查、引擎测试、构建及两套 Electron 离线验收。可选 `npm run cinema:test:scraper:proxy` 验证真实 Electron 自定义 HTTP CONNECT 与 SOCKS5 转发，不解密 TLS，仅访问无凭证 TMDB configuration。可选 `node cinema-os/tests/scraper-c6-live.mjs` 做固定来源 HEAD 与中性翻译检查，不代表作品刮削成功。公开番号一致性探测说明仍见测试脚本 `scraper-public-metadata.mjs`。
+`npm run cinema:test:scraper` 运行类型检查、引擎测试、构建及两套 Electron 离线验收。可选 `npm run cinema:test:scraper:record-live` 通过真实 Electron 验证 JavDB 的来源页面/标题/番号一致、单张实际封面缓存与解码、独立收录及离线重启。仅写新的隔离测试 profile，不匹配用户视频；默认从合成查询发现候选，再按观察到的实际番号重查，不把发现阶段候选直接收录。报告只保存字段名及核对结果，不打印标题、演员或来源图片地址。
+
+可选 `npm run cinema:test:scraper:proxy` 验证真实 Electron 自定义 HTTP CONNECT 与 SOCKS5 转发，不解密 TLS，仅访问无凭证 TMDB configuration。可选 `node cinema-os/tests/scraper-c6-live.mjs` 做固定来源 HEAD 与中性翻译检查，不代表作品刮削成功。公开番号一致性探测说明仍见测试脚本 `scraper-public-metadata.mjs`。
 
 MDCz 固定提交、12 份复用来源的哈希、GPLv3 副本及修改说明见 [MDCZ-REUSE.md](MDCZ-REUSE.md)。没有导入其数据库或文件整理系统。
 
