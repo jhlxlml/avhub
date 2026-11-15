@@ -1,18 +1,20 @@
 import {randomUUID} from 'node:crypto';
-import {object,list,string,type Candidate,type Credentials,type MediaKind,type Json,type Asset,type ProviderId} from './contracts.mjs';
+import {object,list,string,type Candidate,type Credentials,type MediaKind,type Json,type Asset,type ProviderId,type SearchProvider,type ScraperPreferences,type SourceAttempt} from './contracts.mjs';
 import {recognizeQuery} from './query.mjs';
 import {searchJavWeb,hydrateJavWeb} from './jav-web.mjs';
+import {translateGoogle} from './mdcz-google.mjs';
 
 export type Transport=(url:URL,options:RequestInit,maximum:number)=>Promise<{status:number;headers:Headers;bytes:Uint8Array}>;
-export const transport:Transport=async(url,options,maximum)=>{
+export const createTransport=(fetcher:(url:URL,options:RequestInit)=>Promise<Response>):Transport=>async(url,options,maximum)=>{
  let response:Response;
- try{response=await fetch(url,{...options,redirect:'manual',signal:AbortSignal.any([options.signal??new AbortController().signal,AbortSignal.timeout(20000)])});}
+ try{response=await fetcher(url,{...options,redirect:'manual',signal:AbortSignal.any([options.signal??new AbortController().signal,AbortSignal.timeout(20000)])});}
  catch(error){if(options.signal?.aborted)throw new Error('请求已取消');throw new Error('无法连接来源或请求超时；请检查网络和来源配置');}
  if(!response.body)return {status:response.status,headers:response.headers,bytes:new Uint8Array()};
  const chunks:Uint8Array[]=[];let size=0;
  for await(const chunk of response.body){size+=chunk.length;if(size>maximum){await response.body.cancel().catch(()=>{});throw new Error('来源响应超过大小限制');}chunks.push(chunk);}
  return {status:response.status,headers:response.headers,bytes:Buffer.concat(chunks)};
 };
+export const transport=createTransport((url,options)=>fetch(url,options));
 
 const rawRecord=(row:Record<string,unknown>):Json=>JSON.parse(JSON.stringify(row)) as Json;
 const text=(value:unknown)=>value==null?'':string(value,32000);
@@ -43,7 +45,7 @@ function tmdbCandidate(row:Record<string,unknown>,mediaType:MediaKind,hydrated=f
  const assets=[...tmdbAsset(row.poster_path,'poster'),...tmdbAsset(row.backdrop_path,'backdrop')];
  if(hydrated){
   const credits=object(row.credits??{});
-  fields.cast=items(credits.cast).slice(0,40).map(value=>{const actor=object(value);const portrait=tmdbAsset(actor.profile_path,'actor');assets.push(...portrait);return {externalId:String(actor.id??''),name:text(actor.name),character:text(actor.character),portrait:portrait[0]?.url??'',aliases:[]};});
+  fields.cast=items(credits.cast).map(value=>{const actor=object(value);const portrait=tmdbAsset(actor.profile_path,'actor');assets.push(...portrait);return {externalId:String(actor.id??''),name:text(actor.name),character:text(actor.character),portrait:portrait[0]?.url??'',aliases:[]};});
   fields.director=items(credits.crew).map(object).filter(person=>person.job==='Director').map(person=>text(person.name)).join(' / ');
   const images=object(row.images??{});assets.push(...items(images.backdrops).slice(0,12).flatMap(value=>tmdbAsset(object(value).file_path,'gallery')));
   const external=object(row.external_ids??{});if(typeof external.imdb_id==='string'&&external.imdb_id)fields.externalIds={tmdb:externalId,imdb:external.imdb_id};
@@ -57,9 +59,10 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  if(id==='local')throw new Error('本地来源请通过明确选取文件导入');
  const recognized=recognizeQuery(query,mediaType);
  if(recognized.kind==='invalid')throw new Error(recognized.message);
- if(recognized.kind==='fc2')throw new Error('FC2 在线适配尚未接入；不会将此查询发送到 DMM 或 TMDB，可先导入本地资料');
+ if(recognized.kind==='fc2'&&id!=='fc2')throw new Error('FC2 编号只发送到 FC2 指定来源，不转交其他供应商');
+ if(id==='fc2'&&recognized.kind!=='fc2')throw new Error('FC2 来源需要明确的 FC2-PPV 编号');
  query=recognized.query;
- if(id==='javbus'||id==='javdb'||id==='avbase'||id==='mgstage'){
+ if(id==='javbus'||id==='javdb'||id==='avbase'||id==='mgstage'||id==='fc2'){
   if(mediaType!=='jav')throw new Error('JavBus / JavDB / AVBase / MGStage 仅用于 JAV');
   if(recognized.kind==='dmm-id')throw new Error('DMM 内容 ID 不能作为 JavBus / JavDB / AVBase / MGStage 查询，请使用番号或片名');
   return searchJavWeb(id,query,signal,request);
@@ -96,8 +99,55 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
 
 export async function hydrateCandidate(candidate:Candidate,credentials:Credentials,signal:AbortSignal,request:Transport=transport){
  if(candidate.hydrated)return candidate;
- if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase'||candidate.provider==='mgstage')return hydrateJavWeb(candidate,signal,request);
+ if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase'||candidate.provider==='mgstage'||candidate.provider==='fc2')return hydrateJavWeb(candidate,signal,request);
  if(candidate.provider!=='tmdb')throw new Error('来源不支持详情请求');
  const candidates=await searchProvider('tmdb',candidate.identity,candidate.mediaType,credentials,signal,request);
  return {...candidates[0],id:candidate.id};
+}
+
+export async function searchSources(id:SearchProvider,query:string,mediaType:MediaKind,preferences:ScraperPreferences,credentials:Credentials,signal:AbortSignal,request:Transport,onAttempt:(attempt:SourceAttempt,index:number,total:number)=>void){
+ const recognized=recognizeQuery(query,mediaType);if(recognized.kind==='invalid')throw new Error(recognized.message);
+ const order=id!=='auto'?[id]:mediaType!=='jav'?['tmdb' as const]:recognized.kind==='fc2'?['fc2' as const]:recognized.kind==='dmm-id'?['dmm' as const]:preferences.javPriority;
+ const candidates:Candidate[]=[],attempts:SourceAttempt[]=[];
+ for(const source of order){
+  signal.throwIfAborted();let attempt:SourceAttempt;
+  try{const found=await searchProvider(source,query,mediaType,credentials,signal,request);candidates.push(...found);attempt={provider:source,state:found.length?'candidates':'empty',count:found.length,reason:found.length?'候选仍需人工审阅':'来源没有候选'};}
+  catch(error){if(signal.aborted)throw error;attempt={provider:source,state:'failed',count:0,reason:error instanceof Error?error.message:'来源请求失败'};}
+  attempts.push(attempt);onAttempt(attempt,attempts.length,order.length);
+  if(id==='auto'&&preferences.mode==='first'&&candidates.length)break;
+ }
+ return {candidates,attempts};
+}
+
+export async function enrichCandidate(candidate:Candidate,input:Record<string,unknown>,credentials:Credentials,signal:AbortSignal,request:Transport){
+ if(!candidate.hydrated)throw new Error('请先加载完整候选资料');
+ const type=string(input.type,30),fields={...candidate.fields},assets=[...candidate.assets],fieldOrigins={...candidate.fieldOrigins};
+ const raw=object(candidate.raw),history=raw.enrichments===undefined?[]:list(raw.enrichments,1000);
+ let result:Json;
+ if(type==='translate'){
+  if(input.confirmed!==true)throw new Error('翻译前需要明确同意将所选文本发送到 Google 翻译');
+  const keys=list(input.keys,2).map(value=>string(value,30));if(!keys.length||new Set(keys).size!==keys.length||keys.some(key=>!['title','overview'].includes(key)))throw new Error('请选择标题或简介');
+  if(input.target!==undefined&&!['zh-CN','zh-TW'].includes(String(input.target)))throw new Error('翻译目标仅支持简体或繁体中文');
+  const target=input.target==='zh-TW'?'zh-TW':'zh-CN',translated:Record<string,Json>={};
+  for(const key of keys){
+   const original=string(candidate.fields[key],2000),value=await translateGoogle(original,target,signal,request),destination=key==='title'?'localizedTitle':'localizedOverview';
+   fields[destination]=value;fieldOrigins[destination]='google-translate';translated[destination]={original,text:value,target};
+  }
+  result={provider:'google-translate',fields:translated};
+ }else{
+  if(candidate.provider!=='tmdb'||!credentials.tmdbToken)throw new Error('此项补充需要 TMDB 候选与有效 Token');
+  const media=candidate.mediaType==='series'||candidate.mediaType==='anime'?'tv':'movie',url=new URL('https://api.themoviedb.org/3/');
+  if(type==='person'){
+   const id=string(input.externalId,20),cast=items(fields.cast).map(object);if(!/^[1-9]\d{0,9}$/.test(id)||Number(id)>2147483647||!cast.some(actor=>actor.externalId===id))throw new Error('演员 ID 不属于当前候选');
+   url.pathname=`/3/person/${id}`;url.searchParams.set('language','zh-CN');const person=await api(url,signal,request,{Authorization:`Bearer ${credentials.tmdbToken}`});if(String(person.id)!==id)throw new Error('TMDB 返回的演员身份不同');
+   const portraits=tmdbAsset(person.profile_path,'actor');assets.push(...portraits);
+   fields.cast=cast.map(actor=>actor.externalId===id?{...rawRecord(actor) as Record<string,Json>,aliases:Array.from(new Set([...items(actor.aliases).map(text),...items(person.also_known_as).map(text)])).filter(Boolean),biography:text(person.biography),birthday:text(person.birthday),placeOfBirth:text(person.place_of_birth),profileFetchedAt:new Date().toISOString(),profileSourceURL:`https://www.themoviedb.org/person/${id}`,...(portraits[0]?{portrait:portraits[0].url}:{})}:rawRecord(actor));result={type,externalId:id,raw:rawRecord(person)};
+  }else if(type==='season'){
+   const number=input.number,seasons=items(fields.seasons).map(object);if(media!=='tv'||typeof number!=='number'||!Number.isSafeInteger(number)||number<0||number>2147483647||!seasons.some(season=>season.number===number))throw new Error('季编号不属于当前候选');
+   url.pathname=`/3/tv/${candidate.externalId}/season/${number}`;url.searchParams.set('language','zh-CN');const season=await api(url,signal,request,{Authorization:`Bearer ${credentials.tmdbToken}`});if(season.season_number!==number)throw new Error('TMDB 返回的季身份不同');
+   const episodes=items(season.episodes).map(value=>{const episode=object(value),stills=tmdbAsset(episode.still_path,'gallery');assets.push(...stills);return {externalId:String(episode.id??''),number:numeric(episode.episode_number),title:text(episode.name),overview:text(episode.overview),airDate:text(episode.air_date),durationSeconds:numeric(episode.runtime)===null?null:Number(episode.runtime)*60,still:stills[0]?.url??''};});
+   fields.seasons=seasons.map(previous=>previous.number===number?{...rawRecord(previous) as Record<string,Json>,title:text(season.name),overview:text(season.overview),episodes,episodesFetchedAt:new Date().toISOString(),sourceURL:`https://www.themoviedb.org/tv/${candidate.externalId}/season/${number}`}:rawRecord(previous));result={type,number,raw:rawRecord(season)};
+  }else throw new Error('不支持的资料补充类型');
+ }
+ return {...candidate,fields,assets,fieldOrigins,raw:{...rawRecord(raw) as Record<string,Json>,enrichments:[...history as Json[],{at:new Date().toISOString(),result}]}};
 }

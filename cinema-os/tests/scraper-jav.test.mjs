@@ -1,5 +1,6 @@
 import {avPage,avWork,avSearch} from './fixtures/avbase.mjs';
 import {mgSearch,mgDetail} from './fixtures/mgstage.mjs';
+import {fc2Detail} from './fixtures/fc2.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync} from 'node:fs';
@@ -14,6 +15,18 @@ const signal=()=>new AbortController().signal;
 const dbSearch='<div class="movie-list"><a class="box" href="/v/FixtureA"><div class="video-title"><strong>DEMO-00123</strong>虚构资料甲</div></a><a class="box" href="/v/FixtureB"><div class="video-title"><strong>DEMO-00123</strong>虚构资料乙</div></a><a class="box" href="https://untrusted.invalid/v/evil"><div class="video-title">广告</div></a></div>';
 const dbDetail='<h2 class="title is-4"><strong class="current-title">虚构资料甲 &amp; 原名</strong></h2><a class="button is-white copy-to-clipboard" data-clipboard-text="DEMO-00123"></a><div><strong>片商:</strong><span>虚构片商</span></div><div><strong>日期:</strong><span>2020/1/2</span></div><div><strong>類別:</strong><a>剧情</a></div><div><strong>演員:</strong><a class="actor-female">虚构演员</a></div><img class="video-cover" src="https://c0.jdbstatic.com/covers/fixture.jpg"><div class="tile-images preview-images"><a class="tile-item" href="https://c0.jdbstatic.com/samples/fixture.jpg"></a><a class="tile-item" href="http://127.0.0.1/private.jpg"></a></div>';
 const waitFor=async(engine,predicate)=>{const end=Date.now()+5000;while(Date.now()<end){const snapshot=engine.snapshot();if(predicate(snapshot))return snapshot;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Jav fixture did not reach expected state');};
+
+test('FC2 direct IDs preserve zeros, source facts and duration without invented actors or labels',async()=>{
+ const urls=[];const candidates=await searchProvider('fc2','FC2-PPV-0012345','jav',credentials,signal(),async url=>{urls.push(url.href);return response(fc2Detail);});const item=candidates[0];assert.equal(item.identity,'fc2:0012345');assert.equal(item.fields.number,'FC2-PPV-0012345');assert.equal(item.fields.title,'虚构 FC2 作品');assert.equal(item.fields.durationSeconds,3723);assert.equal(item.fields.releaseDate,'2021-02-03');assert.deepEqual(item.fields.cast,[]);assert.equal(item.fields.label,undefined);assert.equal(item.fields.seriesName,undefined);assert.equal(item.fields.studio,'虚构销售者');assert.deepEqual(item.assets.map(asset=>asset.role),['cover','gallery']);assert.equal(urls[0],'https://adult.contents.fc2.com/article/0012345/');assert.equal(item.numberCheck.status,'same');
+});
+
+test('FC2 source refuses foreign numbering, missing identity and unverifiable pages',async()=>{
+ let calls=0;await assert.rejects(()=>searchProvider('fc2','DEMO-00123','jav',credentials,signal(),async()=>{calls++;throw new Error('Unexpected');}),/FC2/);assert.equal(calls,0);
+ assert.deepEqual(await searchProvider('fc2','FC2-PPV-0012345','jav',credentials,signal(),async()=>response('<title>お探しの商品が見つかりません</title>')),[]);
+ await assert.rejects(()=>searchProvider('fc2','FC2-PPV-0012345','jav',credentials,signal(),async()=>response('<title>verification</title>')),/可验证/);
+ await assert.rejects(()=>searchProvider('fc2','FC2-PPV-0012345','jav',credentials,signal(),async()=>response(fc2Detail.replaceAll('0012345','0012346'))),/可验证/);
+ assert.equal(recognizeBatch(['FC2-PPV-0012345','DEMO-00123'],'jav','fc2')[0].status,'ready');assert.equal(recognizeBatch(['FC2-PPV-0012345','DEMO-00123'],'jav','fc2')[1].status,'blocked');
+});
 
 test('MDCz MGStage parses observed metadata and original score without an age cookie or guessed publisher',async()=>{
  const calls=[];const request=async(url,options)=>{calls.push({url,options});return response(url.pathname.startsWith('/search/')?mgSearch:mgDetail);};

@@ -2,14 +2,26 @@ import {randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,readdirSync,lstatSync,statfsSync} from 'node:fs';
 import path from 'node:path';
 import {AssetCache} from './cache.mjs';
+import {parseBackup,type BackupPreview} from './backups.mjs';
 import {writeNfo} from './nfo.mjs';
 import {recognizeQuery,recognizeBatch,type QueryRecognition,type BatchPreview} from './query.mjs';
-import {searchProvider,hydrateCandidate,transport,type Transport} from './providers.mjs';
-import {object,string,list,kind,provider,fields,revision,type Json,type Store,type Task,type RecordItem,type Credentials,type Snapshot,type Candidate,type ProviderStatus} from './contracts.mjs';
+import {searchProvider,searchSources,hydrateCandidate,enrichCandidate,transport,type Transport} from './providers.mjs';
+import {object,string,list,kind,provider,fields,revision,defaultScraperPreferences,type Json,type Store,type Task,type RecordItem,type Credentials,type Snapshot,type Candidate,type ProviderStatus} from './contracts.mjs';
 
 const owner='avhub-cinema-scraper-v1' as const;
 const terminal=['complete','failed','cancelled'];
 type NewTask=Pick<Task,'kind'|'provider'|'query'|'mediaType'> & Partial<Pick<Task,'recordId'|'recordRevision'>>;
+const jsonRows=(value:Json|undefined)=>Array.isArray(value)?value.filter((row):row is Record<string,Json>=>Boolean(row)&&typeof row==='object'&&!Array.isArray(row)):[];
+function mergeSupplementedField(key:string,incoming:Json,previous:Json|undefined):Json{
+ if(!['cast','seasons'].includes(key)||!Array.isArray(incoming)||!Array.isArray(previous))return incoming;
+ const rows=previous.filter((row):row is Record<string,Json>=>Boolean(row)&&typeof row==='object'&&!Array.isArray(row));
+ return incoming.map(row=>{
+  if(!row||typeof row!=='object'||Array.isArray(row))return row;
+  const identity=key==='cast'?'externalId':'number',id=row[identity];if(key==='cast'?typeof id!=='string'||!id:typeof id!=='number')return row;
+  const old=rows.find(previous=>previous[identity]===id);if(!old)return row;
+  return {...old,...row,...(key==='cast'&&!row.profileSourceURL&&Array.isArray(old.aliases)&&(!Array.isArray(row.aliases)||row.aliases.length===0)?{aliases:old.aliases}:{}),...(key==='cast'&&!row.profileSourceURL&&old.portrait&&!row.portrait?{portrait:old.portrait}:{})};
+ });
+}
 export class ScraperEngine{
  private state:Store={owner,version:1,records:[],tasks:[]};
  private cache:AssetCache;
@@ -30,7 +42,7 @@ export class ScraperEngine{
    // identities before recovery; network and IPC values have their own boundary.
    const records=list(value.records,500) as RecordItem[],tasks=list(value.tasks,50) as Task[];
    if(records.some(record=>!record.id?.startsWith('scrape:')||!Number.isSafeInteger(record.revision))||tasks.some(task=>typeof task.id!=='string'||!['queued','searching','downloading','needs-confirmation',...terminal,'paused'].includes(task.state)))throw new Error('独立目录损坏，已拒绝覆盖');
-   this.state={owner,version:1,records,tasks:tasks.map(task=>['queued','searching','downloading'].includes(task.state)?{...task,state:'paused',reason:'上次运行中断，请明确继续',updatedAt:new Date().toISOString()}:task)};
+   this.state={owner,version:1,records,preferences:value.preferences as Store['preferences'],tasks:tasks.map(task=>['queued','searching','downloading'].includes(task.state)?{...task,state:'paused',reason:'上次运行中断，请明确继续',updatedAt:new Date().toISOString()}:task)};
   }
   this.cache=new AssetCache(directory,request);this.commit(this.state);
  }
@@ -42,8 +54,8 @@ export class ScraperEngine{
  private updateTask(id:string,patch:Partial<Task>,log:string){this.commit({...this.state,tasks:this.state.tasks.map(task=>task.id===id?{...task,...patch,updatedAt:new Date().toISOString(),logs:[...task.logs.slice(-19),log]}:task)});}
  snapshot():Snapshot{
   const secrets=this.credentials();
-  const providers:ProviderStatus[]=[{id:'local',label:'本地 NFO / JSON',status:'local',description:'仅明确选择文件；资料存入独立目录'},{id:'tmdb',label:'TMDB',status:secrets.tmdbToken?'configured':'credentials-required',description:'官方 API；已实现协议适配，实际连通性以请求结果为准'},{id:'dmm',label:'DMM / FANZA',status:secrets.dmmApiId&&secrets.dmmAffiliateId?'configured':'credentials-required',description:'官方 Affiliate API；受账号权限及地区限制'},...(['javdb','javbus','avbase','mgstage'] as const).map(id=>({id,label:id==='javdb'?'JavDB':id==='avbase'?'AVBase':id==='mgstage'?'MGStage':'JavBus',status:'public-page' as const,description:'MDCz 页面解析适配；无需 API 凭证，可能需要登录或地区验证，实际可用性以任务结果为准'})),...['FC2'].map(id=>({id,label:id,status:'not-implemented' as const,description:'尚未实现并验证此来源，不冒充可用站点'}))];
-  return structuredClone({storageError:this.storageError,records:this.state.records,tasks:this.state.tasks,providers,cache:this.cache.stats(),credentialStorage:this.storage()});
+  const providers:ProviderStatus[]=[{id:'local',label:'本地 NFO / JSON',status:'local',description:'仅明确选择文件；资料存入独立目录'},{id:'tmdb',label:'TMDB',status:secrets.tmdbToken?'configured':'credentials-required',description:'官方 API；已实现协议适配，实际连通性以请求结果为准'},{id:'dmm',label:'DMM / FANZA',status:secrets.dmmApiId&&secrets.dmmAffiliateId?'configured':'credentials-required',description:'官方 Affiliate API；受账号权限及地区限制'},...(['javdb','javbus','avbase','mgstage','fc2'] as const).map(id=>({id,label:id==='javdb'?'JavDB':id==='avbase'?'AVBase':id==='mgstage'?'MGStage':id==='fc2'?'FC2':'JavBus',status:'public-page' as const,description:'MDCz 页面解析适配；无需 API 凭证，可能需要登录或地区验证，实际可用性以任务结果为准'}))];
+  return structuredClone({storageError:this.storageError,records:this.state.records,tasks:this.state.tasks,providers,preferences:this.state.preferences??defaultScraperPreferences,cache:this.cache.stats(),credentialStorage:this.storage()});
  }
  private enqueueMany(inputs:NewTask[]){
   const retained=this.state.tasks.length+inputs.length>50?this.state.tasks.filter(task=>!terminal.includes(task.state)):this.state.tasks;
@@ -71,9 +83,9 @@ export class ScraperEngine{
    try{
     if(task.kind==='search'){
      this.updateTask(task.id,{state:'searching',progress:10,reason:''},'正在请求真实来源');
-     const candidates=await searchProvider(task.provider,task.query,task.mediaType,this.credentials(),controller.signal,this.request);
+     const {candidates,attempts}=await searchSources(task.provider,task.query,task.mediaType,this.state.preferences??defaultScraperPreferences,this.credentials(),controller.signal,this.request,(attempt,index,total)=>this.updateTask(task.id,{progress:Math.round(10+55*index/total)},attempt.provider+' · '+attempt.reason));
      if(controller.signal.aborted)continue;
-     this.updateTask(task.id,{candidates,state:candidates.length?'needs-confirmation':'complete',progress:candidates.length?70:100,reason:candidates.length?'请核对候选身份':'来源没有返回候选'},`收到 ${candidates.length} 个候选；没有自动匹配或合并身份`);
+     this.updateTask(task.id,{candidates,sourceAttempts:attempts,state:candidates.length?'needs-confirmation':attempts.some(item=>item.state==='failed')?'failed':'complete',progress:candidates.length?70:100,reason:candidates.length?'请核对候选身份':attempts.some(item=>item.state==='failed')?attempts.filter(item=>item.state==='failed').map(item=>item.provider+'：'+item.reason).join('；'):'来源没有返回候选'},`收到 ${candidates.length} 个候选；没有自动匹配或合并身份`);
     }else{
      const record=this.state.records.find(record=>record.id===task.recordId);if(!record||record.revision!==task.recordRevision)throw new Error('资料版本已变化，请按当前资料重新建立图片任务');
      const assets=Array.from(new Set(record.assets.map(asset=>asset.url)));this.updateTask(task.id,{state:'downloading',progress:0,reason:''},'下载到应用拥有的缓存；不写源目录');
@@ -87,13 +99,13 @@ export class ScraperEngine{
    finally{if(this.controller===controller)this.controller=null;}
   }
  }
- async invoke(value:unknown):Promise<Snapshot|{id:string}|{ids:string[]}|{dataUrl:string}|{recognition:QueryRecognition}|{batch:BatchPreview}> {
+ async invoke(value:unknown):Promise<Snapshot|{id:string}|{ids:string[]}|{dataUrl:string}|{recognition:QueryRecognition}|{batch:BatchPreview}|{backup:BackupPreview}> {
   if(this.closed)throw new Error('刮削服务正在关闭');
   const input=object(value),op=string(input.op,40);
   if(op==='snapshot')return this.snapshot();
   if(op==='identify')return {recognition:recognizeQuery(string(input.query,300),kind(input.mediaType))};
   if(op==='preview-batch'||op==='batch-search'){
-   const source=provider(input.provider),mediaType=kind(input.mediaType),queries=list(input.queries,100).map(value=>string(value,3000));
+   const source=input.provider==='auto'?'auto':provider(input.provider),mediaType=kind(input.mediaType),queries=list(input.queries,100).map(value=>string(value,3000));
    const rows=recognizeBatch(queries,mediaType,source),ready=rows.filter(row=>row.status==='ready');
    if(op==='preview-batch')return {batch:{rows,readyCount:ready.length,duplicateCount:rows.filter(row=>row.status==='duplicate').length,blockedCount:rows.filter(row=>row.status==='blocked').length,availableSlots:50-this.state.tasks.filter(task=>!terminal.includes(task.state)).length}};
    if(this.storageError)throw new Error(this.storageError);
@@ -102,8 +114,13 @@ export class ScraperEngine{
    return {ids:this.enqueueMany(ready.map(row=>({kind:'search',provider:source,mediaType,query:row.recognition.query})))};
   }
   if(this.storageError)throw new Error(this.storageError);
+  if(op==='source-preferences'){
+   const javPriority=list(input.javPriority,5).map(provider);if(!javPriority.length||new Set(javPriority).size!==javPriority.length||javPriority.some(id=>!['dmm','javdb','javbus','avbase','mgstage'].includes(id))||!['first','all'].includes(String(input.mode)))throw new Error('来源排序或策略无效');
+   this.commit({...this.state,preferences:{javPriority,mode:input.mode as 'first'|'all'}});return this.snapshot();
+  }
   if(op==='search'){
-   const source=provider(input.provider),mediaType=kind(input.mediaType),query=string(input.query,300);if(!query)throw new Error('请输入番号、片名或来源 ID');
+
+   const source=input.provider==='auto'?'auto':provider(input.provider),mediaType=kind(input.mediaType),query=string(input.query,300);if(!query)throw new Error('请输入番号、片名或来源 ID');
    return {id:this.enqueue({kind:'search',provider:source,mediaType,query})};
   }
   if(op==='import'){
@@ -114,18 +131,33 @@ export class ScraperEngine{
    });
    this.commit({...this.state,records:[...this.state.records,...records]});return this.snapshot();
   }
+  if(op==='review-record'){
+   const record=this.state.records.find(record=>record.id===string(input.id,100));if(!record||record.revision!==revision(input.revision))throw new Error('资料已变化，请刷新后重新审阅');
+   const retained=this.state.tasks.length>=50?this.state.tasks.filter(task=>!terminal.includes(task.state)):this.state.tasks;if(retained.length>=50)throw new Error('任务已满，请先结束或清理任务');
+   const candidate:Candidate={id:randomUUID(),provider:'local',externalId:record.id,mediaType:record.mediaType,identity:record.identity,fields:structuredClone(record.fields),fieldOrigins:{...record.fieldSources},raw:{kind:'local-record-review',recordId:record.id,revision:record.revision},assets:structuredClone(record.assets),hydrated:true};
+   const now=new Date().toISOString(),task:Task={id:randomUUID(),kind:'search',provider:'local',query:String(record.fields.title),mediaType:record.mediaType,state:'needs-confirmation',progress:70,reason:'正在审阅当前独立资料，没有请求原始来源',logs:['从独立记录建立本地审阅；外部补充需另行明确请求'],candidates:[candidate],createdAt:now,updatedAt:now};
+   this.commit({...this.state,tasks:[...retained,task]});return {id:task.id};
+  }
   if(op==='task'){
    this.controlTasks([string(input.id,80)],string(input.action,30));return this.snapshot();
   }
   if(op==='control-many'){this.controlTasks(list(input.ids,50).map(value=>string(value,80)),string(input.action,30));return this.snapshot();}
-  if(op==='hydrate'){
+  if(op==='candidate-image'){
+   const taskId=string(input.taskId,80),task=this.state.tasks.find(task=>task.id===taskId),candidate=task?.candidates.find(candidate=>candidate.id===string(input.candidateId,80)),asset=candidate?.assets.find(asset=>asset.id===string(input.assetId,80));
+   if(!task||task.state!=='needs-confirmation'||!asset)throw new Error('候选图片不存在或任务已失效');if(this.controller)throw new Error('请先等待或暂停正在执行的来源任务');
+   const controller=new AbortController();this.controller=controller;this.updateTask(taskId,{state:'downloading',reason:'正在缓存所选候选图片'},'明确请求封面预览，尚未收录作品');
+   try{await this.cache.download(asset.url,controller.signal);controller.signal.throwIfAborted();const dataUrl=this.cache.read(asset.url);this.updateTask(taskId,{state:'needs-confirmation',reason:'封面预览已缓存，仍需核对候选身份'},'预览只使用原图字节，未应用资料');return {dataUrl};}
+   catch(error){if(!controller.signal.aborted)this.updateTask(taskId,{state:'needs-confirmation',reason:'图片预览失败，原候选已保留'},'图片预览请求失败');throw error;}
+   finally{if(this.controller===controller)this.controller=null;this.kick();}
+  }
+  if(op==='hydrate'||op==='enrich'){
    const taskId=string(input.taskId,80),candidateId=string(input.candidateId,80),task=this.state.tasks.find(task=>task.id===taskId),candidate=task?.candidates.find(candidate=>candidate.id===candidateId);
    if(!task||task.state!=='needs-confirmation'||!candidate)throw new Error('候选已过期，请重新搜索');
    // Hydration is also cancellable through the task control. It never applies data.
    if(this.controller)throw new Error('请先等待或暂停当前来源任务');
-   const controller=new AbortController();this.controller=controller;this.updateTask(task.id,{state:'searching',reason:'正在加载候选详情'},'请求完整资料与图片清单');
-   try{const complete=await hydrateCandidate(candidate,this.credentials(),controller.signal,this.request);if(!controller.signal.aborted)this.updateTask(task.id,{state:'needs-confirmation',candidates:task.candidates.map(item=>item.id===candidate.id?complete:item),reason:'请核对候选身份'},'详情已加载，尚未应用');}
-   catch(error){if(!controller.signal.aborted)this.updateTask(task.id,{state:'failed',reason:error instanceof Error?error.message:'详情加载失败'},'详情请求失败');}
+   const controller=new AbortController();this.controller=controller;this.updateTask(task.id,{state:'searching',reason:op==='enrich'?'正在补充候选资料':'正在加载候选详情'},op==='enrich'?'明确请求补充资料，完成后仍需审阅':'请求完整资料与图片清单');
+   try{const complete=op==='enrich'?await enrichCandidate(candidate,input,this.credentials(),controller.signal,this.request):await hydrateCandidate(candidate,this.credentials(),controller.signal,this.request);if(!controller.signal.aborted)this.updateTask(task.id,{state:'needs-confirmation',candidates:task.candidates.map(item=>item.id===candidate.id?complete:item),reason:'请核对候选身份'},'详情已加载，尚未应用');}
+   catch(error){if(!controller.signal.aborted)this.updateTask(task.id,{state:op==='enrich'?'needs-confirmation':'failed',reason:(op==='enrich'?'补充失败：':'')+(error instanceof Error?error.message:'详情加载失败')},'来源请求失败，未应用新字段');}
    finally{if(this.controller===controller)this.controller=null;this.kick();}return this.snapshot();
   }
   if(op==='apply'){
@@ -138,8 +170,12 @@ export class ScraperEngine{
    if(recordId&&(!existing||existing.revision!==revision(input.revision)))throw new Error('资料已变化，请刷新后重新审阅');
    if(existing&&existing.mediaType!==candidate.mediaType)throw new Error('候选类型与目标资料不一致');
    if(!existing&&this.state.records.length>=500)throw new Error('独立目录已满');
-   const now=new Date().toISOString(),changes=Object.fromEntries(selected.filter(key=>!existing||!(key in existing.manualEdits)).map(key=>[key,candidate.fields[key]]));
-   const record:RecordItem={id:existing?.id??`scrape:${randomUUID()}`,mediaType:candidate.mediaType,identity:existing?.identity??candidate.identity,revision:(existing?.revision??0)+1,fields:{...existing?.fields,...changes},manualEdits:existing?.manualEdits??{},fieldSources:{...existing?.fieldSources,...Object.fromEntries(Object.keys(changes).map(key=>[key,candidate.provider]))},sources:[...(existing?.sources??[]),{provider:candidate.provider,externalId:candidate.externalId,at:now,fields:candidate.fields,raw:candidate.raw,...(candidate.numberCheck?{numberCheck:candidate.numberCheck,numberDifferenceConfirmed:candidate.numberCheck.status==='different'}:{})}],assets:input.includeImages===true?candidate.assets:existing?.assets??[],updatedAt:now};
+   const now=new Date().toISOString(),changes=Object.fromEntries(selected.filter(key=>!existing||!(key in existing.manualEdits)).map(key=>[key,existing&&candidate.provider==='tmdb'&&existing.identity===candidate.identity&&existing.fieldSources[key]==='tmdb'?mergeSupplementedField(key,candidate.fields[key],existing.fields[key]):candidate.fields[key]]));
+   const mergedFields={...existing?.fields,...changes},manualAssets=existing?.manualAssets??[],proposedAssets=input.includeImages===true?candidate.assets:existing?.assets??[];
+   const linkedImages=new Set([...jsonRows(mergedFields.cast).flatMap(actor=>typeof actor.portrait==='string'?[actor.portrait]:[]),...jsonRows(mergedFields.seasons).flatMap(season=>jsonRows(season.episodes).flatMap(episode=>typeof episode.still==='string'?[episode.still]:[]))]);
+   const linkedAssets=existing?.assets.filter(asset=>linkedImages.has(asset.url)&&!proposedAssets.some(item=>item.url===asset.url&&item.role===asset.role))??[];
+   const assets=[...[...proposedAssets,...linkedAssets].filter(asset=>!manualAssets.some(manual=>manual.id===asset.id)&&(asset.role==='gallery'||!manualAssets.some(manual=>manual.role===asset.role))),...manualAssets];
+   const record:RecordItem={id:existing?.id??`scrape:${randomUUID()}`,mediaType:candidate.mediaType,identity:existing?.identity??candidate.identity,revision:(existing?.revision??0)+1,fields:mergedFields,manualEdits:existing?.manualEdits??{},fieldSources:{...existing?.fieldSources,...Object.fromEntries(Object.keys(changes).map(key=>[key,candidate.fieldOrigins?.[key]??candidate.provider]))},sources:[...(existing?.sources??[]),{provider:candidate.provider,externalId:candidate.externalId,at:now,fields:candidate.fields,raw:candidate.raw,...(candidate.fieldOrigins?{fieldOrigins:candidate.fieldOrigins}:{}),...(candidate.numberCheck?{numberCheck:candidate.numberCheck,numberDifferenceConfirmed:candidate.numberCheck.status==='different'}:{})}],assets,...(existing?.manualAssets?{manualAssets:existing.manualAssets}:{}),updatedAt:now};
    const completed={...task,state:'complete' as const,progress:100,reason:'已确认收录到独立目录',logs:[...task.logs.slice(-19),'人工确认后持久化；正式媒体库未改变']};
    this.commit({...this.state,records:existing?this.state.records.map(item=>item.id===record.id?record:item):[...this.state.records,record],tasks:this.state.tasks.map(item=>item.id===taskId?completed:item)});return this.snapshot();
   }
@@ -153,18 +189,33 @@ export class ScraperEngine{
   if(op==='export'){
    const id=string(input.id,100),expected=revision(input.revision),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==expected)throw new Error('资料已变化');
    const format=string(input.format,10);if(!['nfo','json'].includes(format))throw new Error('不支持的导出格式');
-   const directory=path.join(this.directory,'exports');mkdirSync(directory,{recursive:true});if(lstatSync(directory).isSymbolicLink())throw new Error('导出目录归属异常');
-   const exportId=`${randomUUID()}-r${record.revision}.${format}`,file=path.join(directory,exportId),body=format==='nfo'?writeNfo(record):JSON.stringify(record,null,2);
-   const disk=statfsSync(this.directory);if(disk.bavail*disk.bsize<256*1024*1024+Buffer.byteLength(body))throw new Error('剩余空间不足，未导出');
-   const temp=path.join(directory,`${randomUUID()}.tmp`);writeFileSync(temp,body,{mode:0o600,flag:'wx'});renameSync(temp,file);return {id:exportId};
+   return this.writeExport(format==='nfo'?writeNfo(record):JSON.stringify(record,null,2),format,record.revision);
+  }
+  if(op==='backup-export')return this.writeExport(JSON.stringify({owner:'avhub-cinema-scraper-backup-v1',version:1,at:new Date().toISOString(),records:this.state.records,preferences:this.state.preferences??defaultScraperPreferences}),'json',1);
+  if(op==='backup-preview'||op==='backup-restore'){
+   const backup=parseBackup(input.body),conflicts=backup.records.filter(record=>this.state.records.some(existing=>existing.id===record.id)).map(record=>record.id);
+   if(op==='backup-preview')return {backup:{records:backup.records.map(record=>({id:record.id,title:String(record.fields.title),mediaType:record.mediaType,sources:record.sources.length,manualFields:Object.keys(record.manualEdits).length})),conflicts,hasPreferences:Boolean(backup.preferences)}};
+   if(input.confirmed!==true)throw new Error('恢复前需要明确确认');if(conflicts.length)throw new Error('备份含已存在的资料 ID，未覆盖或合并');if(this.state.records.length+backup.records.length>500)throw new Error('恢复后超过 500 份资料限制');
+   this.commit({...this.state,records:[...this.state.records,...backup.records],preferences:backup.preferences??this.state.preferences});return this.snapshot();
   }
   if(op==='delete-record'){
+
    const id=string(input.id,100),expected=revision(input.revision),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==expected)throw new Error('资料已变化，请刷新后重试');
    if(input.confirmed!==true)throw new Error('需要确认仅删除独立资料');
    if(this.state.tasks.some(task=>task.kind==='images'&&task.recordId===id&&['queued','downloading'].includes(task.state)))throw new Error('请先暂停或取消此资料的图片任务');
    this.commit({...this.state,records:this.state.records.filter(record=>record.id!==id),tasks:this.state.tasks.map(task=>task.kind==='images'&&task.recordId===id&&task.state==='paused'?{...task,state:'cancelled',reason:'独立资料已由用户删除'}:task)});return this.snapshot();
   }
+  if(op==='local-image'){
+   const id=string(input.id,100),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==revision(input.revision))throw new Error('资料已变化，请刷新');
+   if(this.state.tasks.some(task=>task.kind==='images'&&task.recordId===id&&['queued','downloading'].includes(task.state)))throw new Error('请先暂停此资料的图片任务');
+   const role=string(input.role,20);if(!['poster','cover','backdrop','gallery'].includes(role))throw new Error('本地图片角色无效');
+   const body=string(input.base64,16*1024*1024);if(!/^[A-Za-z0-9+/]*={0,2}$/.test(body)||body.length%4!==0)throw new Error('图片编码无效');const bytes=Buffer.from(body,'base64');if(bytes.toString('base64')!==body)throw new Error('图片编码不完整');
+   const url=this.cache.importImage(bytes),asset={id:randomUUID(),role:role as RecordItem['assets'][number]['role'],url},manualAssets=[...(record.manualAssets??[]).filter(item=>item.role!==role||(role==='gallery'&&item.url!==url)),asset],now=new Date().toISOString();
+   const next={...record,revision:record.revision+1,manualAssets,assets:[...record.assets.filter(item=>role==='gallery'?item.url!==url:item.role!==role),asset],sources:[...record.sources,{provider:'local' as const,externalId:string(input.name,300),at:now,fields:{},raw:{kind:'local-artwork',role,url}}],updatedAt:now};
+   this.commit({...this.state,records:this.state.records.map(item=>item.id===id?next:item)});return this.snapshot();
+  }
   if(op==='images'){
+
    const id=string(input.id,100),expected=revision(input.revision),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==expected)throw new Error('资料已变化');
    return {id:this.enqueue({kind:'images',provider:record.sources.at(-1)!.provider,mediaType:record.mediaType,query:'',recordId:id,recordRevision:expected})};
   }
@@ -174,6 +225,13 @@ export class ScraperEngine{
   if(op==='clear-history'){this.commit({...this.state,tasks:this.state.tasks.filter(task=>!terminal.includes(task.state))});return this.snapshot();}
   if(op==='clear-cache'){if(this.state.tasks.some(task=>task.kind==='images'&&['queued','downloading'].includes(task.state)))throw new Error('请先暂停或取消图片任务，再清理缓存');this.cache.clear();return this.snapshot();}
   throw new Error('未授权的刮削操作');
+ }
+ private writeExport(body:string,format:string,expected:number){
+  if(Buffer.byteLength(body)>32*1024*1024)throw new Error('导出内容超过 32 MiB');
+   const directory=path.join(this.directory,'exports');mkdirSync(directory,{recursive:true});if(lstatSync(directory).isSymbolicLink())throw new Error('导出目录归属异常');
+   const exportId=`${randomUUID()}-r${expected}.${format}`,file=path.join(directory,exportId);
+   const disk=statfsSync(this.directory);if(disk.bavail*disk.bsize<256*1024*1024+Buffer.byteLength(body))throw new Error('剩余空间不足，未导出');
+   const temp=path.join(directory,`${randomUUID()}.tmp`);writeFileSync(temp,body,{mode:0o600,flag:'wx'});renameSync(temp,file);return {id:exportId};
  }
  exportPath(id:string){if(!/^[a-f0-9-]{36}-r\d+\.(nfo|json)$/.test(id))throw new Error('导出记录无效');const directory=path.join(this.directory,'exports'),file=path.join(directory,id);if(!existsSync(file)||lstatSync(directory).isSymbolicLink()||lstatSync(file).isSymbolicLink())throw new Error('导出记录不存在或归属异常');return file;}
  async close(){this.closed=true;this.controller?.abort();this.commit({...this.state,tasks:this.state.tasks.map(task=>['queued','searching','downloading'].includes(task.state)?{...task,state:'paused',reason:'应用关闭，等待明确继续'}:task)});await this.running;}

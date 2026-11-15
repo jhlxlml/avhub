@@ -1,6 +1,6 @@
 # AVHub Cinema OS 2.0 · 独立桌面 UI 预览
 
-已获授权进入 C6，独立真实刮削首批实现与限制见 [C6 运行说明](docs/C6-INDEPENDENT-SCRAPER.md)。默认预览、独立刮削、正式只读媒体库使用不同入口与数据边界。
+C6 独立刮削工程与本地验收完成，第三方联网限制见 [C6 交付清单](docs/C6-COMPLETION.md)，使用见 [运行说明](docs/C6-INDEPENDENT-SCRAPER.md)。默认预览、独立刮削、正式只读媒体库使用不同入口与数据边界。
 
 最新任务书逐项核查及 C5 交付见 [C5 完成清单](docs/C5-COMPLETION-2026-11-15.md)。
 

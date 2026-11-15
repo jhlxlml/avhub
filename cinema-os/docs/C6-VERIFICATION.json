@@ -1,40 +1,60 @@
 {
-  "verifiedAt": "2026-11-15T11:42:11.193Z",
-  "status": "C6 four MDCz page-parser integrations; MGStage fixture/desktop acceptance passed, public requests return HTTP 403; full C6 incomplete",
-  "sourceSha256": "bedd7d35e6101d8ecfb8d9d59678f43bb3e409f607857d16a88cec7f3a67ecd6",
-  "compiledEngineSha256": "9b515fb33ac4797f3e15707547ba6b6f23a57d4578aa6372f81b5b5b596316b9",
+  "verifiedAt": "2026-11-15T13:00:05.219Z",
+  "status": "C6 engineering and local acceptance complete; third-party positive live acceptance conditional/deferred",
+  "sourceSha256": "6d1c3817ee942cb201cccb96e72edf87ff30f6b22f939c88ade05aa5bda52ff5",
+  "compiledEngineSha256": "4a8ffdf494ba888af6f8ae398a6180a4681dd34f97a4e7e91966fbe400262a4c",
   "engineTests": {
-    "passed": 32,
-    "kind": "Four-source MDCz parser fixtures, MGStage numeric-prefix recognition, original rating/no age cookie, reviewed persistence, neutral cache/restart; no live source data in unit tests"
+    "passed": 46,
+    "failed": 0,
+    "report": "build/cinema-os/c6-final-unit.log",
+    "kind": "Explicit fictional protocol/parser fixtures plus actual independent persistence, cache, export/restore and cancellation; not live source success"
   },
   "previousUIHarness": {
     "passed": 40,
-    "scope": "Regression baseline from first C6 implementation fa1a0ed; unchanged C0-C5 branch"
+    "failed": 0,
+    "scope": "Fresh 40-test C0-C5 browser component regression; not desktop acceptance",
+    "report": "build/cinema-os/browser-report.json"
   },
   "desktop": {
-    "status": "passed",
-    "report": "build/cinema-os/scraper-desktop-qJzDcL/report.json",
-    "screenshots": 11,
+    "report": "build/cinema-os/scraper-desktop-iKA7bZ/report.json",
+    "kind": "Real Electron C6 / offline UI + real local persistence and Windows encryption; no live source success claimed",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\scraper-desktop-iKA7bZ",
     "errors": [],
     "rendererRequests": [],
-    "mainNetworkAttempts": 0,
+    "screenshots": [
+      "05-jav-query-recognition.png",
+      "01-real-task-credentials-required.png",
+      "06-batch-preview.png",
+      "08-mdcz-candidate-review.png",
+      "09-neutral-cached-image-fixture.png",
+      "10-avbase-structured-candidate.png",
+      "11-mgstage-candidate-review.png",
+      "02-sources-and-secure-config.png",
+      "03-independent-record-and-export.png",
+      "04-compact-sources.png",
+      "07-compact-batch.png"
+    ],
     "security": {
       "contextIsolation": true,
       "nodeIntegration": false,
       "sandbox": true,
       "encryptionAvailable": true
     },
-    "restartRetainsIdentityAndManualValues": true,
     "batchPreviewAndConfirmedCreation": true,
     "batchRetryMenu": true,
-    "javSourceUIFixtureRequests": 2,
     "numberDifferenceRequiresConfirmation": true,
+    "javSourceUIFixtureRequests": 2,
     "neutralImageFixtureRequests": 2,
     "neutralCacheRestartDecodesWithoutNetwork": true,
-    "closed": true,
     "avbaseUIFixtureRequests": 2,
     "mgstageUIFixtureRequests": 2,
-    "mgstageCookieHeaders": 0
+    "mgstageCookieHeaders": 0,
+    "encryptedCredentialBytes": 114,
+    "idBefore": "scrape:da958641-1680-42be-92a3-c768f7d98860",
+    "mainNetworkAttempts": 0,
+    "restartRetainsIdentityAndManualValues": true,
+    "status": "passed",
+    "closed": true
   },
   "unauthenticatedNetworkProbe": {
     "at": "2026-11-15T09:15:38.523Z",
@@ -56,9 +76,7 @@
     ]
   },
   "livePositiveScrapesVerified": false,
-  "unimplementedProviders": [
-    "FC2"
-  ],
+  "unimplementedProviders": [],
   "sourceHashScope": "Sorted recursive cinema-os .mts/.tsx/.ts/.css/.cjs/.mjs paths (forward slashes) then bytes; excludes generated dist",
   "publicPageAdapterProbe": [
     {
@@ -155,5 +173,207 @@
       "noCookieSent": true,
       "imagesDownloaded": 0
     }
-  }
+  },
+  "extendedDesktop": {
+    "report": "build/cinema-os/c6-desktop-jfSXvS/report.json",
+    "kind": "Real Electron C6 functional acceptance with explicit fictional transport fixtures; no live metadata success claimed",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-desktop-jfSXvS",
+    "errors": [],
+    "screenshots": [
+      "12-fc2-review.png",
+      "13-translation-and-person-review.png",
+      "19-selected-local-artwork.png",
+      "14-real-actor-aliases.png",
+      "15-season-episodes-review.png",
+      "16-network-settings.png",
+      "18-backup-restored.png",
+      "17-compact-c6-settings.png"
+    ],
+    "automaticPriorityAndFallback": true,
+    "fc2Review": true,
+    "candidateCoverPreview": true,
+    "translationAndPersonReview": true,
+    "selectedLocalArtworkPreservesBytes": true,
+    "actorAliasesAndReturn": true,
+    "seasonEpisodesReview": true,
+    "backupExport": true,
+    "fixtureRequests": [
+      {
+        "host": "www.javbus.com",
+        "path": "/search/DEMO-00123",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "javdb.com",
+        "path": "/search",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "adult.contents.fc2.com",
+        "path": "/article/0012345/",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "api.themoviedb.org",
+        "path": "/3/movie/11",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "image.tmdb.org",
+        "path": "/t/p/original/fixture.png",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "api.themoviedb.org",
+        "path": "/3/person/10",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "translate.googleapis.com",
+        "path": "/translate_a/single",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "api.themoviedb.org",
+        "path": "/3/tv/22",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "api.themoviedb.org",
+        "path": "/3/tv/22/season/0",
+        "method": "GET",
+        "cookie": false
+      }
+    ],
+    "networkSettingsAndGuards": true,
+    "restartPreservesNewC6Data": true,
+    "backupRestoreIntoFreshProfile": true,
+    "status": "passed",
+    "closed": true
+  },
+  "liveConnectivityAndTranslation": {
+    "report": "build/cinema-os/c6-live-Z2JFIx/report.json",
+    "kind": "Real Electron source HEAD connectivity and neutral Google translation; not source metadata acceptance",
+    "at": "2026-11-15T12:18:41.928Z",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-live-Z2JFIx",
+    "checks": [
+      {
+        "mode": "direct",
+        "provider": "tmdb",
+        "status": 401,
+        "elapsedMs": 2467
+      },
+      {
+        "mode": "direct",
+        "provider": "dmm",
+        "status": 400,
+        "elapsedMs": 1867
+      },
+      {
+        "mode": "direct",
+        "provider": "javdb",
+        "status": 200,
+        "elapsedMs": 1651
+      },
+      {
+        "mode": "direct",
+        "provider": "javbus",
+        "status": 302,
+        "elapsedMs": 1263
+      },
+      {
+        "mode": "direct",
+        "provider": "avbase",
+        "error": "无法连接来源或请求超时；请检查网络和来源配置"
+      },
+      {
+        "mode": "direct",
+        "provider": "mgstage",
+        "status": 403,
+        "elapsedMs": 1536
+      },
+      {
+        "mode": "direct",
+        "provider": "fc2",
+        "status": 200,
+        "elapsedMs": 3308
+      },
+      {
+        "mode": "system",
+        "provider": "tmdb",
+        "status": 401,
+        "elapsedMs": 3292
+      },
+      {
+        "mode": "system",
+        "provider": "dmm",
+        "status": 400,
+        "elapsedMs": 3855
+      },
+      {
+        "mode": "system",
+        "provider": "javdb",
+        "status": 403,
+        "elapsedMs": 1205
+      },
+      {
+        "mode": "system",
+        "provider": "javbus",
+        "status": 200,
+        "elapsedMs": 1294
+      },
+      {
+        "mode": "system",
+        "provider": "avbase",
+        "error": "无法连接来源或请求超时；请检查网络和来源配置"
+      },
+      {
+        "mode": "system",
+        "provider": "mgstage",
+        "status": 403,
+        "elapsedMs": 1197
+      },
+      {
+        "mode": "system",
+        "provider": "fc2",
+        "status": 200,
+        "elapsedMs": 1611
+      }
+    ],
+    "credentialsSent": false,
+    "sourceImagesDownloaded": 0,
+    "neutralTranslation": {
+      "mode": "direct",
+      "success": true,
+      "outputCharacters": 5,
+      "reason": "请核对候选身份"
+    },
+    "closed": true
+  },
+  "credentialedLiveAcceptance": {
+    "status": "deferred-by-user",
+    "providers": [
+      "tmdb",
+      "dmm"
+    ],
+    "userAnswer": "暂时没有凭证，保留联网验收待完成"
+  },
+  "remainingLiveAcceptance": [
+    "credentialed TMDB and DMM metadata and images",
+    "JavBus accessible detail and reviewed identity",
+    "AVBase accessible detail and reviewed identity",
+    "MGStage accessible detail and reviewed identity",
+    "FC2 actual article detail and reviewed identity",
+    "JavDB human identity review and actual image download",
+    "custom proxy forwarding with a real configured proxy service"
+  ],
+  "completionDocument": "cinema-os/docs/C6-COMPLETION.md"
 }

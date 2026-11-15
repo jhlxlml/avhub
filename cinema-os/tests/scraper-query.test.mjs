@@ -17,7 +17,7 @@ test('MGStage numeric prefixes and S-CUTE keep leading zeros without guessing co
 });
 
 test('FC2 is identified but never routed to DMM or TMDB',async()=>{
- const result=recognizeQuery('FC2 PPV 1234567_CD2','jav');assert.equal(result.kind,'fc2');assert.equal(result.display,'FC2-PPV-1234567');assert.equal(result.part,2);assert.equal(result.source,null);
+ const result=recognizeQuery('FC2 PPV 1234567_CD2','jav');assert.equal(result.kind,'fc2');assert.equal(result.display,'FC2-PPV-1234567');assert.equal(result.part,2);assert.equal(result.source,'fc2');
  assert.equal(recognizeQuery('FC2-PPV-','jav').kind,'invalid');
  let calls=0;const request=async()=>{calls++;throw new Error('Should not request');},credentials={tmdbToken:'fixture',dmmApiId:'fixture',dmmAffiliateId:'fixture'};
  for(const provider of ['dmm','tmdb'])await assert.rejects(()=>searchProvider(provider,'FC2-PPV-1234567','jav',credentials,new AbortController().signal,request),/FC2/);

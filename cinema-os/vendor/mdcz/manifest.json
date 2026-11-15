@@ -38,11 +38,25 @@
     {
       "path": "packages/runtime/src/crawler/sites/mgstage.ts",
       "sha256": "4d0d0f8519635cf71e68b865cf6bae787541acbb70df5008c004e25b9822b189"
+    },
+    {
+      "path": "packages/runtime/src/crawler/sites/fc2.ts",
+      "sha256": "fca17a28b2124fcc9f5227caf87f5cafc66512f93587e35f58ff3f3241d75fcd"
+    },
+    {
+      "path": "packages/runtime/src/crawler/sites/BaseFc2Crawler.ts",
+      "sha256": "3e95d649594072684e407420998bd5c9fdf764307f1a470214e2aef9898d8a08"
+    },
+    {
+      "path": "packages/runtime/src/scrape/translate/engines/GoogleTranslator.ts",
+      "sha256": "0e031ecf6a6a5ffd9527bc6ff9c3aa3b4d0c8e272fe0e5c5a56c59dc4d31cb13"
     }
   ],
   "reusedOutputs": [
     "cinema-os/engine/mdcz-pages.mts",
     "cinema-os/engine/mdcz-avbase.mts",
-    "cinema-os/engine/mdcz-mgstage.mts"
+    "cinema-os/engine/mdcz-mgstage.mts",
+    "cinema-os/engine/mdcz-fc2.mts",
+    "cinema-os/engine/mdcz-google.mts"
   ]
 }

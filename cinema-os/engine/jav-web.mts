@@ -6,10 +6,11 @@ import type {Transport} from './providers.mjs';
 import {compareCandidateNumber} from './query.mjs';
 import {readAvbaseSearch,parseAvbaseDetail,buildAvbaseDetailUrl} from './mdcz-avbase.mjs';
 import {parseMgstageDetail} from './mdcz-mgstage.mjs';
+import {parseFc2Detail,isFc2NotFoundPage} from './mdcz-fc2.mjs';
 
-type WebProvider='javbus'|'javdb'|'avbase'|'mgstage';
-const origins={javbus:'https://www.javbus.com',javdb:'https://javdb.com',avbase:'https://www.avbase.net',mgstage:'https://www.mgstage.com'};
-export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com','pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','image.mgstage.com'];
+type WebProvider='javbus'|'javdb'|'avbase'|'mgstage'|'fc2';
+const origins={javbus:'https://www.javbus.com',javdb:'https://javdb.com',avbase:'https://www.avbase.net',mgstage:'https://www.mgstage.com',fc2:'https://adult.contents.fc2.com'};
+export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com','pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com'];
 
 async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport){
  const response=await request(url,{method:'GET',headers:{Accept:'text/html','accept-language':id==='mgstage'?'ja-JP,ja;q=0.9':'zh-TW,zh;q=0.9'},signal},4*1024*1024);
@@ -31,13 +32,19 @@ async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport)
 
 function detailURL(id:WebProvider,value:string){
  const url=new URL(value,origins[id]);
- const pattern=id==='mgstage'?/^\/product\/product_detail\/[A-Za-z0-9][A-Za-z0-9_-]{0,99}\/?$/:id==='avbase'?/^\/works\/(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,79}:)?[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/:id==='javdb'?/^\/v\/[A-Za-z0-9]+$/:/^\/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$/;
+ const pattern=id==='fc2'?/^\/article\/\d{5,10}\/$/:id==='mgstage'?/^\/product\/product_detail\/[A-Za-z0-9][A-Za-z0-9_-]{0,99}\/?$/:id==='avbase'?/^\/works\/(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,79}:)?[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/:id==='javdb'?/^\/v\/[A-Za-z0-9]+$/:/^\/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$/;
  if(url.origin!==origins[id]||url.username||url.password||url.search||url.hash||!pattern.test(url.pathname))throw new Error('来源详情地址无效');
  if(id==='mgstage'&&!url.pathname.endsWith('/'))url.pathname+='/';
  return url;
 }
 
 export async function searchJavWeb(id:WebProvider,query:string,signal:AbortSignal,request:Transport):Promise<Candidate[]>{
+ if(id==='fc2'){
+  const digits=query.match(/^FC2-PPV-(\d{5,10})$/)?.[1];if(!digits)throw new Error('FC2 来源需要明确的 FC2-PPV 编号');
+  const candidate:Candidate={id:randomUUID(),provider:'fc2',externalId:`article/${digits}/`,mediaType:'jav',identity:`fc2:${digits}`,fields:{},assets:[],hydrated:false,raw:{query},numberCheck:compareCandidateNumber(query,query)};
+  const url=detailURL(id,`/${candidate.externalId}`),$=await page(id,url,signal,request);if(!$||isFc2NotFoundPage($))return [];
+  return [fc2Candidate(candidate,$)];
+ }
  const url=new URL(id==='mgstage'?'/search/cSearch.php':id==='javbus'?`/search/${encodeURIComponent(query)}`:id==='avbase'?'/works':'/search',origins[id]);if(id!=='javbus')url.searchParams.set(id==='mgstage'?'search_word':'q',query);
  const $=await page(id,url,signal,request);if(!$)return [];
  if(id==='mgstage'){
@@ -82,9 +89,19 @@ export async function searchJavWeb(id:WebProvider,query:string,signal:AbortSigna
  }).slice(0,12);
 }
 
+function fc2Candidate(candidate:Candidate,$:ReturnType<typeof load>):Candidate{
+ const data=parseFc2Detail($),expected=candidate.externalId.match(/^article\/(\d{5,10})\/$/)?.[1];
+ if(!data||!data.number||data.number!==`FC2-PPV-${expected}`)throw new Error('FC2 页面缺少可验证的标题或编号，可能需要访问验证；未猜测作品身份');
+ const fields:Record<string,Json>={title:data.title,number:data.number,sourceURL:`${origins.fc2}/${candidate.externalId}`,genres:data.genres,cast:[]};
+ if(data.studio)fields.studio=data.studio;if(data.plot)fields.overview=data.plot;if(data.release_date)fields.releaseDate=data.release_date;if(data.durationSeconds!==undefined)fields.durationSeconds=data.durationSeconds;
+ const assets=[{role:'cover' as const,url:data.poster_url},...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url}))].flatMap(asset=>{if(!asset.url)return [];const url=new URL(asset.url);return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&javImageHosts.includes(url.hostname)?[{id:randomUUID(),role:asset.role,url:url.href}]:[];});
+ return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify(data)) as Json};
+}
+
 export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,request:Transport):Promise<Candidate>{
- const id=candidate.provider;if(id!=='javbus'&&id!=='javdb'&&id!=='avbase'&&id!=='mgstage')throw new Error('无效的网页来源');
+ const id=candidate.provider;if(id!=='javbus'&&id!=='javdb'&&id!=='avbase'&&id!=='mgstage'&&id!=='fc2')throw new Error('无效的网页来源');
  const url=detailURL(id,`/${candidate.externalId}`),$=await page(id,url,signal,request);if(!$)throw new Error('来源详情不存在');
+ if(id==='fc2')return fc2Candidate(candidate,$);
  const data=id==='mgstage'?parseMgstageDetail($):id==='avbase'?parseAvbaseDetail($):id==='javbus'?parseJavbusDetail($,url.href):parseJavdbDetail($,url.href);
  if(!data||!data.number){if($('form[action="/user_sessions"]').length)throw new Error('JavDB 此作品要求登录，当前未获取完整资料');throw new Error('来源详情缺少标题或作品编号；可能页面变化，未收录不完整身份');}
  if('rawWork' in data){
