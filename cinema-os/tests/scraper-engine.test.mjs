@@ -14,6 +14,35 @@ const details={id:11,title:'协议样本作品',original_title:'Fixture Movie',o
 const fixture=async(url)=>response(url.pathname.includes('/search/')?{results:[details]}:details);
 const waitFor=async(engine,predicate)=>{const end=Date.now()+5000;while(Date.now()<end){const snapshot=engine.snapshot();if(predicate(snapshot))return snapshot;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Fixture task did not reach expected state');};
 
+test('batch preview is local; confirmed creation is atomic at capacity and bulk controls retain task identities',async()=>{
+ let calls=0;
+ const engine=new ScraperEngine(folder(),()=>credentials,()=>'session',async(url)=>{calls++;return fixture(url);});
+ const input={provider:'tmdb',mediaType:'movie',queries:['tmdb:movie:11','TMDB : movie : 11','tmdb:tv:11','Other']};
+ const preview=await engine.invoke({op:'preview-batch',...input});
+ assert.equal(preview.batch.readyCount,2);assert.equal(preview.batch.duplicateCount,1);assert.equal(preview.batch.blockedCount,1);assert.equal(calls,0);assert.equal(engine.snapshot().tasks.length,0);
+ await assert.rejects(()=>engine.invoke({op:'batch-search',...input}),/确认/);assert.equal(engine.snapshot().tasks.length,0);
+ const batch=await engine.invoke({op:'batch-search',...input,confirmed:true});assert.equal(batch.ids.length,2);
+ await waitFor(engine,snapshot=>snapshot.tasks.every(task=>task.state==='needs-confirmation'));
+ await engine.invoke({op:'control-many',ids:batch.ids,action:'pause'});assert.ok(engine.snapshot().tasks.every(task=>task.state==='paused'));
+ await engine.invoke({op:'control-many',ids:batch.ids,action:'resume'});await waitFor(engine,snapshot=>snapshot.tasks.every(task=>task.state==='needs-confirmation'));
+ await engine.invoke({op:'control-many',ids:batch.ids,action:'cancel'});assert.ok(engine.snapshot().tasks.every(task=>task.state==='cancelled'));
+ await engine.invoke({op:'control-many',ids:batch.ids,action:'retry'});await waitFor(engine,snapshot=>snapshot.tasks.every(task=>task.state==='needs-confirmation'));
+ assert.deepEqual(engine.snapshot().tasks.map(task=>task.id),batch.ids);
+ await engine.invoke({op:'batch-search',provider:'tmdb',mediaType:'movie',queries:Array.from({length:47},(_,index)=>`Item ${index}`),confirmed:true});
+ await waitFor(engine,snapshot=>snapshot.tasks.every(task=>task.state==='needs-confirmation'));
+ const before=engine.snapshot();await assert.rejects(()=>engine.invoke({op:'batch-search',provider:'tmdb',mediaType:'movie',queries:['One','Two'],confirmed:true}),/本批未创建/);assert.deepEqual(engine.snapshot(),before);
+ await engine.close();
+});
+
+test('bulk pause aborts an active source request and preserves queued work for explicit resume',async()=>{
+ let aborted=0;
+ const engine=new ScraperEngine(folder(),()=>credentials,()=>'session',async(_url,options)=>new Promise((_resolve,reject)=>{options.signal.addEventListener('abort',()=>{aborted++;reject(new Error('aborted fixture'));},{once:true});}));
+ const batch=await engine.invoke({op:'batch-search',provider:'tmdb',mediaType:'movie',queries:['One','Two'],confirmed:true});
+ await engine.invoke({op:'control-many',ids:batch.ids,action:'pause'});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(aborted,1);assert.ok(engine.snapshot().tasks.every(task=>task.state==='paused'));
+ await engine.invoke({op:'control-many',ids:batch.ids,action:'cancel'});assert.ok(engine.snapshot().tasks.every(task=>task.state==='cancelled'));await engine.close();
+});
+
 test('official TMDB search and hydration preserve source IDs, seconds, actors and image roles',async()=>{
  const calls=[];const request=async(url,options)=>{calls.push({url,options});return fixture(url);};
  const candidates=await searchProvider('tmdb','样本','movie',credentials,new AbortController().signal,request);

@@ -1,11 +1,11 @@
 {
-  "verifiedAt": "2026-11-15T10:23:11.148Z",
-  "status": "C6 first implementation; remote positive acceptance pending credentials; not full C6 completion",
-  "sourceSha256": "a7a63cfc0c128434dac2784ed9cd5cde396196e5481254298038acb9bc57d3d2",
-  "compiledEngineSha256": "bb27d84b2e2ad4b95e33a93051ac8608e202dbeac01d1b8d728f987aedd4d455",
+  "verifiedAt": "2026-11-15T10:39:24.968Z",
+  "status": "C6 independent scraper with batch search; remote positive acceptance pending credentials; not full C6 completion",
+  "sourceSha256": "c4813cd1c369169c3fd90b0ea7566e321ae23227542769b5dc4bee27ae385c4f",
+  "compiledEngineSha256": "7b79b36ab0265b83287223d5654327ab30ce6e4755a99e4f5edb27a2b69eb268",
   "engineTests": {
-    "passed": 13,
-    "kind": "Query recognition, protocol fixtures and owned isolated files; no live source data"
+    "passed": 16,
+    "kind": "Batch/query recognition, protocol fixtures and owned isolated files; no live source data"
   },
   "previousUIHarness": {
     "passed": 40,
@@ -13,8 +13,8 @@
   },
   "desktop": {
     "status": "passed",
-    "report": "build/cinema-os/scraper-desktop-AhiJ2T/report.json",
-    "screenshots": 5,
+    "report": "build/cinema-os/scraper-desktop-FZPgqt/report.json",
+    "screenshots": 7,
     "errors": [],
     "rendererRequests": [],
     "mainNetworkAttempts": 0,
@@ -25,6 +25,8 @@
       "encryptionAvailable": true
     },
     "restartRetainsIdentityAndManualValues": true,
+    "batchPreviewAndConfirmedCreation": true,
+    "batchRetryMenu": true,
     "closed": true
   },
   "unauthenticatedNetworkProbe": {
@@ -53,5 +55,6 @@
     "JavDB",
     "MGStage",
     "AVBase"
-  ]
+  ],
+  "sourceHashScope": "Sorted recursive cinema-os .mts/.tsx/.ts/.css/.cjs/.mjs paths (forward slashes) then bytes; excludes generated dist"
 }

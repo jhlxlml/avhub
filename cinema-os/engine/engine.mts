@@ -3,12 +3,13 @@ import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,readdirSync,l
 import path from 'node:path';
 import {AssetCache} from './cache.mjs';
 import {writeNfo} from './nfo.mjs';
-import {recognizeQuery,type QueryRecognition} from './query.mjs';
+import {recognizeQuery,recognizeBatch,type QueryRecognition,type BatchPreview} from './query.mjs';
 import {searchProvider,hydrateCandidate,transport,type Transport} from './providers.mjs';
 import {object,string,list,kind,provider,fields,revision,type Json,type Store,type Task,type RecordItem,type Credentials,type Snapshot,type Candidate,type ProviderStatus} from './contracts.mjs';
 
 const owner='avhub-cinema-scraper-v1' as const;
 const terminal=['complete','failed','cancelled'];
+type NewTask=Pick<Task,'kind'|'provider'|'query'|'mediaType'> & Partial<Pick<Task,'recordId'|'recordRevision'>>;
 export class ScraperEngine{
  private state:Store={owner,version:1,records:[],tasks:[]};
  private cache:AssetCache;
@@ -44,11 +45,23 @@ export class ScraperEngine{
   const providers:ProviderStatus[]=[{id:'local',label:'本地 NFO / JSON',status:'local',description:'仅明确选择文件；资料存入独立目录'},{id:'tmdb',label:'TMDB',status:secrets.tmdbToken?'configured':'credentials-required',description:'官方 API；已实现协议适配，实际连通性以请求结果为准'},{id:'dmm',label:'DMM / FANZA',status:secrets.dmmApiId&&secrets.dmmAffiliateId?'configured':'credentials-required',description:'官方 Affiliate API；受账号权限及地区限制'},...['FC2','JavBus','JavDB','MGStage','AVBase'].map(id=>({id,label:id,status:'not-implemented' as const,description:'尚未实现并验证此来源，不冒充可用站点'}))];
   return structuredClone({storageError:this.storageError,records:this.state.records,tasks:this.state.tasks,providers,cache:this.cache.stats(),credentialStorage:this.storage()});
  }
- private enqueue(input:Pick<Task,'kind'|'provider'|'query'|'mediaType'> & Partial<Pick<Task,'recordId'|'recordRevision'>>){
-  const retained=this.state.tasks.length>=50?this.state.tasks.filter(task=>!terminal.includes(task.state)):this.state.tasks;
-  if(retained.length>=50)throw new Error('最多保留 50 个任务，请先清理已结束任务');
-  const now=new Date().toISOString(),task:Task={...input,id:randomUUID(),state:'queued',progress:0,reason:'',logs:['任务已持久化，等待执行'],candidates:[],createdAt:now,updatedAt:now};
-  this.commit({...this.state,tasks:[...retained,task]});this.kick();return task.id;
+ private enqueueMany(inputs:NewTask[]){
+  const retained=this.state.tasks.length+inputs.length>50?this.state.tasks.filter(task=>!terminal.includes(task.state)):this.state.tasks;
+  if(retained.length+inputs.length>50)throw new Error('最多保留 50 个任务，本批未创建；请先结束或清理任务');
+  const now=new Date().toISOString(),tasks=inputs.map((input):Task=>({...input,id:randomUUID(),state:'queued',progress:0,reason:'',logs:['任务已持久化，等待执行'],candidates:[],createdAt:now,updatedAt:now}));
+  this.commit({...this.state,tasks:[...retained,...tasks]});this.kick();return tasks.map(task=>task.id);
+ }
+ private enqueue(input:NewTask){return this.enqueueMany([input])[0];}
+ private controlTasks(ids:string[],action:string){
+  const selected=new Set(ids);if(!ids.length||ids.some(id=>!this.state.tasks.some(task=>task.id===id)))throw new Error('所选任务不存在');
+  if(!['pause','cancel','resume','retry'].includes(action))throw new Error('不支持的任务操作');
+  const eligible=this.state.tasks.filter(task=>selected.has(task.id)&&(action==='resume'?task.state==='paused':action==='retry'?['failed','cancelled'].includes(task.state):!terminal.includes(task.state)));
+  if(!eligible.length)throw new Error('没有符合当前操作条件的任务');
+  const active=this.state.tasks.find(task=>['searching','downloading'].includes(task.state));
+  const restarting=action==='resume'||action==='retry',state=restarting?'queued' as const:action==='pause'?'paused' as const:'cancelled' as const;
+  this.commit({...this.state,tasks:this.state.tasks.map(task=>eligible.some(item=>item.id===task.id)?{...task,state,reason:restarting?'':action==='pause'?'用户暂停':'用户取消',progress:restarting?0:task.progress,updatedAt:new Date().toISOString(),logs:[...task.logs.slice(-19),restarting?'用户明确重新排队':action==='pause'?'任务已暂停，取消进行中请求':'任务已取消']}:task)});
+  if(!restarting&&active&&eligible.some(task=>task.id===active.id))this.controller?.abort();
+  if(restarting)this.kick();
  }
  private kick(){if(!this.closed&&!this.storageError&&!this.running&&!this.controller){this.running=this.work().catch(error=>{this.storageError=error instanceof Error?error.message:'任务存储失败，请检查空间后重新启动';}).finally(()=>{this.running=null;if(!this.closed&&!this.storageError&&this.state.tasks.some(task=>task.state==='queued'))this.kick();});}}
  private async work(){
@@ -74,11 +87,20 @@ export class ScraperEngine{
    finally{if(this.controller===controller)this.controller=null;}
   }
  }
- async invoke(value:unknown):Promise<Snapshot|{id:string}|{dataUrl:string}|{recognition:QueryRecognition}> {
+ async invoke(value:unknown):Promise<Snapshot|{id:string}|{ids:string[]}|{dataUrl:string}|{recognition:QueryRecognition}|{batch:BatchPreview}> {
   if(this.closed)throw new Error('刮削服务正在关闭');
   const input=object(value),op=string(input.op,40);
   if(op==='snapshot')return this.snapshot();
   if(op==='identify')return {recognition:recognizeQuery(string(input.query,300),kind(input.mediaType))};
+  if(op==='preview-batch'||op==='batch-search'){
+   const source=provider(input.provider),mediaType=kind(input.mediaType),queries=list(input.queries,100).map(value=>string(value,3000));
+   const rows=recognizeBatch(queries,mediaType,source),ready=rows.filter(row=>row.status==='ready');
+   if(op==='preview-batch')return {batch:{rows,readyCount:ready.length,duplicateCount:rows.filter(row=>row.status==='duplicate').length,blockedCount:rows.filter(row=>row.status==='blocked').length,availableSlots:50-this.state.tasks.filter(task=>!terminal.includes(task.state)).length}};
+   if(this.storageError)throw new Error(this.storageError);
+   if(input.confirmed!==true)throw new Error('请先核对批次预览并明确确认');
+   if(!ready.length)throw new Error('本批没有有效的检索请求');
+   return {ids:this.enqueueMany(ready.map(row=>({kind:'search',provider:source,mediaType,query:row.recognition.query})))};
+  }
   if(this.storageError)throw new Error(this.storageError);
   if(op==='search'){
    const source=provider(input.provider),mediaType=kind(input.mediaType),query=string(input.query,300);if(!query)throw new Error('请输入番号、片名或来源 ID');
@@ -93,16 +115,9 @@ export class ScraperEngine{
    this.commit({...this.state,records:[...this.state.records,...records]});return this.snapshot();
   }
   if(op==='task'){
-   const id=string(input.id,80),action=string(input.action,30),task=this.state.tasks.find(task=>task.id===id);if(!task)throw new Error('任务不存在');
-   if(action==='pause'||action==='cancel'){
-    if(terminal.includes(task.state))throw new Error('任务已结束');
-    if(this.state.tasks.find(task=>['searching','downloading'].includes(task.state))?.id===id)this.controller?.abort();
-    this.updateTask(id,{state:action==='pause'?'paused':'cancelled',reason:action==='pause'?'用户暂停':'用户取消'},action==='pause'?'任务已暂停，进行中请求已取消':'任务已取消');
-   }else if(action==='resume'||action==='retry'){
-    if(!(action==='resume'?task.state==='paused':['failed','cancelled'].includes(task.state)))throw new Error('当前状态不能继续或重试');
-    this.updateTask(id,{state:'queued',reason:'',progress:0},'用户明确重新排队');this.kick();
-   }else throw new Error('不支持的任务操作');return this.snapshot();
+   this.controlTasks([string(input.id,80)],string(input.action,30));return this.snapshot();
   }
+  if(op==='control-many'){this.controlTasks(list(input.ids,50).map(value=>string(value,80)),string(input.action,30));return this.snapshot();}
   if(op==='hydrate'){
    const taskId=string(input.taskId,80),candidateId=string(input.candidateId,80),task=this.state.tasks.find(task=>task.id===taskId),candidate=task?.candidates.find(candidate=>candidate.id===candidateId);
    if(!task||task.state!=='needs-confirmation'||!candidate)throw new Error('候选已过期，请重新搜索');

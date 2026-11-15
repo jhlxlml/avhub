@@ -3453,6 +3453,9 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
 .scraper-search { display:flex;align-items:flex-end;flex-wrap:wrap;gap:16px;margin:24px 0; }
 .scraper-search .grow { min-width:min(100%,280px); }
 .scraper-search input,.scraper-search select { max-width:100%; }
+.scraper-batch-input { flex-basis:100%;min-width:0; }
+.scraper-batch-input textarea { width:100%;resize:vertical;min-height:140px; }
+.scraper-batch-input .actions { justify-content:space-between;flex-wrap:wrap;margin-top:10px; }
 .scraper-records,.scraper-source-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:20px;margin:24px 0; }
 .scraper-record { display:flex;align-items:flex-start;gap:18px;text-align:left;padding:24px; }
 .scraper-record>div { min-width:0; }

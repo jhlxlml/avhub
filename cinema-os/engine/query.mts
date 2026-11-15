@@ -1,6 +1,8 @@
 import type {MediaKind,ProviderId} from './contracts.mjs';
 
 export type QueryRecognition={kind:'keyword'|'jav-number'|'fc2'|'dmm-id'|'tmdb-id'|'invalid';query:string;display:string;normalizedNumber:string;part:number|null;source:ProviderId|null;message:string};
+export type BatchRow={index:number;input:string;recognition:QueryRecognition;status:'ready'|'duplicate'|'blocked';reason:string};
+export type BatchPreview={rows:BatchRow[];readyCount:number;duplicateCount:number;blockedCount:number;availableSlots:number};
 
 // Recognizes supported query formats, not a movie's identity. It never scans
 // files, guesses a DMM content ID, removes significant zeros, or merges parts.
@@ -31,4 +33,16 @@ export function recognizeQuery(input:string,mediaType:MediaKind):QueryRecognitio
  const standard=base.match(/^([A-Za-z]{2,12})[-_\s]*(\d{2,8})$/);
  if(standard){const prefix=standard[1].toUpperCase(),number=`${prefix}-${standard[2]}`;return {...result,kind:'jav-number',query:number,display:number,normalizedNumber:`${prefix}${standard[2]}`,part:part?Number(part[1]):null,source:'dmm',message:part?'按作品番号检索；分段仅作提示，不自动合并文件':'按番号关键词检索；保留前导零，不自动认定同一作品'};}
  return result;
+}
+
+export function recognizeBatch(inputs:readonly string[],mediaType:MediaKind,source:ProviderId):BatchRow[]{
+ const seen=new Set<string>();
+ return inputs.map((input,index)=>{
+  const recognition=recognizeQuery(input,mediaType);
+  const blocked=input.length>300?'单条查询最多 300 字符':recognition.kind==='invalid'?recognition.message:recognition.kind==='fc2'?'FC2 在线源尚未接入，不转交其他来源':source==='local'?'本地来源请通过文件选择导入':source==='tmdb'&&['jav','other'].includes(mediaType)?'TMDB 不用于此媒体类型':source==='dmm'&&mediaType!=='jav'?'DMM 仅用于 JAV':'';
+  if(blocked)return {index:index+1,input,recognition,status:'blocked',reason:blocked};
+  const key=`${source}:${mediaType}:${recognition.query}`;
+  if(seen.has(key))return {index:index+1,input,recognition,status:'duplicate',reason:'与本批已有检索请求重复；不合并文件或资料'};
+  seen.add(key);return {index:index+1,input,recognition,status:'ready',reason:recognition.message};
+ });
 }

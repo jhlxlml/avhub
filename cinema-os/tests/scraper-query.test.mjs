@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {recognizeQuery} from '../../build/cinema-os/scraper-engine/query.mjs';
+import {recognizeQuery,recognizeBatch} from '../../build/cinema-os/scraper-engine/query.mjs';
 import {searchProvider} from '../../build/cinema-os/scraper-engine/providers.mjs';
 
 test('supported JAV formats preserve significant zeros and identify explicit parts without file access',()=>{
@@ -30,4 +30,12 @@ test('TMDB IDs must match the media type; paths are never sent as queries',()=>{
  assert.equal(recognizeQuery('TMDB : movie : 11','movie').query,'tmdb:movie:11');assert.equal(recognizeQuery('tmdb:tv:11','anime').kind,'tmdb-id');
  for(const query of ['tmdb:movie:0','tmdb:movie:word','tmdb:movie:999999999999','tmdb:tv:11'])assert.equal(recognizeQuery(query,'movie').kind,'invalid');
  for(const query of ['E:\\downloads\\DEMO-123.mkv','file:///E:/downloads/a.mkv','\\\\server\\private\\a.mkv'])assert.equal(recognizeQuery(query,'jav').kind,'invalid');
+});
+
+test('batch recognition deduplicates requests without merging identities or removing significant zeros',()=>{
+ const rows=recognizeBatch(['ｄｅｍｏ＿００１２３','DEMO-00123-CD2','DEMO-123','FC2-PPV-1234567','E:\\downloads\\private.mkv','x'.repeat(301)],'jav','dmm');
+ assert.deepEqual(rows.map(row=>row.status),['ready','duplicate','ready','blocked','blocked','blocked']);
+ assert.equal(rows[0].recognition.query,'DEMO-00123');assert.equal(rows[2].recognition.query,'DEMO-123');
+ assert.deepEqual(recognizeBatch(['tmdb:movie:11','TMDB : movie : 11','tmdb:tv:11'],'movie','tmdb').map(row=>row.status),['ready','duplicate','blocked']);
+ assert.equal(recognizeBatch(['title'],'movie','dmm')[0].status,'blocked');
 });
