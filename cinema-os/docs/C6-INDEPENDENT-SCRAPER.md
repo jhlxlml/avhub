@@ -16,6 +16,7 @@ npm run cinema:scraper
 
 - TMDB：填入 **API Read Access Token**，不是账户密码。来源说明按钮打开 [官方认证说明](https://developer.themoviedb.org/docs/authentication-application)。支持电影、剧集、动漫和纪录片的所选类型；直接 ID 可输入 `tmdb:movie:11` 或 `tmdb:tv:ID`。
 - DMM/FANZA：填入 API ID 和 Affiliate ID。账号与 API 注册条件见 [DMM 官方帮助](https://support.dmm.com/affiliate/article/44077)，申请入口为 [DMM Web Service](https://affiliate.dmm.com/api/)。支持关键词或 `cid:内容ID`，不根据标题相近自动判断身份。
+- JavDB / JavBus：选择 JAV 后默认 JavDB，可切换来源；复用 MDCz 页面解析，无需 API 凭证。登录、年龄/地区验证和站点限制仍可能阻止请求，不自动绕过；普通编号及片名会产生待人工审阅的候选。
 - 无凭证也可明确选择 NFO / JSON，真实保存到独立资料目录；文件只读，不枚举相邻目录或读取视频。导入的演员别名、JAV 字段、分段、剧集数据及未知原始记录均保留。
 
 凭证在应用内填写即可，不需要发到聊天或写进仓库。记住凭证时使用 Electron safeStorage 的 Windows 加密；不记住时仅在主进程内存中使用。Renderer 不会读回保存值，密码框提交后清空。可分别清除保存的 TMDB / DMM 凭证；环境变量 `CINEMA_TMDB_TOKEN`、`CINEMA_DMM_API_ID`、`CINEMA_DMM_AFFILIATE_ID` 的值不会被 UI 清除。
@@ -27,7 +28,9 @@ npm run cinema:scraper
 | 本地资料导入 | 已实现真实选择、解析、持久化、重启恢复及独立身份；没有自动扫描 |
 | TMDB 搜索与详情 | 已实现官方 API 适配及协议样本验证，包含标题/原名、简介、发行、评分量表、演员、导演、图片、外部 ID、预告片和季信息；**待有效凭证下的成功联网验收** |
 | DMM/FANZA | 已实现官方 ItemList 适配及协议样本验证，包含内容 ID、来源番号、片商/厂牌/系列、演员、时长、评分和完整封面/剧照；**待有效凭证下的成功联网验收** |
-| FC2、JavBus、JavDB、MGStage、AVBase | **尚未实现和验证适配器**，界面明确显示尚未接入，不以测试数据冒充真实结果 |
+| JavDB | 已复用 MDCz 解析并接入搜索、详情、候选审阅；当前环境成功解析真实搜索候选与一份详情，尚未核对查询身份或下载实际图片；不代表所有作品可用 |
+| JavBus | 已复用 MDCz 解析，结构样本与限制反馈通过；当前环境实际请求跳转验证，尚无可访问详情的正向验收 |
+| FC2、MGStage、AVBase | **尚未实现和验证适配器**，界面明确显示尚未接入，不以测试数据冒充真实结果 |
 | 候选与字段审阅 | 已实现真实候选身份、详情加载、字段选择、图片清单选择和明确确认；新建不自动去重，应用到已有记录需版本一致 |
 | 查询识别与路由 | 支持本项目定义的普通番号、FC2、显式 DMM / TMDB ID、CD / PART 分段和全角输入；保留前导零。FC2 在线源未接入时禁止误发到 DMM / TMDB；无效来源 ID 与文件路径不发往供应商 |
 | 批量检索 | 每行一个请求，最多预览 100 行；本地预览标记有效、重复及跳过原因，明确确认后创建有效任务。只去重检索请求，不合并资料、文件或作品身份；容量不足整批拒绝 |
@@ -56,10 +59,10 @@ npm run cinema:scraper
 
 ## 技术与安全边界
 
-- `engine/*.mts` 是独立 Node 引擎，通过 Electron 主进程运行；无需新依赖，没有引入 MDCz 源码。`contracts.mts` 为 UI 提供纯类型契约。
+- `engine/*.mts` 是独立 Node 引擎，通过 Electron 主进程运行；两站解析复用固定版本 MDCz，使用 Cheerio 1.2.0。来源、许可、修改和依赖边界见 [MDCZ-REUSE.md](MDCZ-REUSE.md)。`contracts.mts` 为 UI 提供纯类型契约。
 - `ScraperWorkspace` 通过窄 IPC 命令访问引擎。主进程验证固定窗口、主框架和精确入口；没有任意 URL、路径、命令或 SQL 接口。
 - Renderer 启用 sandbox、contextIsolation、webSecurity，关闭 nodeIntegration；只加载本地构建与 data/blob 图片。全部外部 API 和下载在主进程进行，HTTPS 主机固定，不跟随任意重定向，不处理 CAPTCHA 绕过。
-- API 请求限时 20 秒、JSON 最大 4 MiB；图片最大 12 MiB并检查 PNG/JPEG/WebP 内容。图片主机仅 image.tmdb.org、pics.dmm.co.jp、cc3001.dmm.co.jp、sampleimg.dmm.co.jp。
+- API / HTML 请求限时 20 秒、最大 4 MiB；图片最大 12 MiB并检查 PNG/JPEG/WebP 内容。图片主机仅 image.tmdb.org、pics.dmm.co.jp、cc3001.dmm.co.jp、sampleimg.dmm.co.jp、c0.jdbstatic.com、pics.javbus.com、www.javbus.com。
 - 独立目录最多 500 条资料、50 个任务、每任务最近 20 条日志；不会为腾位而丢弃未结束或待确认任务。已结束任务历史有界，已收录来源独立保留。
 - 资料状态采用临时文件后原子替换，最大 32 MiB；剩余空间预留 256 MiB。写入失败不把新记录当作持久化成功，存储异常会显示并停止排队，避免重复提交。
 - 图片缓存容量 512 MiB、7 日新鲜期，源 URL 改变使用新条目；刷新后清理已失效的独占旧缓存，重启清理本应用生成的孤立文件名。清理不处理链接和任意用户文件；图片任务进行中需先暂停再清理。
@@ -67,9 +70,9 @@ npm run cinema:scraper
 
 ## 证据
 
-`npm run cinema:test:scraper`：引擎类型检查、16 项查询/批量/协议/持久化/取消/版本/缓存/导出/任务上限测试通过；真实 Electron 离线桌面验收通过，包含批次预览与确认、批量重试菜单、全角番号、分段提示、FC2 路由拦截、本地 NFO、人工表单、导出、Windows 加密、重启与 608×400 布局。批量测试验证预览零请求、容量拒绝无部分写入、暂停中止请求和控制后 ID 不变。测试 source payload 为虚构协议样本，不是线上供应商数据；测试时主进程远程请求被禁止。
+`npm run cinema:test:scraper`：引擎类型检查、20 项查询/批量/协议/页面解析/持久化/取消/版本/缓存/导出/任务上限测试通过；真实 Electron 离线桌面验收通过，包含 JavDB 来源与详情审阅、批次预览与确认、批量重试菜单、全角番号、分段提示、FC2 路由拦截、本地 NFO、人工表单、导出、Windows 加密、重启与 608×400 布局。批量测试验证预览零请求、容量拒绝无部分写入、暂停中止请求和控制后 ID 不变。测试 source payload 为虚构协议样本，不是线上供应商数据；测试时主进程真实远程请求被禁止。
 
-原 40 项 UI harness 回归在 C6 首批实现时通过；本次只改动 C6 查询和任务链路，新增样式限定在刮削工作区，保留该回归基线。当前桌面报告由 `build/cinema-os/latest-scraper.json` 指向，7 张截图与报告位于同一 run 目录。最新结果和代码哈希见 [C6-VERIFICATION.json](C6-VERIFICATION.json)。
+原 40 项 UI harness 回归在 C6 首批实现时通过；本次只改动 C6 来源链路，保留该回归基线。当前桌面报告由 `build/cinema-os/latest-scraper.json` 指向，8 张截图与报告位于同一 run 目录。最新结果和代码哈希见 [C6-VERIFICATION.json](C6-VERIFICATION.json)。
 
 另做了不带凭证、不带影片查询的真实网络探测：TMDB configuration 返回 HTTP 401；DMM ItemList 返回 HTTP 400。记录在 `build/cinema-os/c6-live-probe.json`。这只证明当前环境收到了 API 响应，不是认证、候选、演员或图片成功抓取的证据。
 
@@ -81,4 +84,4 @@ DMM 文档访问有地区限制，使用其官方 API 仍需注册账号/API/aff
 
 ## 下一步
 
-先在应用内配置有效 TMDB / DMM 凭证，完成各一条真实搜索、候选详情、字段确认、图片下载和重启回读。随后继续扩展其余 JAV 来源，并逐一记录真实可用性、访问限制和字段差异；再补完整剧集/演员画像及翻译。以上继续保持独立目录，不进入 C7 正式库写入。当前不宣称完整 C6 或全部供应商已经完成。
+按用户优先级继续复用 MDCz，补齐 JavDB / JavBus 的实际作品身份审阅与独立缓存验收，再扩展其余 JAV 来源；站点验证受限时明确反馈。TMDB / DMM 成功联网仍需有效凭证。随后补完整剧集/演员画像及翻译。以上继续保持独立目录，不进入 C7 正式库写入。当前不宣称完整 C6 或全部供应商已经完成。

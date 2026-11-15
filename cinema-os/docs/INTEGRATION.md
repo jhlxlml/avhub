@@ -1,6 +1,6 @@
 # 元数据与未来集成契约
 
-后续已完成固定提交的选定源文件研究，见 [MDCz UI 契约核查](MDCZ-UI-CONTRACT-REVIEW.md) 及哈希清单；本文早期网页研究限制保留为历史记录。没有移植上游实现。
+后续 C6 已获授权，选定的 MDCz JavBus / JavDB 解析代码已复用，详见 [MDCZ-REUSE.md](MDCZ-REUSE.md)；本文及 [MDCz UI 契约核查](MDCZ-UI-CONTRACT-REVIEW.md) 保留为 C5 历史研究记录，不代表当前来源实现状态。
 
 ## 本轮实际实现
 

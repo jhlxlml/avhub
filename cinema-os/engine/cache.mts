@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,unlinkSync,statfsSync,lstatSync,readdirSync} from 'node:fs';
 import path from 'node:path';
 import {transport,type Transport} from './providers.mjs';
+import {javImageHosts} from './jav-web.mjs';
 
 type Entry={url:string;file:string;sha256:string;bytes:number;mime:string;updatedAt:number;usedAt:number;etag:string};
 export class AssetCache{
@@ -42,10 +43,10 @@ export class AssetCache{
  }
  async download(source:string,signal:AbortSignal){
   const url=new URL(source);
-  if(url.protocol!=='https:'||url.port||url.username||url.password||!['image.tmdb.org','pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp'].includes(url.hostname))throw new Error('图片来源不在允许名单中');
+  if(url.protocol!=='https:'||url.port||url.username||url.password||!['image.tmdb.org',...javImageHosts].includes(url.hostname))throw new Error('图片来源不在允许名单中');
   const existing=this.entries.find(entry=>entry.url===url.href);
   if(existing&&Date.now()-existing.updatedAt<7*86400000&&this.has(source)){this.read(source);return;}
-  const response=await this.request(url,{method:'GET',signal,headers:existing?.etag?{'If-None-Match':existing.etag}:{}},12*1024*1024);
+  const response=await this.request(url,{method:'GET',signal,headers:{...(existing?.etag?{'If-None-Match':existing.etag}:{}),...(['pics.javbus.com','www.javbus.com'].includes(url.hostname)?{Referer:'https://www.javbus.com/'}:{})}},12*1024*1024);
   if(signal.aborted)throw new Error('图片任务已取消');
   if(response.status===304&&existing){this.read(source);existing.updatedAt=Date.now();this.save();return;}
   if(response.status!==200)throw new Error(`图片请求失败（HTTP ${response.status}）`);

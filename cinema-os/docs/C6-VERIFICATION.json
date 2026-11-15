@@ -1,11 +1,11 @@
 {
-  "verifiedAt": "2026-11-15T10:39:24.968Z",
-  "status": "C6 independent scraper with batch search; remote positive acceptance pending credentials; not full C6 completion",
-  "sourceSha256": "c4813cd1c369169c3fd90b0ea7566e321ae23227542769b5dc4bee27ae385c4f",
-  "compiledEngineSha256": "7b79b36ab0265b83287223d5654327ab30ce6e4755a99e4f5edb27a2b69eb268",
+  "verifiedAt": "2026-11-15T10:56:32.234Z",
+  "status": "C6 with MDCz JavBus/JavDB parser reuse; JavDB live public-page parsing verified; full source acceptance incomplete",
+  "sourceSha256": "6bc98970cf6d9fab9f66a40cf4346f82d6a5f84635eb9674880d87c56b7c6ba3",
+  "compiledEngineSha256": "d66d8c4afc5fc846b036b0f696a3d8fc4f727ad70417c0d4f0a41aefd19bfbe3",
   "engineTests": {
-    "passed": 16,
-    "kind": "Batch/query recognition, protocol fixtures and owned isolated files; no live source data"
+    "passed": 20,
+    "kind": "Batch/query recognition, MDCz page parser and protocol fixtures, owned isolated files; no live source data in unit tests"
   },
   "previousUIHarness": {
     "passed": 40,
@@ -13,8 +13,8 @@
   },
   "desktop": {
     "status": "passed",
-    "report": "build/cinema-os/scraper-desktop-FZPgqt/report.json",
-    "screenshots": 7,
+    "report": "build/cinema-os/scraper-desktop-DcwCSG/report.json",
+    "screenshots": 8,
     "errors": [],
     "rendererRequests": [],
     "mainNetworkAttempts": 0,
@@ -27,6 +27,7 @@
     "restartRetainsIdentityAndManualValues": true,
     "batchPreviewAndConfirmedCreation": true,
     "batchRetryMenu": true,
+    "javSourceUIFixtureRequests": 2,
     "closed": true
   },
   "unauthenticatedNetworkProbe": {
@@ -51,10 +52,45 @@
   "livePositiveScrapesVerified": false,
   "unimplementedProviders": [
     "FC2",
-    "JavBus",
-    "JavDB",
     "MGStage",
     "AVBase"
   ],
-  "sourceHashScope": "Sorted recursive cinema-os .mts/.tsx/.ts/.css/.cjs/.mjs paths (forward slashes) then bytes; excludes generated dist"
+  "sourceHashScope": "Sorted recursive cinema-os .mts/.tsx/.ts/.css/.cjs/.mjs paths (forward slashes) then bytes; excludes generated dist",
+  "publicPageAdapterProbe": [
+    {
+      "id": "javbus",
+      "at": "2026-11-15T10:51:26.595Z",
+      "query": "DEMO-001",
+      "queryKind": "synthetic identifier for public-page connectivity, no identity match asserted",
+      "imagesDownloaded": 0,
+      "recordsApplied": 0,
+      "error": "来源要求跳转或验证，当前不自动跟随；请检查来源访问权限"
+    },
+    {
+      "id": "javdb",
+      "at": "2026-11-15T10:51:28.076Z",
+      "query": "DEMO-001",
+      "queryKind": "synthetic identifier for public-page connectivity, no identity match asserted",
+      "imagesDownloaded": 0,
+      "recordsApplied": 0,
+      "searchCandidates": 2,
+      "detailParsed": true,
+      "fieldKeys": [
+        "title",
+        "number",
+        "sourceURL",
+        "genres",
+        "cast",
+        "releaseDate",
+        "maker",
+        "label",
+        "rating"
+      ],
+      "assetManifestCount": 13,
+      "numberPresent": true,
+      "identityMatchVerified": false
+    }
+  ],
+  "livePositiveScrapesScope": "Full identity-reviewed metadata + downloaded assets + persisted restart flow; JavDB public-page search/detail parsing is separately verified above",
+  "mdczReuseManifest": "cinema-os/vendor/mdcz/manifest.json"
 }

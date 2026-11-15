@@ -1,11 +1,12 @@
 import {randomUUID} from 'node:crypto';
 import {object,list,string,type Candidate,type Credentials,type MediaKind,type Json,type Asset,type ProviderId} from './contracts.mjs';
 import {recognizeQuery} from './query.mjs';
+import {searchJavWeb,hydrateJavWeb} from './jav-web.mjs';
 
 export type Transport=(url:URL,options:RequestInit,maximum:number)=>Promise<{status:number;headers:Headers;bytes:Uint8Array}>;
 export const transport:Transport=async(url,options,maximum)=>{
  let response:Response;
- try{response=await fetch(url,{...options,redirect:'error',signal:AbortSignal.any([options.signal??new AbortController().signal,AbortSignal.timeout(20000)])});}
+ try{response=await fetch(url,{...options,redirect:'manual',signal:AbortSignal.any([options.signal??new AbortController().signal,AbortSignal.timeout(20000)])});}
  catch(error){if(options.signal?.aborted)throw new Error('请求已取消');throw new Error('无法连接来源或请求超时；请检查网络和来源配置');}
  if(!response.body)return {status:response.status,headers:response.headers,bytes:new Uint8Array()};
  const chunks:Uint8Array[]=[];let size=0;
@@ -58,6 +59,11 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  if(recognized.kind==='invalid')throw new Error(recognized.message);
  if(recognized.kind==='fc2')throw new Error('FC2 在线适配尚未接入；不会将此查询发送到 DMM 或 TMDB，可先导入本地资料');
  query=recognized.query;
+ if(id==='javbus'||id==='javdb'){
+  if(mediaType!=='jav')throw new Error('JavBus / JavDB 仅用于 JAV');
+  if(recognized.kind==='dmm-id')throw new Error('DMM 内容 ID 不能作为 JavBus / JavDB 查询，请使用番号或片名');
+  return searchJavWeb(id,query,signal,request);
+ }
  if(id==='tmdb'){
   if(!credentials.tmdbToken)throw new Error('请先配置 TMDB API Read Access Token');
   if(mediaType==='jav'||mediaType==='other')throw new Error('TMDB 不作为 JAV 数据源；请选择适合的来源或媒体类型');
@@ -90,6 +96,7 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
 
 export async function hydrateCandidate(candidate:Candidate,credentials:Credentials,signal:AbortSignal,request:Transport=transport){
  if(candidate.hydrated)return candidate;
+ if(candidate.provider==='javbus'||candidate.provider==='javdb')return hydrateJavWeb(candidate,signal,request);
  if(candidate.provider!=='tmdb')throw new Error('来源不支持详情请求');
  const candidates=await searchProvider('tmdb',candidate.identity,candidate.mediaType,credentials,signal,request);
  return {...candidates[0],id:candidate.id};

@@ -1,0 +1,32 @@
+{
+  "repository": "https://github.com/ShotHeadman/mdcz",
+  "commit": "e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be",
+  "license": "GPL-3.0",
+  "reusedOutput": "cinema-os/engine/mdcz-pages.mts",
+  "sources": [
+    {
+      "path": "packages/runtime/src/crawler/sites/javbus.ts",
+      "sha256": "e85e034e1fdf78760fef8d55534a5e153d60e4c3c08430700426c71170b609b7"
+    },
+    {
+      "path": "packages/runtime/src/crawler/sites/javdb.ts",
+      "sha256": "849d519593b5b576edb8ebba4c08ef1ba625c393a4fd09f3d1a1b27a9fa98746"
+    },
+    {
+      "path": "packages/runtime/src/crawler/sites/helpers.ts",
+      "sha256": "e3f7870fd2913d0eb129f7f752bf0001ccdff80e4e21c34c121c3a5b63d7a59e"
+    },
+    {
+      "path": "packages/runtime/src/crawler/base/parser.ts",
+      "sha256": "674811e6e88207380e825931b1987876e10c301fbe9edd5bacad9591031d00d6"
+    },
+    {
+      "path": "packages/runtime/src/shared/utils.ts",
+      "sha256": "6ecf1a83eb87b666ad7afd9e7a434100d6b4f3101860261430a7fd0314d631fb"
+    },
+    {
+      "path": "packages/runtime/src/shared/javbusPage.ts",
+      "sha256": "9023b98358aef54dd04bd1adf99260f83d68889b95fcfae8ce0f4484bac850d1"
+    }
+  ]
+}

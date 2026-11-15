@@ -80,7 +80,7 @@ npm run cinema:test:live     # 数据契约 + 原宿主/真实 FastAPI 的隔离
 
 本次 C0–C5 收尾只修改独立预览和测试文档，没有改动正式播放器、MPV/D3D11/FFmpeg 链路、SQLite schema、正式 React 入口、`app/static` 或冻结归档。上一轮已获授权的只读入口及其正式宿主扩展保留，见只读接入说明；它与默认预览明确分开。独立预览只读取用户明确选择的快照；没有扫描或修改用户视频，没有版本升级、打包、发布、推送或发行标签。
 
-当前阶段停在独立 UI 评审。C6 真实刮削与 C7 正式整合分别需要后续明确授权。
+以上为 C0–C5 预览边界。C6 独立真实刮削已获授权，JavBus / JavDB 复用记录见 [MDCZ-REUSE.md](docs/MDCZ-REUSE.md)；C7 正式整合仍需后续明确授权。
 
 - [C0 审查与现有 AVHub 功能映射](docs/C0-AUDIT.md)
 - [Catalog / MDCz 未来集成与许可证研究](docs/INTEGRATION.md)
