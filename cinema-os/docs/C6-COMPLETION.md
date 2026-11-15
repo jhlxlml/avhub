@@ -30,13 +30,14 @@
 | FC2 | 适配及 Electron 样本审阅通过，HEAD 200；真实作品详情正向验收待完成 |
 | 翻译 | 真实 Electron 主进程完成中性短句翻译；公共客户端可用性不保证，不等同于 Google Cloud API |
 
-没有自动绕过登录、地区或验证页面。自定义代理已验证保存、恢复及地址限制；没有真实代理服务器的转发验收。系统代理模式的实际路径取决于系统设置。
+没有自动绕过登录、地区或验证页面。自定义 HTTP CONNECT 与 SOCKS5 均已通过真实 Electron 转发验收：使用隔离的本地代理，仅允许 api.themoviedb.org:443，保持端到端 TLS，两种协议均观察到双向隧道字节并收到无凭证 401；未拦截或解密 HTTPS。这证明代理生效，不是认证成功。系统代理模式的实际路径取决于系统设置。
 
 ## 验证记录
 
 - `npm run cinema:test:scraper`：引擎及前端类型检查、46 项引擎测试、两套真实 Electron 桌面验收通过；19 张截图，无报告错误，测试窗口已关闭。
 - `npm run cinema:test`：40 项浏览器 UI harness 回归通过；它是组件回归，不替代桌面验收。
 - 桌面报告：`build/cinema-os/scraper-desktop-iKA7bZ/report.json` 与 `build/cinema-os/c6-desktop-jfSXvS/report.json`。包含批量、身份差异、缓存重启、Windows 加密、FC2、来源回退、候选预览、翻译/演员/剧集、别名、本地原字节图片、备份到新目录、代理设置及 608×400 布局。
+- 自定义 HTTP/SOCKS5 代理报告：`build/cinema-os/c6-proxy-live-uRiUGi/report.json`。测试后恢复直连并关闭 Electron 与本地代理；未修改系统代理。可用 `npm run cinema:test:scraper:proxy` 显式重跑，需要网络访问。
 - 联网报告：`build/cinema-os/c6-live-Z2JFIx/report.json`。仅固定来源 HEAD 与中性翻译，无凭证、无线上图片下载；不把它计为元数据成功验收。
 - 单元及桌面来源响应使用明确虚构 fixture，不冒充供应商实时数据。哈希与历史探测见 [C6-VERIFICATION.json](C6-VERIFICATION.json)。
 

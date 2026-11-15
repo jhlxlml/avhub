@@ -1,7 +1,7 @@
 {
-  "verifiedAt": "2026-11-15T13:00:05.219Z",
+  "verifiedAt": "2026-11-15T13:21:19.250Z",
   "status": "C6 engineering and local acceptance complete; third-party positive live acceptance conditional/deferred",
-  "sourceSha256": "6d1c3817ee942cb201cccb96e72edf87ff30f6b22f939c88ade05aa5bda52ff5",
+  "sourceSha256": "5b577dfc8e33675bfcc21efc68793cfdd9ee0987637a8a68a82c647465633179",
   "compiledEngineSha256": "4a8ffdf494ba888af6f8ae398a6180a4681dd34f97a4e7e91966fbe400262a4c",
   "engineTests": {
     "passed": 46,
@@ -372,8 +372,47 @@
     "AVBase accessible detail and reviewed identity",
     "MGStage accessible detail and reviewed identity",
     "FC2 actual article detail and reviewed identity",
-    "JavDB human identity review and actual image download",
-    "custom proxy forwarding with a real configured proxy service"
+    "JavDB human identity review and actual image download"
   ],
-  "completionDocument": "cinema-os/docs/C6-COMPLETION.md"
+  "completionDocument": "cinema-os/docs/C6-COMPLETION.md",
+  "customProxyAcceptance": {
+    "report": "build/cinema-os/c6-proxy-live-uRiUGi/report.json",
+    "kind": "Real Electron custom HTTP proxy CONNECT transport; not metadata or credentialed acceptance",
+    "at": "2026-11-15T13:20:49.088Z",
+    "credentialsSent": false,
+    "tlsInterception": false,
+    "sourceImagesDownloaded": 0,
+    "tunnels": [
+      {
+        "protocol": "http",
+        "destination": "api.themoviedb.org:443",
+        "connected": true,
+        "upstreamBytes": 2254,
+        "downstreamBytes": 6535
+      },
+      {
+        "protocol": "socks5",
+        "destination": "api.themoviedb.org:443",
+        "connected": true,
+        "upstreamBytes": 2190,
+        "downstreamBytes": 6511
+      }
+    ],
+    "http": {
+      "provider": "tmdb",
+      "status": 401,
+      "elapsedMs": 3586,
+      "mode": "custom"
+    },
+    "socks5": {
+      "provider": "tmdb",
+      "status": 401,
+      "elapsedMs": 1225,
+      "mode": "custom"
+    },
+    "resetToDirect": true,
+    "status": "passed",
+    "electronClosed": true,
+    "proxyClosed": true
+  }
 }
