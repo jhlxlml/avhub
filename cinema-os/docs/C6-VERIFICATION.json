@@ -1,11 +1,11 @@
 {
-  "verifiedAt": "2026-11-15T10:56:32.234Z",
-  "status": "C6 with MDCz JavBus/JavDB parser reuse; JavDB live public-page parsing verified; full source acceptance incomplete",
-  "sourceSha256": "6bc98970cf6d9fab9f66a40cf4346f82d6a5f84635eb9674880d87c56b7c6ba3",
-  "compiledEngineSha256": "d66d8c4afc5fc846b036b0f696a3d8fc4f727ad70417c0d4f0a41aefd19bfbe3",
+  "verifiedAt": "2026-11-15T11:13:12.420Z",
+  "status": "C6 MDCz parser integration with reviewed number differences and neutral cache/restart acceptance; live metadata number consistency verified; full C6 remains incomplete",
+  "sourceSha256": "15af194b8efbf01fc746d93f73e7ad48e763b8c29de245af2c046123c51200f6",
+  "compiledEngineSha256": "62125d70185d12046878c65148b7a3d73b6823096b090576847183eb6e0126a2",
   "engineTests": {
-    "passed": 20,
-    "kind": "Batch/query recognition, MDCz page parser and protocol fixtures, owned isolated files; no live source data in unit tests"
+    "passed": 23,
+    "kind": "Batch/query recognition, MDCz page parser fixtures, number-difference confirmation, persisted source evidence, neutral PNG cache/restart; no live source data in unit tests"
   },
   "previousUIHarness": {
     "passed": 40,
@@ -13,8 +13,8 @@
   },
   "desktop": {
     "status": "passed",
-    "report": "build/cinema-os/scraper-desktop-DcwCSG/report.json",
-    "screenshots": 8,
+    "report": "build/cinema-os/scraper-desktop-MMkUxr/report.json",
+    "screenshots": 9,
     "errors": [],
     "rendererRequests": [],
     "mainNetworkAttempts": 0,
@@ -28,6 +28,9 @@
     "batchPreviewAndConfirmedCreation": true,
     "batchRetryMenu": true,
     "javSourceUIFixtureRequests": 2,
+    "numberDifferenceRequiresConfirmation": true,
+    "neutralImageFixtureRequests": 2,
+    "neutralCacheRestartDecodesWithoutNetwork": true,
     "closed": true
   },
   "unauthenticatedNetworkProbe": {
@@ -92,5 +95,20 @@
     }
   ],
   "livePositiveScrapesScope": "Full identity-reviewed metadata + downloaded assets + persisted restart flow; JavDB public-page search/detail parsing is separately verified above",
-  "mdczReuseManifest": "cinema-os/vendor/mdcz/manifest.json"
+  "mdczReuseManifest": "cinema-os/vendor/mdcz/manifest.json",
+  "liveNumberConsistencyProbe": {
+    "report": "build/cinema-os/jav-metadata-probe-8A1sVy/report.json",
+    "at": "2026-11-15T11:10:23.737Z",
+    "provider": "javdb",
+    "scope": "Live search/detail number consistency only; not human identity review or complete scraper acceptance",
+    "imagesDownloaded": 0,
+    "recordsApplied": 0,
+    "humanIdentityReviewed": false,
+    "initialCandidates": 2,
+    "initialNumberStatus": "different",
+    "repeatedCandidates": 12,
+    "sameSourcePage": true,
+    "numberStatus": "same",
+    "status": "number-consistent"
+  }
 }

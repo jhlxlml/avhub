@@ -132,13 +132,14 @@ export class ScraperEngine{
    if(input.confirmed!==true)throw new Error('需要明确核对并确认作品身份');
    const taskId=string(input.taskId,80),candidateId=string(input.candidateId,80),task=this.state.tasks.find(task=>task.id===taskId),candidate=task?.candidates.find(candidate=>candidate.id===candidateId);
    if(!task||task.state!=='needs-confirmation'||!candidate?.hydrated)throw new Error('候选尚未加载完整资料或已经失效');
+   if(candidate.numberCheck?.status==='different'&&input.numberDifferenceConfirmed!==true)throw new Error('候选番号与查询或列表存在差异，请另行复核并明确确认差异');
    const selected=list(input.keys,100).map(key=>string(key,100));if(!selected.length||selected.some(key=>!(key in candidate.fields)))throw new Error('请选择有效字段');
    const recordId=input.recordId?string(input.recordId,100):'',existing=recordId?this.state.records.find(record=>record.id===recordId):undefined;
    if(recordId&&(!existing||existing.revision!==revision(input.revision)))throw new Error('资料已变化，请刷新后重新审阅');
    if(existing&&existing.mediaType!==candidate.mediaType)throw new Error('候选类型与目标资料不一致');
    if(!existing&&this.state.records.length>=500)throw new Error('独立目录已满');
    const now=new Date().toISOString(),changes=Object.fromEntries(selected.filter(key=>!existing||!(key in existing.manualEdits)).map(key=>[key,candidate.fields[key]]));
-   const record:RecordItem={id:existing?.id??`scrape:${randomUUID()}`,mediaType:candidate.mediaType,identity:existing?.identity??candidate.identity,revision:(existing?.revision??0)+1,fields:{...existing?.fields,...changes},manualEdits:existing?.manualEdits??{},fieldSources:{...existing?.fieldSources,...Object.fromEntries(Object.keys(changes).map(key=>[key,candidate.provider]))},sources:[...(existing?.sources??[]),{provider:candidate.provider,externalId:candidate.externalId,at:now,fields:candidate.fields,raw:candidate.raw}],assets:input.includeImages===true?candidate.assets:existing?.assets??[],updatedAt:now};
+   const record:RecordItem={id:existing?.id??`scrape:${randomUUID()}`,mediaType:candidate.mediaType,identity:existing?.identity??candidate.identity,revision:(existing?.revision??0)+1,fields:{...existing?.fields,...changes},manualEdits:existing?.manualEdits??{},fieldSources:{...existing?.fieldSources,...Object.fromEntries(Object.keys(changes).map(key=>[key,candidate.provider]))},sources:[...(existing?.sources??[]),{provider:candidate.provider,externalId:candidate.externalId,at:now,fields:candidate.fields,raw:candidate.raw,...(candidate.numberCheck?{numberCheck:candidate.numberCheck,numberDifferenceConfirmed:candidate.numberCheck.status==='different'}:{})}],assets:input.includeImages===true?candidate.assets:existing?.assets??[],updatedAt:now};
    const completed={...task,state:'complete' as const,progress:100,reason:'已确认收录到独立目录',logs:[...task.logs.slice(-19),'人工确认后持久化；正式媒体库未改变']};
    this.commit({...this.state,records:existing?this.state.records.map(item=>item.id===record.id?record:item):[...this.state.records,record],tasks:this.state.tasks.map(item=>item.id===taskId?completed:item)});return this.snapshot();
   }

@@ -1,8 +1,16 @@
-import type {MediaKind,ProviderId} from './contracts.mjs';
+import type {MediaKind,ProviderId,NumberCheck} from './contracts.mjs';
 
 export type QueryRecognition={kind:'keyword'|'jav-number'|'fc2'|'dmm-id'|'tmdb-id'|'invalid';query:string;display:string;normalizedNumber:string;part:number|null;source:ProviderId|null;message:string};
 export type BatchRow={index:number;input:string;recognition:QueryRecognition;status:'ready'|'duplicate'|'blocked';reason:string};
 export type BatchPreview={rows:BatchRow[];readyCount:number;duplicateCount:number;blockedCount:number;availableSlots:number};
+
+export function compareCandidateNumber(query:string,searchNumber:string,detailNumber:string|null=null):NumberCheck{
+ const requested=recognizeQuery(query,'jav'),listed=recognizeQuery(searchNumber,'jav'),detail=recognizeQuery(detailNumber??'','jav');
+ const expected=requested.normalizedNumber,latest=detailNumber===null?listed.normalizedNumber:detail.normalizedNumber;
+ const changed=Boolean(detail.normalizedNumber&&listed.normalizedNumber&&detail.normalizedNumber!==listed.normalizedNumber);
+ const status=changed||(expected&&latest&&expected!==latest)?'different':expected&&latest&&expected===latest?'same':'unknown';
+ return {query,requestedNumber:expected?requested.display:'',searchNumber,detailNumber,status};
+}
 
 // Recognizes supported query formats, not a movie's identity. It never scans
 // files, guesses a DMM content ID, removes significant zeros, or merges parts.

@@ -3,6 +3,7 @@ import {load} from 'cheerio';
 import {classifyJavbusPage,parseJavbusDetail,parseJavdbDetail,normalizeText} from './mdcz-pages.mjs';
 import type {Candidate,Json} from './contracts.mjs';
 import type {Transport} from './providers.mjs';
+import {compareCandidateNumber} from './query.mjs';
 
 type WebProvider='javbus'|'javdb';
 const origins={javbus:'https://www.javbus.com',javdb:'https://javdb.com'};
@@ -47,7 +48,7 @@ export async function searchJavWeb(id:WebProvider,query:string,signal:AbortSigna
   const target=new URL(href,url);if(target.origin!==origins[id]||!(id==='javdb'?/^\/v\/[A-Za-z0-9]+$/:/^\/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$/).test(target.pathname)||target.search||target.hash||seen.has(target.href))return [];
   seen.add(target.href);const externalId=target.pathname.slice(1),number=normalizeText(card.find(id==='javdb'?'.video-title strong':'date').first().text()),title=normalizeText(card.find(id==='javdb'?'.video-title':'.photo-info span').first().text());
   if(!title)return [];
-  return [{id:randomUUID(),provider:id,externalId,mediaType:'jav' as const,identity:`${id}:${externalId}`,fields:{title,...(number?{number}:{}),sourceURL:target.href},assets:[],hydrated:false,raw:{searchURL:url.href,detailURL:target.href,title,number}}];
+  return [{id:randomUUID(),provider:id,externalId,mediaType:'jav' as const,identity:`${id}:${externalId}`,fields:{title,...(number?{number}:{}),sourceURL:target.href},assets:[],hydrated:false,numberCheck:compareCandidateNumber(query,number),raw:{searchURL:url.href,detailURL:target.href,title,number}}];
  }).slice(0,12);
 }
 
@@ -64,5 +65,5 @@ export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,reque
   if(!asset.url)return [];const url=new URL(asset.url);if(url.protocol!=='https:'||url.port||url.username||url.password||!javImageHosts.includes(url.hostname))return [];
   return [{id:randomUUID(),role:asset.role,url:url.href}];
  });
- return {...candidate,fields,assets,hydrated:true,raw:JSON.parse(JSON.stringify({...data,sourceURL:url.href})) as Json};
+ return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify({...data,sourceURL:url.href})) as Json};
 }

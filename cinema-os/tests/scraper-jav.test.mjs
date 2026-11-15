@@ -1,13 +1,45 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync} from 'node:fs';
+import path from 'node:path';
+import {ScraperEngine} from '../../build/cinema-os/scraper-engine/engine.mjs';
 import {searchProvider,hydrateCandidate} from '../../build/cinema-os/scraper-engine/providers.mjs';
-import {recognizeBatch} from '../../build/cinema-os/scraper-engine/query.mjs';
+import {recognizeBatch,compareCandidateNumber} from '../../build/cinema-os/scraper-engine/query.mjs';
 
 const credentials={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
 const response=(html,status=200)=>({status,headers:new Headers({'content-type':'text/html; charset=utf-8'}),bytes:Buffer.from(html)});
 const signal=()=>new AbortController().signal;
 const dbSearch='<div class="movie-list"><a class="box" href="/v/FixtureA"><div class="video-title"><strong>DEMO-00123</strong>虚构资料甲</div></a><a class="box" href="/v/FixtureB"><div class="video-title"><strong>DEMO-00123</strong>虚构资料乙</div></a><a class="box" href="https://untrusted.invalid/v/evil"><div class="video-title">广告</div></a></div>';
 const dbDetail='<h2 class="title is-4"><strong class="current-title">虚构资料甲 &amp; 原名</strong></h2><a class="button is-white copy-to-clipboard" data-clipboard-text="DEMO-00123"></a><div><strong>片商:</strong><span>虚构片商</span></div><div><strong>日期:</strong><span>2020/1/2</span></div><div><strong>類別:</strong><a>剧情</a></div><div><strong>演員:</strong><a class="actor-female">虚构演员</a></div><img class="video-cover" src="https://c0.jdbstatic.com/covers/fixture.jpg"><div class="tile-images preview-images"><a class="tile-item" href="https://c0.jdbstatic.com/samples/fixture.jpg"></a><a class="tile-item" href="http://127.0.0.1/private.jpg"></a></div>';
+const waitFor=async(engine,predicate)=>{const end=Date.now()+5000;while(Date.now()<end){const snapshot=engine.snapshot();if(predicate(snapshot))return snapshot;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Jav fixture did not reach expected state');};
+
+test('number evidence preserves zeros and separates format agreement from identity approval',()=>{
+ assert.equal(compareCandidateNumber('ｄｅｍｏ＿００１２３-CD02','DEMO-00123').status,'same');
+ assert.equal(compareCandidateNumber('DEMO-00123','DEMO-123').status,'different');
+ assert.equal(compareCandidateNumber('DEMO-00123','DEMO-00123','DEMO-99999').status,'different');
+ assert.equal(compareCandidateNumber('虚构片名','DEMO-00123','DEMO-99999').status,'different');
+ assert.equal(compareCandidateNumber('虚构片名','DEMO-00123','DEMO-00123').status,'unknown');
+ assert.equal(compareCandidateNumber('DEMO-00123','DEMO-00123','特殊编号').status,'unknown');
+});
+
+test('number differences require their own confirmation and remain in persisted source history',async()=>{
+ mkdirSync('build/cinema-os',{recursive:true});const directory=mkdtempSync(path.resolve('build/cinema-os/jav-review-test-'));
+ const engine=new ScraperEngine(directory,()=>credentials,()=>'empty',async(url)=>response(url.pathname==='/search'?dbSearch:dbDetail.replaceAll('DEMO-00123','DEMO-99999')));
+ const queued=await engine.invoke({op:'search',provider:'javdb',query:'DEMO-00123',mediaType:'jav'});await waitFor(engine,s=>s.tasks[0].state==='needs-confirmation');
+ const candidateId=engine.snapshot().tasks[0].candidates[0].id;await engine.invoke({op:'hydrate',taskId:queued.id,candidateId});const candidate=engine.snapshot().tasks[0].candidates[0];assert.equal(candidate.numberCheck.status,'different');
+ const apply={op:'apply',taskId:queued.id,candidateId,keys:['title','number'],confirmed:true};await assert.rejects(()=>engine.invoke(apply),/差异/);assert.equal(engine.snapshot().records.length,0);
+ await engine.invoke({...apply,numberDifferenceConfirmed:true});const record=engine.snapshot().records[0];assert.equal(record.sources[0].numberCheck.searchNumber,'DEMO-00123');assert.equal(record.sources[0].numberCheck.detailNumber,'DEMO-99999');assert.equal(record.sources[0].numberDifferenceConfirmed,true);await engine.close();
+ const reopened=new ScraperEngine(directory,()=>credentials,()=>'empty');assert.deepEqual(reopened.snapshot().records[0].sources,record.sources);await reopened.close();
+});
+
+test('JavDB reviewed metadata and neutral image fixture survive restart byte-for-byte without another request',async()=>{
+ mkdirSync('build/cinema-os',{recursive:true});const directory=mkdtempSync(path.resolve('build/cinema-os/jav-cache-test-')),png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=','base64');
+ let calls=0;const request=async(url)=>{calls++;return url.hostname==='c0.jdbstatic.com'?{status:200,headers:new Headers({'content-type':'image/png'}),bytes:png}:response(url.pathname==='/search'?dbSearch:dbDetail);};
+ const engine=new ScraperEngine(directory,()=>credentials,()=>'empty',request);const queued=await engine.invoke({op:'search',provider:'javdb',query:'DEMO-00123',mediaType:'jav'});await waitFor(engine,s=>s.tasks[0].state==='needs-confirmation');const candidateId=engine.snapshot().tasks[0].candidates[0].id;await engine.invoke({op:'hydrate',taskId:queued.id,candidateId});const candidate=engine.snapshot().tasks[0].candidates[0];
+ await engine.invoke({op:'apply',taskId:queued.id,candidateId,keys:Object.keys(candidate.fields),includeImages:true,confirmed:true});const record=engine.snapshot().records[0];await engine.invoke({op:'images',id:record.id,revision:record.revision});await waitFor(engine,s=>s.tasks.every(task=>task.state==='complete'));
+ assert.equal(engine.snapshot().cache.entries,2);const before=await engine.invoke({op:'image',id:record.id,assetId:record.assets[0].id});assert.deepEqual(Buffer.from(before.dataUrl.split(',')[1],'base64'),png);await engine.close();
+ const requestsBefore=calls,reopened=new ScraperEngine(directory,()=>credentials,()=>'empty',request);assert.equal(reopened.snapshot().records[0].id,record.id);assert.equal(reopened.snapshot().records[0].sources[0].numberCheck.status,'same');assert.deepEqual(await reopened.invoke({op:'image',id:record.id,assetId:record.assets[0].id}),before);assert.equal(calls,requestsBefore);await reopened.close();
+});
 
 test('MDCz JavDB parser retains ambiguous works as separate candidates and preserves source IDs during hydration',async()=>{
  const calls=[];const request=async(url)=>{calls.push(url.href);return response(url.pathname==='/search'?dbSearch:dbDetail);};
