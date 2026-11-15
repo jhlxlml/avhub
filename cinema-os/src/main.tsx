@@ -22,6 +22,7 @@ import {Snapshots} from './pages/Snapshots';
 import type {Actor,Media,PreviewTask} from './types/catalog';
 import './styles.css';
 import {LiveWorkspace} from './pages/LiveWorkspace';
+import {ScraperWorkspace} from './pages/ScraperWorkspace';
 
 const navGroups=[{label:'探索空间',items:[['home','首页',Home],['all','全部媒体',LibraryBig],['jav','JAV 影像库',Clapperboard],['movie','电影',Film],['series','电视剧',Tv]]},{label:'我的收藏',items:[['favorites','我的收藏',Heart],['continue','继续观看',CirclePlay],['history','最近播放',History],['playlists','我的片单',FolderHeart]]},{label:'工作空间',items:[['metadata','刮削中心',ScanSearch],['actors','演员',UsersRound],['management','媒体管理',FolderCog],['snapshots','只读快照',Files]]}];
 type Route={page:string;id?:string};
@@ -86,4 +87,4 @@ function App(){
  {customize&&<Modal title="安排你的首页" onClose={()=>setCustomize(false)}><div className="feature-preference"><h3>首页精选</h3><p>每日精选按当天生成候选，自动切换时间可在“设置 → 首页”调整；不自动播放视频。固定作品后暂停轮播，JAV 保留在专属入口。</p><div className="actions"><Button aria-pressed={!pinnedFeature} onClick={()=>{setPinnedFeature('');setFeatureId('');}}>每日精选</Button><Button disabled={!hero} aria-pressed={Boolean(pinnedFeature)} onClick={()=>{if(hero){setPinnedFeature(hero.id);setFeatureId(hero.id);}}}>固定当前作品</Button></div>{pinnedFeature&&<p>{items.find(media=>media.id===pinnedFeature)?.title||'原固定作品已不在目录中'}{!homeFeatures.some(media=>media.id===pinnedFeature)&&' · 当前不可展示，已回退每日精选'}</p>}</div><Notice>只显示你选中的模块；顺序和显示偏好会在独立预览中保存。</Notice><div className="stack">{modules.map((name,i)=><div className="module-row" key={name}><GripVertical size={16}/><label className="checkbox-line"><input type="checkbox" checked={!hiddenModules.includes(name)} onChange={()=>setHomeLayout(layout=>({...layout,hidden:layout.hidden.includes(name)?layout.hidden.filter(n=>n!==name):[...layout.hidden,name]}))}/>{name}</label><Button disabled={i===0} onClick={()=>setHomeLayout(layout=>({...layout,order:layout.order.toSpliced(i-1,2,layout.order[i],layout.order[i-1])}))}>上移</Button><Button disabled={i===modules.length-1} onClick={()=>setHomeLayout(layout=>({...layout,order:layout.order.toSpliced(i,2,layout.order[i+1],layout.order[i])}))}>下移</Button></div>)}</div><div className="dialog-actions"><Button onClick={resetLayout}>恢复默认首页</Button></div></Modal>}
  </div>;
 }
-createRoot(document.getElementById('root')!).render(window.cinemaReadOnly?<LiveWorkspace/>:<App/>);
+createRoot(document.getElementById('root')!).render(window.cinemaScraper?<ScraperWorkspace/>:window.cinemaReadOnly?<LiveWorkspace/>:<App/>);

@@ -1,0 +1,57 @@
+{
+  "verifiedAt": "2026-11-15T09:32:57.424Z",
+  "status": "C6 first implementation; remote positive acceptance pending credentials; not full C6 completion",
+  "sourceSha256": "237654f00c26de1eca32b254fd8cf7024ed6f7301811985b06345a83f42bb696",
+  "compiledEngineSha256": "e432a21b8df32389b75b19ad157c656a3b4479b6e8a88fd04d981a17003cd633",
+  "engineTests": {
+    "passed": 9,
+    "kind": "Protocol fixtures and owned isolated files; no live source data"
+  },
+  "previousUIHarness": {
+    "passed": 40,
+    "scope": "Existing independent C0-C5 UI; ran this turn"
+  },
+  "desktop": {
+    "status": "passed",
+    "report": "build/cinema-os/scraper-desktop-lFv1eI/report.json",
+    "screenshots": 4,
+    "errors": [],
+    "rendererRequests": [],
+    "mainNetworkAttempts": 0,
+    "security": {
+      "contextIsolation": true,
+      "nodeIntegration": false,
+      "sandbox": true,
+      "encryptionAvailable": true
+    },
+    "restartRetainsIdentityAndManualValues": true,
+    "closed": true
+  },
+  "unauthenticatedNetworkProbe": {
+    "at": "2026-11-15T09:15:38.523Z",
+    "results": [
+      {
+        "provider": "tmdb",
+        "status": 401,
+        "contentType": "application/json; charset=utf-8",
+        "authenticated": false,
+        "note": "No credentials sent; this is not a successful metadata scrape."
+      },
+      {
+        "provider": "dmm",
+        "status": 400,
+        "contentType": "application/json; charset=utf-8",
+        "authenticated": false,
+        "note": "No credentials sent; this is not a successful metadata scrape."
+      }
+    ]
+  },
+  "livePositiveScrapesVerified": false,
+  "unimplementedProviders": [
+    "FC2",
+    "JavBus",
+    "JavDB",
+    "MGStage",
+    "AVBase"
+  ]
+}

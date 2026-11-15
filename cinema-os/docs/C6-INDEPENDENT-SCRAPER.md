@@ -1,0 +1,80 @@
+# C6 独立真实刮削 · 首批实现
+
+用户已明确选择进入 C6。当前交付一个可独立运行的真实处理引擎与桌面入口；完整 C6 仍在推进，不将协议样本测试等同于各供应商联网验收。没有执行 C7 的正式媒体库写入或播放器接线。
+
+## 运行和配置
+
+```powershell
+npm run cinema:scraper
+```
+
+该命令构建独立前端和 TypeScript 引擎，启动专用 Electron 窗口；不启动原 FastAPI、MPV 或扫描器。原 `cinema:desktop` 合成预览、`cinema:library` 已授权只读入口继续保留。
+
+默认 profile 为 `%APPDATA%/AVHub-Cinema-Scraper`，其下 `scrape-data` 保存资料、任务、图片与导出。不会读取或迁移 AVHub-data。开发验收可通过 `CINEMA_SCRAPER_HOME` 指向新的空目录；已有非本应用目录、链接目录和包含 library.db 的目录会被拒绝。Chrome profile 与独立资料目录各有归属标记。
+
+先打开“来源与配置”：
+
+- TMDB：填入 **API Read Access Token**，不是账户密码。来源说明按钮打开 [官方认证说明](https://developer.themoviedb.org/docs/authentication-application)。支持电影、剧集、动漫和纪录片的所选类型；直接 ID 可输入 `tmdb:movie:11` 或 `tmdb:tv:ID`。
+- DMM/FANZA：填入 API ID 和 Affiliate ID。账号与 API 注册条件见 [DMM 官方帮助](https://support.dmm.com/affiliate/article/44077)，申请入口为 [DMM Web Service](https://affiliate.dmm.com/api/)。支持关键词或 `cid:内容ID`，不根据标题相近自动判断身份。
+- 无凭证也可明确选择 NFO / JSON，真实保存到独立资料目录；文件只读，不枚举相邻目录或读取视频。导入的演员别名、JAV 字段、分段、剧集数据及未知原始记录均保留。
+
+凭证在应用内填写即可，不需要发到聊天或写进仓库。记住凭证时使用 Electron safeStorage 的 Windows 加密；不记住时仅在主进程内存中使用。Renderer 不会读回保存值，密码框提交后清空。可分别清除保存的 TMDB / DMM 凭证；环境变量 `CINEMA_TMDB_TOKEN`、`CINEMA_DMM_API_ID`、`CINEMA_DMM_AFFILIATE_ID` 的值不会被 UI 清除。
+
+## 哪些是真实功能
+
+| 范围 | 当前状态与边界 |
+| --- | --- |
+| 本地资料导入 | 已实现真实选择、解析、持久化、重启恢复及独立身份；没有自动扫描 |
+| TMDB 搜索与详情 | 已实现官方 API 适配及协议样本验证，包含标题/原名、简介、发行、评分量表、演员、导演、图片、外部 ID、预告片和季信息；**待有效凭证下的成功联网验收** |
+| DMM/FANZA | 已实现官方 ItemList 适配及协议样本验证，包含内容 ID、来源番号、片商/厂牌/系列、演员、时长、评分和完整封面/剧照；**待有效凭证下的成功联网验收** |
+| FC2、JavBus、JavDB、MGStage、AVBase | **尚未实现和验证适配器**，界面明确显示尚未接入，不以测试数据冒充真实结果 |
+| 候选与字段审阅 | 已实现真实候选身份、详情加载、字段选择、图片清单选择和明确确认；新建不自动去重，应用到已有记录需版本一致 |
+| 人工编辑 | 常用字段表单；演员/分段等高级结构可编辑 JSON。只锁定改变的字段，空字符串也保留；源记录与人工覆盖分离 |
+| 来源历史 | 每次应用保留原始来源与采用字段；不静默截掉旧来源。达到存储上限时拒绝新写入，用户可先导出再明确删除独立资料 |
+| 任务 | 真实请求与下载推进；排队、暂停/继续、取消、失败/重试、日志和历史；退出及中断的进行中任务恢复为暂停，不伪装完成 |
+| 图片 | 独立缓存、内容/哈希校验、TTL/ETag、容量与空间限制、取消和活跃读取保护；不下载视频、不重编码图片。DMM 大图作为完整 cover，未伪造成裁切竖版海报 |
+| NFO / JSON 导出 | 实际写到应用拥有的 exports；JSON 保存完整独立记录、来源和人工值，NFO 写已知字段并转义 XML。不会覆盖原始 NFO；定位操作仅接受本应用生成的导出 ID |
+| 删除资料 | 明确确认和版本校验，只删除独立资料及来源；不删除原视频、原 NFO、导出文件或图片缓存 |
+| 凭证与独立桌面 | 已通过真实 Electron、重启恢复和 Windows 加密验收；不暴露正式文件操作或播放 bridge |
+| 在线翻译、完整演员画像聚合、供应商自动回退 | 尚未实现；不会猜测演员别名、中文译名或站点可用性 |
+| 完整剧集逐季补充 | TMDB 当前保留季摘要，不宣称已抓取每季每集的全部详情 |
+
+网络来源返回的未知资料保持缺省。TMDB 评分量表为 10，DMM 来源评分量表为 5，独立记录保存量表与来源；本地资料未知量表保持 null，不改写成用户个人评分。时长内部使用秒，编辑表单显示分钟。
+
+## 使用工作流
+
+1. 选择媒体类型和已配置来源，输入片名、番号或直接来源 ID。
+2. 在任务中心等待真实请求完成；凭证错误、访问限制、超时、限流、无候选分别反馈，不自动无限重试。
+3. 选择候选，加载完整详情，核对来源身份；选择需要的字段与图片清单，确认新建独立资料或更新已有版本。
+4. 重新刮削保留人工锁定；版本变化会拒绝旧审阅结果，要求刷新。不同候选不会自动合并内部 ID。
+5. 图片下载是收录后的独立动作，按实际图片数推进；仅处理去重 URL。中断后继续会复用已校验缓存。达到容量限制可淘汰旧缓存，任务会报告当前保留数，不保证所有历史图片同时驻留。
+6. 原始来源可展开查看；可导出独立 NFO / JSON，再按需要管理独立记录。
+
+## 技术与安全边界
+
+- `engine/*.mts` 是独立 Node 引擎，通过 Electron 主进程运行；无需新依赖，没有引入 MDCz 源码。`contracts.mts` 为 UI 提供纯类型契约。
+- `ScraperWorkspace` 通过窄 IPC 命令访问引擎。主进程验证固定窗口、主框架和精确入口；没有任意 URL、路径、命令或 SQL 接口。
+- Renderer 启用 sandbox、contextIsolation、webSecurity，关闭 nodeIntegration；只加载本地构建与 data/blob 图片。全部外部 API 和下载在主进程进行，HTTPS 主机固定，不跟随任意重定向，不处理 CAPTCHA 绕过。
+- API 请求限时 20 秒、JSON 最大 4 MiB；图片最大 12 MiB并检查 PNG/JPEG/WebP 内容。图片主机仅 image.tmdb.org、pics.dmm.co.jp、cc3001.dmm.co.jp、sampleimg.dmm.co.jp。
+- 独立目录最多 500 条资料、50 个任务、每任务最近 20 条日志；不会为腾位而丢弃未结束或待确认任务。已结束任务历史有界，已收录来源独立保留。
+- 资料状态采用临时文件后原子替换，最大 32 MiB；剩余空间预留 256 MiB。写入失败不把新记录当作持久化成功，存储异常会显示并停止排队，避免重复提交。
+- 图片缓存容量 512 MiB、7 日新鲜期，源 URL 改变使用新条目；刷新后清理已失效的独占旧缓存，重启清理本应用生成的孤立文件名。清理不处理链接和任意用户文件；图片任务进行中需先暂停再清理。
+- 保存的 DMM 数据仅保留商品条目，不保存可能回显凭证的请求 envelope；错误日志不记录请求 URL 或 token。原始个人资料和图片不上传 Git。
+
+## 证据
+
+`npm run cinema:test:scraper`：引擎类型检查、9 项协议/持久化/取消/版本/缓存/导出/任务上限测试通过；真实 Electron 离线桌面验收通过，包含本地 NFO、人工表单、导出、Windows 加密、重启与 608×400 布局。测试 source payload 为虚构协议样本，不是线上供应商数据；测试时主进程远程请求被禁止。
+
+原 40 项 UI harness 回归在本轮通过。当前桌面报告由 `build/cinema-os/latest-scraper.json` 指向，4 张截图与报告位于同一 run 目录。
+
+另做了不带凭证、不带影片查询的真实网络探测：TMDB configuration 返回 HTTP 401；DMM ItemList 返回 HTTP 400。记录在 `build/cinema-os/c6-live-probe.json`。这只证明当前环境收到了 API 响应，不是认证、候选、演员或图片成功抓取的证据。
+
+## 来源与署名
+
+TMDB 协议依据官方 [认证](https://developer.themoviedb.org/docs/authentication-application)、[搜索](https://developer.themoviedb.org/reference/search-movie)、[电影详情](https://developer.themoviedb.org/reference/movie-details)、[剧集详情](https://developer.themoviedb.org/reference/tv-series-details)、[图片](https://developer.themoviedb.org/docs/image-basics) 文档。Credits 显示未修改的官方 Logo 和官方声明；资源来源见 `public/art/TMDB-ATTRIBUTION.md`。TMDB 的使用条件和商用要求需遵守其 [官方 FAQ](https://developer.themoviedb.org/docs/faq)，不是将其品牌或元数据重新许可为 GPL。
+
+DMM 文档访问有地区限制，使用其官方 API 仍需注册账号/API/affiliate 权限；代码中不规避地区或访问控制。其正向字段映射目前只有协议样本验收，需要配置真实凭证后核对实际响应。
+
+## 下一步
+
+先在应用内配置有效 TMDB / DMM 凭证，完成各一条真实搜索、候选详情、字段确认、图片下载和重启回读。随后继续扩展其余 JAV 来源，并逐一记录真实可用性、访问限制和字段差异；再补完整剧集/演员画像及翻译。以上继续保持独立目录，不进入 C7 正式库写入。当前不宣称完整 C6 或全部供应商已经完成。

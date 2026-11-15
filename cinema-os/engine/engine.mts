@@ -1,0 +1,162 @@
+import {randomUUID} from 'node:crypto';
+import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,readdirSync,lstatSync,statfsSync} from 'node:fs';
+import path from 'node:path';
+import {AssetCache} from './cache.mjs';
+import {writeNfo} from './nfo.mjs';
+import {searchProvider,hydrateCandidate,transport,type Transport} from './providers.mjs';
+import {object,string,list,kind,provider,fields,revision,type Json,type Store,type Task,type RecordItem,type Credentials,type Snapshot,type Candidate,type ProviderStatus} from './contracts.mjs';
+
+const owner='avhub-cinema-scraper-v1' as const;
+const terminal=['complete','failed','cancelled'];
+export class ScraperEngine{
+ private state:Store={owner,version:1,records:[],tasks:[]};
+ private cache:AssetCache;
+ private controller:AbortController|null=null;
+ private running:Promise<void>|null=null;
+ private closed=false;
+ private storageError='';
+ constructor(private directory:string,private credentials:()=>Credentials,private storage:()=>Snapshot['credentialStorage'],private request:Transport=transport){
+  mkdirSync(directory,{recursive:true});if(lstatSync(directory).isSymbolicLink())throw new Error('刮削数据目录不能是链接');
+  const marker=path.join(directory,'owner.json');
+  if(existsSync(marker)){if(JSON.parse(readFileSync(marker,'utf8')).owner!==owner)throw new Error('数据目录不属于 Cinema OS 刮削中心');}
+  else{if(readdirSync(directory).length)throw new Error('拒绝使用已有内容的非刮削目录');writeFileSync(marker,JSON.stringify({owner,version:1}),{mode:0o600});}
+  const file=path.join(directory,'catalogue.json');
+  if(existsSync(file)){
+   const value=object(JSON.parse(readFileSync(file,'utf8')));
+   if(value.owner!==owner||value.version!==1)throw new Error('独立目录格式不匹配');
+   // This file is application-owned. Validate its envelope and persisted object
+   // identities before recovery; network and IPC values have their own boundary.
+   const records=list(value.records,500) as RecordItem[],tasks=list(value.tasks,50) as Task[];
+   if(records.some(record=>!record.id?.startsWith('scrape:')||!Number.isSafeInteger(record.revision))||tasks.some(task=>typeof task.id!=='string'||!['queued','searching','downloading','needs-confirmation',...terminal,'paused'].includes(task.state)))throw new Error('独立目录损坏，已拒绝覆盖');
+   this.state={owner,version:1,records,tasks:tasks.map(task=>['queued','searching','downloading'].includes(task.state)?{...task,state:'paused',reason:'上次运行中断，请明确继续',updatedAt:new Date().toISOString()}:task)};
+  }
+  this.cache=new AssetCache(directory,request);this.commit(this.state);
+ }
+ private commit(next:Store){
+  const body=JSON.stringify(next);if(Buffer.byteLength(body)>32*1024*1024)throw new Error('独立目录达到容量限制，请清除已结束任务');
+  const disk=statfsSync(this.directory);if(disk.bavail*disk.bsize<256*1024*1024+Buffer.byteLength(body))throw new Error('剩余空间不足，未保存变更');
+  const file=path.join(this.directory,'catalogue.json'),temp=path.join(this.directory,`${randomUUID()}.tmp`);writeFileSync(temp,body,{mode:0o600});renameSync(temp,file);this.state=next;
+ }
+ private updateTask(id:string,patch:Partial<Task>,log:string){this.commit({...this.state,tasks:this.state.tasks.map(task=>task.id===id?{...task,...patch,updatedAt:new Date().toISOString(),logs:[...task.logs.slice(-19),log]}:task)});}
+ snapshot():Snapshot{
+  const secrets=this.credentials();
+  const providers:ProviderStatus[]=[{id:'local',label:'本地 NFO / JSON',status:'local',description:'仅明确选择文件；资料存入独立目录'},{id:'tmdb',label:'TMDB',status:secrets.tmdbToken?'configured':'credentials-required',description:'官方 API；已实现协议适配，实际连通性以请求结果为准'},{id:'dmm',label:'DMM / FANZA',status:secrets.dmmApiId&&secrets.dmmAffiliateId?'configured':'credentials-required',description:'官方 Affiliate API；受账号权限及地区限制'},...['FC2','JavBus','JavDB','MGStage','AVBase'].map(id=>({id,label:id,status:'not-implemented' as const,description:'尚未实现并验证此来源，不冒充可用站点'}))];
+  return structuredClone({storageError:this.storageError,records:this.state.records,tasks:this.state.tasks,providers,cache:this.cache.stats(),credentialStorage:this.storage()});
+ }
+ private enqueue(input:Pick<Task,'kind'|'provider'|'query'|'mediaType'> & Partial<Pick<Task,'recordId'|'recordRevision'>>){
+  const retained=this.state.tasks.length>=50?this.state.tasks.filter(task=>!terminal.includes(task.state)):this.state.tasks;
+  if(retained.length>=50)throw new Error('最多保留 50 个任务，请先清理已结束任务');
+  const now=new Date().toISOString(),task:Task={...input,id:randomUUID(),state:'queued',progress:0,reason:'',logs:['任务已持久化，等待执行'],candidates:[],createdAt:now,updatedAt:now};
+  this.commit({...this.state,tasks:[...retained,task]});this.kick();return task.id;
+ }
+ private kick(){if(!this.closed&&!this.storageError&&!this.running&&!this.controller){this.running=this.work().catch(error=>{this.storageError=error instanceof Error?error.message:'任务存储失败，请检查空间后重新启动';}).finally(()=>{this.running=null;if(!this.closed&&!this.storageError&&this.state.tasks.some(task=>task.state==='queued'))this.kick();});}}
+ private async work(){
+  while(!this.closed){
+   const task=this.state.tasks.find(task=>task.state==='queued');if(!task)return;
+   const controller=new AbortController();this.controller=controller;
+   try{
+    if(task.kind==='search'){
+     this.updateTask(task.id,{state:'searching',progress:10,reason:''},'正在请求真实来源');
+     const candidates=await searchProvider(task.provider,task.query,task.mediaType,this.credentials(),controller.signal,this.request);
+     if(controller.signal.aborted)continue;
+     this.updateTask(task.id,{candidates,state:candidates.length?'needs-confirmation':'complete',progress:candidates.length?70:100,reason:candidates.length?'请核对候选身份':'来源没有返回候选'},`收到 ${candidates.length} 个候选；没有自动匹配或合并身份`);
+    }else{
+     const record=this.state.records.find(record=>record.id===task.recordId);if(!record||record.revision!==task.recordRevision)throw new Error('资料版本已变化，请按当前资料重新建立图片任务');
+     const assets=Array.from(new Set(record.assets.map(asset=>asset.url)));this.updateTask(task.id,{state:'downloading',progress:0,reason:''},'下载到应用拥有的缓存；不写源目录');
+     for(const [index,url] of assets.entries()){
+      await this.cache.download(url,controller.signal);if(controller.signal.aborted)break;
+      this.updateTask(task.id,{progress:Math.round((index+1)/assets.length*100)},`图片 ${index+1}/${assets.length} 已校验并缓存`);
+     }
+     if(!controller.signal.aborted)this.updateTask(task.id,{state:'complete',progress:100,reason:`已处理 ${assets.length} 项，当前缓存保留 ${assets.filter(url=>this.cache.has(url)).length} 项（受容量限制）`},'图片任务完成');
+    }
+   }catch(error){if(!controller.signal.aborted)this.updateTask(task.id,{state:'failed',reason:error instanceof Error?error.message:'来源操作失败'},'任务失败，未自动重试');}
+   finally{if(this.controller===controller)this.controller=null;}
+  }
+ }
+ async invoke(value:unknown):Promise<Snapshot|{id:string}|{dataUrl:string}> {
+  if(this.closed)throw new Error('刮削服务正在关闭');
+  const input=object(value),op=string(input.op,40);
+  if(op==='snapshot')return this.snapshot();
+  if(this.storageError)throw new Error(this.storageError);
+  if(op==='search'){
+   const source=provider(input.provider),mediaType=kind(input.mediaType),query=string(input.query,300);if(!query)throw new Error('请输入番号、片名或来源 ID');
+   return {id:this.enqueue({kind:'search',provider:source,mediaType,query})};
+  }
+  if(op==='import'){
+   const selected=list(input.items,100);if(!selected.length)throw new Error('请选择元数据文件');if(this.state.records.length+selected.length>500)throw new Error('独立目录最多收录 500 项');
+   const now=new Date().toISOString(),records=selected.map(value=>{
+    const row=object(value),mediaType=kind(row.mediaType),data=fields(row.fields);if(typeof data.title!=='string'||!data.title.trim())throw new Error('导入资料需要标题');
+    const record:RecordItem={id:`scrape:${randomUUID()}`,mediaType,identity:`local:${randomUUID()}`,revision:1,fields:data,manualEdits:{},fieldSources:Object.fromEntries(Object.keys(data).map(key=>[key,'local'])),sources:[{provider:'local',externalId:string(row.name,300),at:now,fields:data,raw:fields(row.raw??data)}],assets:[],updatedAt:now};return record;
+   });
+   this.commit({...this.state,records:[...this.state.records,...records]});return this.snapshot();
+  }
+  if(op==='task'){
+   const id=string(input.id,80),action=string(input.action,30),task=this.state.tasks.find(task=>task.id===id);if(!task)throw new Error('任务不存在');
+   if(action==='pause'||action==='cancel'){
+    if(terminal.includes(task.state))throw new Error('任务已结束');
+    if(this.state.tasks.find(task=>['searching','downloading'].includes(task.state))?.id===id)this.controller?.abort();
+    this.updateTask(id,{state:action==='pause'?'paused':'cancelled',reason:action==='pause'?'用户暂停':'用户取消'},action==='pause'?'任务已暂停，进行中请求已取消':'任务已取消');
+   }else if(action==='resume'||action==='retry'){
+    if(!(action==='resume'?task.state==='paused':['failed','cancelled'].includes(task.state)))throw new Error('当前状态不能继续或重试');
+    this.updateTask(id,{state:'queued',reason:'',progress:0},'用户明确重新排队');this.kick();
+   }else throw new Error('不支持的任务操作');return this.snapshot();
+  }
+  if(op==='hydrate'){
+   const taskId=string(input.taskId,80),candidateId=string(input.candidateId,80),task=this.state.tasks.find(task=>task.id===taskId),candidate=task?.candidates.find(candidate=>candidate.id===candidateId);
+   if(!task||task.state!=='needs-confirmation'||!candidate)throw new Error('候选已过期，请重新搜索');
+   // Hydration is also cancellable through the task control. It never applies data.
+   if(this.controller)throw new Error('请先等待或暂停当前来源任务');
+   const controller=new AbortController();this.controller=controller;this.updateTask(task.id,{state:'searching',reason:'正在加载候选详情'},'请求完整资料与图片清单');
+   try{const complete=await hydrateCandidate(candidate,this.credentials(),controller.signal,this.request);if(!controller.signal.aborted)this.updateTask(task.id,{state:'needs-confirmation',candidates:task.candidates.map(item=>item.id===candidate.id?complete:item),reason:'请核对候选身份'},'详情已加载，尚未应用');}
+   catch(error){if(!controller.signal.aborted)this.updateTask(task.id,{state:'failed',reason:error instanceof Error?error.message:'详情加载失败'},'详情请求失败');}
+   finally{if(this.controller===controller)this.controller=null;this.kick();}return this.snapshot();
+  }
+  if(op==='apply'){
+   if(input.confirmed!==true)throw new Error('需要明确核对并确认作品身份');
+   const taskId=string(input.taskId,80),candidateId=string(input.candidateId,80),task=this.state.tasks.find(task=>task.id===taskId),candidate=task?.candidates.find(candidate=>candidate.id===candidateId);
+   if(!task||task.state!=='needs-confirmation'||!candidate?.hydrated)throw new Error('候选尚未加载完整资料或已经失效');
+   const selected=list(input.keys,100).map(key=>string(key,100));if(!selected.length||selected.some(key=>!(key in candidate.fields)))throw new Error('请选择有效字段');
+   const recordId=input.recordId?string(input.recordId,100):'',existing=recordId?this.state.records.find(record=>record.id===recordId):undefined;
+   if(recordId&&(!existing||existing.revision!==revision(input.revision)))throw new Error('资料已变化，请刷新后重新审阅');
+   if(existing&&existing.mediaType!==candidate.mediaType)throw new Error('候选类型与目标资料不一致');
+   if(!existing&&this.state.records.length>=500)throw new Error('独立目录已满');
+   const now=new Date().toISOString(),changes=Object.fromEntries(selected.filter(key=>!existing||!(key in existing.manualEdits)).map(key=>[key,candidate.fields[key]]));
+   const record:RecordItem={id:existing?.id??`scrape:${randomUUID()}`,mediaType:candidate.mediaType,identity:existing?.identity??candidate.identity,revision:(existing?.revision??0)+1,fields:{...existing?.fields,...changes},manualEdits:existing?.manualEdits??{},fieldSources:{...existing?.fieldSources,...Object.fromEntries(Object.keys(changes).map(key=>[key,candidate.provider]))},sources:[...(existing?.sources??[]),{provider:candidate.provider,externalId:candidate.externalId,at:now,fields:candidate.fields,raw:candidate.raw}],assets:input.includeImages===true?candidate.assets:existing?.assets??[],updatedAt:now};
+   const completed={...task,state:'complete' as const,progress:100,reason:'已确认收录到独立目录',logs:[...task.logs.slice(-19),'人工确认后持久化；正式媒体库未改变']};
+   this.commit({...this.state,records:existing?this.state.records.map(item=>item.id===record.id?record:item):[...this.state.records,record],tasks:this.state.tasks.map(item=>item.id===taskId?completed:item)});return this.snapshot();
+  }
+  if(op==='edit'){
+   const id=string(input.id,100),expected=revision(input.revision),patch=fields(input.fields),record=this.state.records.find(record=>record.id===id);
+   if(!record||record.revision!==expected)throw new Error('资料已变化，请刷新后重试');
+   if('title' in patch&&(typeof patch.title!=='string'||!patch.title.trim()))throw new Error('标题不能为空');
+   const next={...record,revision:record.revision+1,fields:{...record.fields,...patch},manualEdits:{...record.manualEdits,...patch},fieldSources:{...record.fieldSources,...Object.fromEntries(Object.keys(patch).map(key=>[key,'manual']))},updatedAt:new Date().toISOString()};
+   this.commit({...this.state,records:this.state.records.map(record=>record.id===id?next:record)});return this.snapshot();
+  }
+  if(op==='export'){
+   const id=string(input.id,100),expected=revision(input.revision),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==expected)throw new Error('资料已变化');
+   const format=string(input.format,10);if(!['nfo','json'].includes(format))throw new Error('不支持的导出格式');
+   const directory=path.join(this.directory,'exports');mkdirSync(directory,{recursive:true});if(lstatSync(directory).isSymbolicLink())throw new Error('导出目录归属异常');
+   const exportId=`${randomUUID()}-r${record.revision}.${format}`,file=path.join(directory,exportId),body=format==='nfo'?writeNfo(record):JSON.stringify(record,null,2);
+   const disk=statfsSync(this.directory);if(disk.bavail*disk.bsize<256*1024*1024+Buffer.byteLength(body))throw new Error('剩余空间不足，未导出');
+   const temp=path.join(directory,`${randomUUID()}.tmp`);writeFileSync(temp,body,{mode:0o600,flag:'wx'});renameSync(temp,file);return {id:exportId};
+  }
+  if(op==='delete-record'){
+   const id=string(input.id,100),expected=revision(input.revision),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==expected)throw new Error('资料已变化，请刷新后重试');
+   if(input.confirmed!==true)throw new Error('需要确认仅删除独立资料');
+   if(this.state.tasks.some(task=>task.kind==='images'&&task.recordId===id&&['queued','downloading'].includes(task.state)))throw new Error('请先暂停或取消此资料的图片任务');
+   this.commit({...this.state,records:this.state.records.filter(record=>record.id!==id),tasks:this.state.tasks.map(task=>task.kind==='images'&&task.recordId===id&&task.state==='paused'?{...task,state:'cancelled',reason:'独立资料已由用户删除'}:task)});return this.snapshot();
+  }
+  if(op==='images'){
+   const id=string(input.id,100),expected=revision(input.revision),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==expected)throw new Error('资料已变化');
+   return {id:this.enqueue({kind:'images',provider:record.sources.at(-1)!.provider,mediaType:record.mediaType,query:'',recordId:id,recordRevision:expected})};
+  }
+  if(op==='image'){
+   const record=this.state.records.find(record=>record.id===string(input.id,100)),asset=record?.assets.find(asset=>asset.id===string(input.assetId,100));if(!asset)throw new Error('图片记录不存在');return {dataUrl:this.cache.read(asset.url)};
+  }
+  if(op==='clear-history'){this.commit({...this.state,tasks:this.state.tasks.filter(task=>!terminal.includes(task.state))});return this.snapshot();}
+  if(op==='clear-cache'){if(this.state.tasks.some(task=>task.kind==='images'&&['queued','downloading'].includes(task.state)))throw new Error('请先暂停或取消图片任务，再清理缓存');this.cache.clear();return this.snapshot();}
+  throw new Error('未授权的刮削操作');
+ }
+ exportPath(id:string){if(!/^[a-f0-9-]{36}-r\d+\.(nfo|json)$/.test(id))throw new Error('导出记录无效');const directory=path.join(this.directory,'exports'),file=path.join(directory,id);if(!existsSync(file)||lstatSync(directory).isSymbolicLink()||lstatSync(file).isSymbolicLink())throw new Error('导出记录不存在或归属异常');return file;}
+ async close(){this.closed=true;this.controller?.abort();this.commit({...this.state,tasks:this.state.tasks.map(task=>['queued','searching','downloading'].includes(task.state)?{...task,state:'paused',reason:'应用关闭，等待明确继续'}:task)});await this.running;}
+}

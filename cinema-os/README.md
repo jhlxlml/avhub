@@ -1,5 +1,7 @@
 # AVHub Cinema OS 2.0 · 独立桌面 UI 预览
 
+已获授权进入 C6，独立真实刮削首批实现与限制见 [C6 运行说明](docs/C6-INDEPENDENT-SCRAPER.md)。默认预览、独立刮削、正式只读媒体库使用不同入口与数据边界。
+
 最新任务书逐项核查及 C5 交付见 [C5 完成清单](docs/C5-COMPLETION-2026-11-15.md)。
 
 此前开发状态、原 AVHub 功能差距及接入顺序见 [2026-11-15 开发审计](docs/DEVELOPMENT-AUDIT-2026-11-15.md)，静态路由见 [接口清单](docs/API-INVENTORY-2026-11-15.json)。
@@ -10,6 +12,8 @@
 
 ```powershell
 npm run cinema:desktop       # 独立 Electron + 仅回环 Vite 热更新
+npm run cinema:scraper       # C6 独立真实处理引擎；不连接正式媒体库
+npm run cinema:test:scraper  # 引擎协议测试 + 真实 Electron 离线桌面验收
 npm run cinema:library       # 正式 AVHub 宿主、真实本地索引，只读查询
 npm run cinema:dev           # 浏览器开发 harness，不能代替桌面验收
 npm run cinema:build         # 类型检查 + 独立 dist，非发行打包
