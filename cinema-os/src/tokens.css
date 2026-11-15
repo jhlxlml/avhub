@@ -1,4 +1,26 @@
 :root {
+  /* Fixed cinematic surfaces remain readable over artwork in either theme. */
+  --screen-text: #edf1ee;
+  --screen-muted: #c0cbc5;
+  --screen-dim: #a0b1a7;
+  --screen-bg: #10181d;
+  --screen-raised: #242b2f;
+  --screen-accent: #bfd3b7;
+  --screen-accent-ink: #203026;
+  --screen-accent-soft: #bfd3b71a;
+  --screen-warning: #e3cdb8;
+  --screen-shadow: #0004;
+  --screen-border: #ffffff26;
+  --screen-selected: #ffffff12;
+  --screen-field: #ffffff0a;
+  --screen-overlay: #111719e8;
+  --screen-tag-bg: #10202670;
+  --screen-top-scrim: linear-gradient(#111719bb,transparent);
+  --screen-side-scrim: linear-gradient(90deg,#101719cc,#10171933 65%,transparent),linear-gradient(0deg,var(--bg),transparent 22%);
+  --screen-wide-scrim: linear-gradient(90deg,#101719cc,#10171955 45%,#10171905 85%),linear-gradient(0deg,var(--bg),transparent 52%);
+  --screen-poster-scrim: linear-gradient(0deg,#0b161b99,transparent 67%);
+  --screen-feature-scrim: linear-gradient(90deg,#091117ed 0%,#09111799 38%,#0911171a 78%),linear-gradient(0deg,#091117d9,transparent 62%);
+  --screen-detail-scrim: linear-gradient(90deg,#0d151aeb 0%,#0d151ab8 45%,#0d151a26 100%),linear-gradient(0deg,#0d151abb,transparent 70%);
   --font-family: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
   --font-body: 14px/1.6 var(--font-family);
   --text-h1: 34px; --text-h2: 22px; --text-h3: 15px; --text-small: 12px;

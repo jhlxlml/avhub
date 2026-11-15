@@ -1,0 +1,110 @@
+{
+  "verifiedAt": "2026-11-15T07:21:48.796Z",
+  "scope": "Task book C0-C5; independent Electron UI and explicit mock interactions",
+  "taskBookSha256": "aa403137809514dfd907f30624c96396d4c75270b710af1f446c52c5af676c20",
+  "sourceSha256": "65f38231ad306414304fc0f1a7a470d9a186a60db8d097119040302a357c3e92",
+  "builtAssetsSha256": "2d6e6851ee651a85c6d93d5fcdd3bc39d24ab83a8d37028a5ef44318cb2e1fe4",
+  "browserHarness": {
+    "expected": 40,
+    "unexpected": 0,
+    "skipped": 0,
+    "flaky": 0
+  },
+  "nodeTests": {
+    "existingRegression": 28,
+    "liveContract": 4,
+    "passed": 32
+  },
+  "desktop": {
+    "report": "build/cinema-os/desktop-2026-11-15T07-19-18-207Z/report.json",
+    "status": "passed",
+    "screenshots": 68,
+    "rendererErrors": 0,
+    "externalRequests": 0,
+    "security": {
+      "contextIsolation": true,
+      "nodeIntegration": false,
+      "sandbox": true,
+      "visible": true,
+      "windows": 1
+    },
+    "closed": true,
+    "processExited": true
+  },
+  "completion": {
+    "report": "build/cinema-os/completion-desktop-b8j6Ll/report.json",
+    "status": "passed",
+    "screenshots": 11,
+    "rendererErrors": 0,
+    "externalRequests": 0,
+    "sizes": [
+      {
+        "width": 1920,
+        "height": 1080,
+        "overflow": false,
+        "dialogInBounds": true
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": false,
+        "dialogInBounds": true
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "overflow": false,
+        "dialogInBounds": true
+      },
+      {
+        "width": 1024,
+        "height": 768,
+        "overflow": false,
+        "dialogInBounds": true
+      },
+      {
+        "width": 800,
+        "height": 600,
+        "overflow": false,
+        "dialogInBounds": true
+      },
+      {
+        "width": 608,
+        "height": 400,
+        "overflow": false,
+        "dialogInBounds": true
+      }
+    ],
+    "zoomFactor": 1.5,
+    "soakDurationMs": 60278,
+    "samples": 164,
+    "JSHeapUsedSize": {
+      "first": 28259504,
+      "last": 20340444,
+      "min": 19975228,
+      "max": 42611260
+    },
+    "Nodes": {
+      "first": 12884,
+      "last": 13424,
+      "min": 7524,
+      "max": 25394
+    },
+    "Documents": {
+      "first": 64,
+      "last": 8,
+      "min": 8,
+      "max": 64
+    },
+    "JSEventListeners": {
+      "first": 8326,
+      "last": 5607,
+      "min": 2485,
+      "max": 12373
+    }
+  },
+  "limitations": [
+    "Synthetic UI load only; not decoded video, source IO, a multi-hour leak test, or physical multi-monitor/DPI acceptance.",
+    "C6 scraping and full C7 integration are outside this completion boundary."
+  ]
+}

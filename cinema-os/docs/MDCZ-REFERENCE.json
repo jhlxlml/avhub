@@ -1,0 +1,51 @@
+{
+  "commit": "e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be",
+  "accessedAt": "2026-11-15T07:06:19.558Z",
+  "scope": "Selected source review for UI contracts only; no upstream code imported or executed; not a dependency/license closure audit.",
+  "files": [
+    {
+      "path": "packages/runtime/src/crawler/CrawlerProvider.ts",
+      "sha256": "d0565eb31ebeaf3022d0be8561deec50b59ca97de2bd32b4b35e09bee2de7edf"
+    },
+    {
+      "path": "packages/runtime/src/crawler/base/types.ts",
+      "sha256": "2a85c0da7a29deb08d63c14cf7d2000ed59bb311e304f3dae72a89bd10b6d24a"
+    },
+    {
+      "path": "packages/runtime/src/scrape/download/DownloadManager.ts",
+      "sha256": "42509c9463666ec305e2be9afa3bdf9aab6cbfc2eee524804536fa5caf67eb5f"
+    },
+    {
+      "path": "packages/runtime/src/scrape/download/assets/types.ts",
+      "sha256": "2279c28ab13211921a408ec781d2ef00ec082552bed19863c52bcdbf8d13f024"
+    },
+    {
+      "path": "packages/runtime/src/scrape/nfo.ts",
+      "sha256": "74617be7561b45bc9f7d70797479939e1b842ea0a12f92deee7b3b4db3d2a848"
+    },
+    {
+      "path": "packages/shared/types.ts",
+      "sha256": "8bd9c2e5894d9902ad45e896e5841ab1ddda32eed9abaf0c3f3705d74e3d2a54"
+    },
+    {
+      "path": "packages/shared/index.ts",
+      "sha256": "4234d43580fcc37daab646f4278d47466906bd80870fe3ad61687135724ca541"
+    },
+    {
+      "path": "apps/server/src/services/scrapeService.ts",
+      "sha256": "82598d4468af84cdd3cf906cf78b7bd8e970ff7b75f179973110b163e483841f"
+    },
+    {
+      "path": "README.md",
+      "sha256": "2b449cb8f20b4623b0032a284fa482ccadeddb9844dc5774836c265e80837f6a"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "path": "package.json",
+      "sha256": "ad6345061ef1c4e3a4cc275eb72c693c2b1ffdfe9dc558aab95a8b89d767e3de"
+    }
+  ]
+}

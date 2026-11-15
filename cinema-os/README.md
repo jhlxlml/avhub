@@ -1,6 +1,8 @@
 # AVHub Cinema OS 2.0 · 独立桌面 UI 预览
 
-当前开发状态、原 AVHub 功能差距及接入顺序见 [2026-11-15 开发审计](docs/DEVELOPMENT-AUDIT-2026-11-15.md)，静态路由见 [接口清单](docs/API-INVENTORY-2026-11-15.json)。
+最新任务书逐项核查及 C5 交付见 [C5 完成清单](docs/C5-COMPLETION-2026-11-15.md)。
+
+此前开发状态、原 AVHub 功能差距及接入顺序见 [2026-11-15 开发审计](docs/DEVELOPMENT-AUDIT-2026-11-15.md)，静态路由见 [接口清单](docs/API-INVENTORY-2026-11-15.json)。
 
 独立的 React + TypeScript 界面，采用石墨与雾松色主题、无描边控件及沉浸式画面。JAV 是独立的一级媒体类型，同时保留本地媒体管理、权限与播放器控制台。主媒体库使用合成目录与本地原创资源，另支持明确选取文件的只读快照预览，不连接正式业务。
 
@@ -13,6 +15,8 @@ npm run cinema:dev           # 浏览器开发 harness，不能代替桌面验�
 npm run cinema:build         # 类型检查 + 独立 dist，非发行打包
 npm run cinema:test          # 构建后在 5193 端口运行浏览器 harness
 npm run cinema:test:desktop  # 构建后用真实 Electron 验收、截图并退出
+npm run cinema:test:completion # 真实 Electron 补充流程、六种尺寸及 60 秒 UI 采样
+node cinema-os/tests/gallery.mjs # 生成 build/cinema-os/review.html
 npm run cinema:test:live     # 数据契约 + 原宿主/真实 FastAPI 的隔离索引验收
 ```
 
@@ -70,7 +74,7 @@ npm run cinema:test:live     # 数据契约 + 原宿主/真实 FastAPI 的隔离
 
 ## 边界与后续
 
-没有修改正式播放器、MPV/D3D11/FFmpeg 链路、SQLite schema、正式 React 入口、`app/static` 或冻结归档。只有用户明确选择的快照文件会被只读读取；没有扫描或修改用户视频，没有版本升级、打包、发布、推送或发行标签。
+本次 C0–C5 收尾只修改独立预览和测试文档，没有改动正式播放器、MPV/D3D11/FFmpeg 链路、SQLite schema、正式 React 入口、`app/static` 或冻结归档。上一轮已获授权的只读入口及其正式宿主扩展保留，见只读接入说明；它与默认预览明确分开。独立预览只读取用户明确选择的快照；没有扫描或修改用户视频，没有版本升级、打包、发布、推送或发行标签。
 
 当前阶段停在独立 UI 评审。C6 真实刮削与 C7 正式整合分别需要后续明确授权。
 
