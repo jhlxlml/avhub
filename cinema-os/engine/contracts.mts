@@ -1,6 +1,6 @@
 export type Json=string|number|boolean|null|Json[]|{[key:string]:Json};
 export type MediaKind='movie'|'series'|'anime'|'documentary'|'jav'|'other';
-export type ProviderId='tmdb'|'dmm'|'local'|'javbus'|'javdb';
+export type ProviderId='tmdb'|'dmm'|'local'|'javbus'|'javdb'|'avbase';
 export type Asset={id:string;role:'poster'|'cover'|'backdrop'|'gallery'|'actor';url:string};
 export type NumberCheck={query:string;requestedNumber:string;searchNumber:string;detailNumber:string|null;status:'same'|'different'|'unknown'};
 export type Candidate={id:string;provider:ProviderId;externalId:string;mediaType:MediaKind;identity:string;fields:Record<string,Json>;raw:Json;assets:Asset[];hydrated:boolean;numberCheck?:NumberCheck};
@@ -16,7 +16,7 @@ export function object(value:unknown){if(!value||typeof value!=='object'||Array.
 export function string(value:unknown,max=1000){if(typeof value!=='string'||value.length>max)throw new Error('文本格式或长度不正确');return value.trim();}
 export function list(value:unknown,max=500){if(!Array.isArray(value)||value.length>max)throw new Error('列表格式或数量不正确');return value as unknown[];}
 export function kind(value:unknown):MediaKind{if(!['movie','series','anime','documentary','jav','other'].includes(String(value)))throw new Error('不支持的媒体类型');return value as MediaKind;}
-export function provider(value:unknown):ProviderId{if(!['tmdb','dmm','local','javbus','javdb'].includes(String(value)))throw new Error('此来源尚未实现适配器');return value as ProviderId;}
+export function provider(value:unknown):ProviderId{if(!['tmdb','dmm','local','javbus','javdb','avbase'].includes(String(value)))throw new Error('此来源尚未实现适配器');return value as ProviderId;}
 export function json(value:unknown,depth=0):Json{
  if(depth>10)throw new Error('资料嵌套过深');
  if(value===null||typeof value==='boolean')return value;

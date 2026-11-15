@@ -4,9 +4,10 @@ import {classifyJavbusPage,parseJavbusDetail,parseJavdbDetail,normalizeText} fro
 import type {Candidate,Json} from './contracts.mjs';
 import type {Transport} from './providers.mjs';
 import {compareCandidateNumber} from './query.mjs';
+import {readAvbaseSearch,parseAvbaseDetail,buildAvbaseDetailUrl} from './mdcz-avbase.mjs';
 
-type WebProvider='javbus'|'javdb';
-const origins={javbus:'https://www.javbus.com',javdb:'https://javdb.com'};
+type WebProvider='javbus'|'javdb'|'avbase';
+const origins={javbus:'https://www.javbus.com',javdb:'https://javdb.com',avbase:'https://www.avbase.net'};
 export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com','pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp'];
 
 async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport){
@@ -22,19 +23,32 @@ async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport)
  if(id==='javbus'){
   const classification=classifyJavbusPage(html);
   if(classification==='verification_required'||classification==='login_wall')throw new Error('JavBus 要求年龄、地区验证或登录，未获取影片资料');
- }else if(html.includes('Due to copyright restrictions')||html.includes('banned your access'))throw new Error('JavDB 限制当前地区或 IP 访问');
+ }else if(id==='javdb'&&(html.includes('Due to copyright restrictions')||html.includes('banned your access')))throw new Error('JavDB 限制当前地区或 IP 访问');
  return $;
 }
 
 function detailURL(id:WebProvider,value:string){
  const url=new URL(value,origins[id]);
- if(url.origin!==origins[id]||url.username||url.password||url.search||url.hash||!(id==='javdb'?/^\/v\/[A-Za-z0-9]+$/:/^\/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$/).test(url.pathname))throw new Error('来源详情地址无效');
+ const pattern=id==='avbase'?/^\/works\/(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,79}:)?[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/:id==='javdb'?/^\/v\/[A-Za-z0-9]+$/:/^\/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$/;
+ if(url.origin!==origins[id]||url.username||url.password||url.search||url.hash||!pattern.test(url.pathname))throw new Error('来源详情地址无效');
  return url;
 }
 
 export async function searchJavWeb(id:WebProvider,query:string,signal:AbortSignal,request:Transport):Promise<Candidate[]>{
- const url=new URL(id==='javbus'?`/search/${encodeURIComponent(query)}`:'/search',origins[id]);if(id==='javdb')url.searchParams.set('q',query);
+ const url=new URL(id==='javbus'?`/search/${encodeURIComponent(query)}`:id==='avbase'?'/works':'/search',origins[id]);if(id!=='javbus')url.searchParams.set('q',query);
  const $=await page(id,url,signal,request);if(!$)return [];
+ if(id==='avbase'){
+  const works=readAvbaseSearch($),groups=new Map<string,typeof works>();
+  works.forEach(work=>{
+   const number=normalizeText(work.work_id),prefix=normalizeText(work.prefix),title=normalizeText(work.title);if(!number||!title)throw new Error('AVBase 搜索作品缺少编号或标题');
+   const target=detailURL(id,buildAvbaseDetailUrl(origins[id],prefix,number)),externalId=target.pathname.slice(1);
+   groups.set(externalId,[...(groups.get(externalId)??[]),work]);
+  });
+  return [...groups].slice(0,12).map(([externalId,variants])=>{
+   const work=variants[0],number=normalizeText(work.work_id),title=normalizeText(work.title);
+   return {id:randomUUID(),provider:id,externalId,mediaType:'jav',identity:`avbase:${externalId}`,fields:{title,number,sourceURL:new URL(`/${externalId}`,origins[id]).href},assets:[],hydrated:false,numberCheck:compareCandidateNumber(query,number),raw:JSON.parse(JSON.stringify({searchURL:url.href,searchWorks:variants})) as Json};
+  });
+ }
  const selector=id==='javbus'?'a.movie-box':'.movie-list a.box';
  const cards=$(selector).toArray();
  if(!cards.length){
@@ -53,17 +67,23 @@ export async function searchJavWeb(id:WebProvider,query:string,signal:AbortSigna
 }
 
 export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,request:Transport):Promise<Candidate>{
- const id=candidate.provider;if(id!=='javbus'&&id!=='javdb')throw new Error('无效的网页来源');
+ const id=candidate.provider;if(id!=='javbus'&&id!=='javdb'&&id!=='avbase')throw new Error('无效的网页来源');
  const url=detailURL(id,`/${candidate.externalId}`),$=await page(id,url,signal,request);if(!$)throw new Error('来源详情不存在');
- const data=id==='javbus'?parseJavbusDetail($,url.href):parseJavdbDetail($,url.href);
+ const data=id==='avbase'?parseAvbaseDetail($):id==='javbus'?parseJavbusDetail($,url.href):parseJavdbDetail($,url.href);
  if(!data||!data.number){if($('form[action="/user_sessions"]').length)throw new Error('JavDB 此作品要求登录，当前未获取完整资料');throw new Error('来源详情缺少标题或作品编号；可能页面变化，未收录不完整身份');}
+ if('rawWork' in data){
+  const sourceId=detailURL('avbase',buildAvbaseDetailUrl(origins.avbase,data.rawWork?.prefix??undefined,data.number)).pathname.slice(1);
+  if(sourceId!==candidate.externalId)throw new Error('AVBase 详情作品 ID 或片商前缀与候选不同，请重新检索，不合并不同作品');
+ }
  const fields:Record<string,Json>={title:data.title,number:data.number,sourceURL:url.href,genres:data.genres,cast:data.actors.map(name=>({name,aliases:[]}))};
  Object.entries({releaseDate:data.release_date,maker:data.studio,label:data.publisher,seriesName:data.series,director:data.director}).forEach(([key,value])=>{if(value)fields[key]=value;});
+ if('plot' in data&&data.plot)fields.overview=data.plot;
+ if('durationSeconds' in data&&data.durationSeconds!==undefined)fields.durationSeconds=data.durationSeconds;
  // A rating without an observed scale is preserved as such rather than guessed.
- if(data.rating!==undefined)fields.rating={value:data.rating,scale:null,source:id==='javdb'?'JavDB':'JavBus'};
- const assets=[{role:'cover' as const,url:data.thumb_url},...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url}))].flatMap(asset=>{
+ if('rating' in data&&data.rating!==undefined)fields.rating={value:data.rating,scale:null,source:id==='javdb'?'JavDB':'JavBus'};
+ const assets=[{role:'cover' as const,url:data.thumb_url},...(id==='avbase'?[{role:'poster' as const,url:data.poster_url}]:[]),...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url}))].flatMap(asset=>{
   if(!asset.url)return [];const url=new URL(asset.url);if(url.protocol!=='https:'||url.port||url.username||url.password||!javImageHosts.includes(url.hostname))return [];
   return [{id:randomUUID(),role:asset.role,url:url.href}];
  });
- return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify({...data,sourceURL:url.href})) as Json};
+ return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify({...data,...(id==='avbase'?{search:candidate.raw}:{}),sourceURL:url.href})) as Json};
 }

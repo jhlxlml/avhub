@@ -1,11 +1,11 @@
 # MDCz 来源解析复用
 
-2026-11-15，用户明确要求优先复用 MDCz，避免重复实现。JavBus / JavDB 详情字段解析、标签查找、日期和文本辅助、JavBus 验证页识别已从 [ShotHeadman/mdcz 固定提交 e869dc74](https://github.com/ShotHeadman/mdcz/tree/e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be) 提取并适配到 `engine/mdcz-pages.mts`。这是真实代码复用，取代此前仅参考契约的状态。
+2026-11-15，用户明确要求优先复用 MDCz，避免重复实现。JavBus / JavDB 详情字段解析、标签查找、日期和文本辅助、JavBus 验证页识别，以及 AVBase 结构化作品/商品解析，已从 [ShotHeadman/mdcz 固定提交 e869dc74](https://github.com/ShotHeadman/mdcz/tree/e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be) 提取并适配到 `engine/mdcz-pages.mts` / `engine/mdcz-avbase.mts`。这是真实代码复用，取代此前仅参考契约的状态。
 
 ## 来源与许可
 
 - 上游 LICENSE 为 GPLv3，副本保留在 `vendor/mdcz/LICENSE`；AVHub 根 LICENSE 同为 GPLv3。复用文件顶部保留来源、提交和 SPDX 标记，不作为 AVHub 独立原创实现。
-- 六份逐文件审查原文的 SHA-256 见 `vendor/mdcz/manifest.json`，精确提交可取回对应源码。借用范围为两站 `parseDetailPage`、JavBus `buildPosterUrl` / 页面分类、标签父节点提取、URL/文本/日期辅助；没有导入整个 MDCz 项目。
+- 八份逐文件审查原文的 SHA-256 见 `vendor/mdcz/manifest.json`，精确提交可取回对应源码。借用范围为三站详情与 AVBase 商品解析、JavBus `buildPosterUrl` / 页面分类、标签父节点提取、URL/文本/日期辅助及 `titleRepair.ts` 的尾部演员名清理函数；没有导入整个 MDCz 项目或其词语修复规则。
 - 上游 README 另有研究交流、传播及商业化使用说明，仍保留该事实；本次是本地开发与验证，未对额外声明作法律效力判断，也未打包或发布。正式分发时需保留上游许可、修改说明、对应源码及依赖许可。
 - 新增固定依赖 Cheerio 1.2.0（MIT），仅在主进程解析 HTML，不执行页面脚本或加载其中资源。锁文件内运行依赖的许可标识为 MIT、BSD-2-Clause 或 ISC。没有引入 MDCz 的数据库、Sharp、Impit 或文件整理模块。
 
@@ -21,7 +21,7 @@
 
 ## 当前验收
 
-23 项引擎测试通过，两站解析测试覆盖同号歧义、完整演员保留、缺省字段、访问验证、结构变化、错误路由和地址边界；新增三项验证前导零、列表/详情差异、单独确认及来源历史持久化、中性图片字节缓存和重启后零请求读取。全部页面样本为虚构协议数据。真实 Electron 验证 JavDB 默认来源、搜索、详情加载、差异单独确认、收录、缓存及重启后的 PNG 解码，站点和图片响应使用显式虚构 fixture，不冒充线上数据。
+27 项引擎测试通过，覆盖三站解析、同号歧义、完整演员保留、缺省字段、访问验证、结构变化、错误路由和地址边界；同时验证前导零、列表/详情差异、单独确认及来源历史持久化、中性图片字节缓存和重启后零请求读取。AVBase 四项专门测试覆盖多片商候选、商品原始记录保留、结构变化、不明确时长、身份变化拒绝、字段收录/导出/重启。全部页面样本为虚构协议数据。真实 Electron 验证 AVBase 多候选与结构化字段审阅，以及 JavDB 默认来源、搜索、详情加载、差异单独确认、收录、缓存及重启后的 PNG 解码，站点和图片响应使用显式虚构 fixture，不冒充线上数据。
 
 同日对实际公开页面做只读探测：JavBus 返回验证跳转，适配器明确报告受限；JavDB 返回 2 个搜索候选，第一候选详情解析到标题、编号、演员、日期、片商、厂牌和评分，并取得 13 项图片 URL 清单。探测使用合成编号，**未验证该候选与查询的身份一致**，不收录资料，也没有下载任何图片/视频。报告在 `build/cinema-os/jav-source-probe/adapter-report.json`，摘要同步到 C6 验收记录。
 
@@ -29,6 +29,14 @@
 
 后续公开元数据探测进一步验证：初次合成查询命中的候选与查询番号不同；按该候选实际详情番号重新搜索后，可找回相同来源页面，查询、列表和详情番号一致。报告摘要见 C6 验收 JSON 的 `liveNumberConsistencyProbe`。没有人工确认作品身份、下载线上图片或写入资料库，不能将此结果扩展为完整刮削验收。
 
-## 下一来源的复用评估
+## AVBase 复用范围与修改
 
-已只读审查同一固定提交的 [avbase.ts](https://github.com/ShotHeadman/mdcz/blob/e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be/packages/runtime/src/crawler/sites/avbase.ts)。其实现从页面 `__NEXT_DATA__` 提取作品/商品结构，含简介、时长、演职员和不同商品资料，候选使用 maker prefix 与 work ID 区分同号作品。它适合作为下一轮元数据补充的复用候选；尚未导入源码或验证当前站点。接入时仍需保留各商品来源和候选身份，不能沿用单个“最佳结果”自动认定作品。
+已复用同一固定提交的 [avbase.ts](https://github.com/ShotHeadman/mdcz/blob/e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be/packages/runtime/src/crawler/sites/avbase.ts)。其实现从页面 `__NEXT_DATA__` 提取作品/商品结构，含简介、时长、演职员和不同商品资料。
+
+- 保留作品/商品映射、演员 DOM/结构数据回退、商品元数据与剧照选择、日期及尾部演员名/BOD/DOD 后缀处理；没有导入上游 BaseCrawler、网络网关或文件整理逻辑。常规商品文本来自上游的首个非空选择，剧照来自剧照最多的商品，因此可能跨商品版本聚合，界面明确提示。
+- 搜索按 maker prefix + work ID 分组为来源身份；同一来源身份的搜索商品记录完整保留，同号不同片商独立审阅，不采用上游单个最佳匹配。详情 ID/片商前缀不一致或无法验证时拒绝收录，不能自动改成另一作品。
+- 搜索结构缺失、无效或超过 100 条会失败，明确空 works 数组才视为空结果。最多显示 12 个候选。错误文本本地化，底层边界沿用 4 MiB / 20 秒上限。
+- 时长只接受明确的分钟数字及支持的分钟单位，未知写法保持缺省，原文保留；避免上游提取第一段数字而误解复合时长。字段内部仍为秒。
+- `rawWork` 保留完整商品数组和未知源字段，`search` 保留搜索商品版本及查询；JSON 导出与重启均保留这些数据。只从允许的图片主机接纳明确 cover、poster、gallery，不扩展任意主机，也不下载视频。
+
+真实探测报告 `build/cinema-os/jav-metadata-probe-8oQYP5/report.json` 显示 AVBase 连接失败；额外对 www.avbase.net 与 avbase.net 的只读检查均出现 ECONNRESET。未关闭证书校验或规避访问限制。当前仅声明结构样本和桌面接入通过，不声明 AVBase 在此网络成功可用。下一步继续复用 MGStage，并在网络可用后补 AVBase 真实元数据验收。

@@ -1,11 +1,11 @@
 {
-  "verifiedAt": "2026-11-15T11:13:12.420Z",
-  "status": "C6 MDCz parser integration with reviewed number differences and neutral cache/restart acceptance; live metadata number consistency verified; full C6 remains incomplete",
-  "sourceSha256": "15af194b8efbf01fc746d93f73e7ad48e763b8c29de245af2c046123c51200f6",
-  "compiledEngineSha256": "62125d70185d12046878c65148b7a3d73b6823096b090576847183eb6e0126a2",
+  "verifiedAt": "2026-11-15T11:30:59.332Z",
+  "status": "C6 MDCz JavBus/JavDB/AVBase integrations; AVBase fixtures and desktop acceptance passed, live connection reset; full C6 remains incomplete",
+  "sourceSha256": "d859c4e9e0417db93fa3a62185655279e0f81bcaf91497526669edec967afa1c",
+  "compiledEngineSha256": "6b3fc852956083fe60f17ce8af6ce0e9b487c5a5ec1aba2d24769f913b77041c",
   "engineTests": {
-    "passed": 23,
-    "kind": "Batch/query recognition, MDCz page parser fixtures, number-difference confirmation, persisted source evidence, neutral PNG cache/restart; no live source data in unit tests"
+    "passed": 27,
+    "kind": "Batch/query, MDCz three-source parsing fixtures, AVBase maker/product identity and unknown duration, reviewed source history/export/restart, neutral image cache; no live source data in unit tests"
   },
   "previousUIHarness": {
     "passed": 40,
@@ -13,8 +13,8 @@
   },
   "desktop": {
     "status": "passed",
-    "report": "build/cinema-os/scraper-desktop-MMkUxr/report.json",
-    "screenshots": 9,
+    "report": "build/cinema-os/scraper-desktop-vse90A/report.json",
+    "screenshots": 10,
     "errors": [],
     "rendererRequests": [],
     "mainNetworkAttempts": 0,
@@ -31,7 +31,8 @@
     "numberDifferenceRequiresConfirmation": true,
     "neutralImageFixtureRequests": 2,
     "neutralCacheRestartDecodesWithoutNetwork": true,
-    "closed": true
+    "closed": true,
+    "avbaseUIFixtureRequests": 2
   },
   "unauthenticatedNetworkProbe": {
     "at": "2026-11-15T09:15:38.523Z",
@@ -55,8 +56,7 @@
   "livePositiveScrapesVerified": false,
   "unimplementedProviders": [
     "FC2",
-    "MGStage",
-    "AVBase"
+    "MGStage"
   ],
   "sourceHashScope": "Sorted recursive cinema-os .mts/.tsx/.ts/.css/.cjs/.mjs paths (forward slashes) then bytes; excludes generated dist",
   "publicPageAdapterProbe": [
@@ -110,5 +110,27 @@
     "sameSourcePage": true,
     "numberStatus": "same",
     "status": "number-consistent"
+  },
+  "avbaseMetadataProbe": {
+    "report": "build/cinema-os/jav-metadata-probe-8oQYP5/report.json",
+    "at": "2026-11-15T11:26:26.714Z",
+    "provider": "avbase",
+    "scope": "Live search/detail number consistency only; not human identity review or complete scraper acceptance",
+    "imagesDownloaded": 0,
+    "recordsApplied": 0,
+    "humanIdentityReviewed": false,
+    "discoveryProvider": "javdb",
+    "status": "not-verified",
+    "error": "无法连接来源或请求超时；请检查网络和来源配置",
+    "supplementaryConnectionChecks": [
+      {
+        "host": "www.avbase.net",
+        "errorCode": "ECONNRESET"
+      },
+      {
+        "host": "avbase.net",
+        "errorCode": "ECONNRESET"
+      }
+    ]
   }
 }

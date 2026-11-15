@@ -16,7 +16,7 @@ npm run cinema:scraper
 
 - TMDB：填入 **API Read Access Token**，不是账户密码。来源说明按钮打开 [官方认证说明](https://developer.themoviedb.org/docs/authentication-application)。支持电影、剧集、动漫和纪录片的所选类型；直接 ID 可输入 `tmdb:movie:11` 或 `tmdb:tv:ID`。
 - DMM/FANZA：填入 API ID 和 Affiliate ID。账号与 API 注册条件见 [DMM 官方帮助](https://support.dmm.com/affiliate/article/44077)，申请入口为 [DMM Web Service](https://affiliate.dmm.com/api/)。支持关键词或 `cid:内容ID`，不根据标题相近自动判断身份。
-- JavDB / JavBus：选择 JAV 后默认 JavDB，可切换来源；复用 MDCz 页面解析，无需 API 凭证。登录、年龄/地区验证和站点限制仍可能阻止请求，不自动绕过；普通编号及片名会产生待人工审阅的候选。
+- JavDB / JavBus / AVBase：选择 JAV 后默认 JavDB，可切换来源；复用 MDCz 页面解析，无需 API 凭证。登录、年龄/地区验证和站点限制仍可能阻止请求，不自动绕过；普通编号及片名会产生待人工审阅的候选。AVBase 从结构化页面补充简介、时长及演职员，按片商前缀与作品 ID 分开同号作品，完整商品版本保留在来源历史。
 - 无凭证也可明确选择 NFO / JSON，真实保存到独立资料目录；文件只读，不枚举相邻目录或读取视频。导入的演员别名、JAV 字段、分段、剧集数据及未知原始记录均保留。
 
 凭证在应用内填写即可，不需要发到聊天或写进仓库。记住凭证时使用 Electron safeStorage 的 Windows 加密；不记住时仅在主进程内存中使用。Renderer 不会读回保存值，密码框提交后清空。可分别清除保存的 TMDB / DMM 凭证；环境变量 `CINEMA_TMDB_TOKEN`、`CINEMA_DMM_API_ID`、`CINEMA_DMM_AFFILIATE_ID` 的值不会被 UI 清除。
@@ -30,7 +30,8 @@ npm run cinema:scraper
 | DMM/FANZA | 已实现官方 ItemList 适配及协议样本验证，包含内容 ID、来源番号、片商/厂牌/系列、演员、时长、评分和完整封面/剧照；**待有效凭证下的成功联网验收** |
 | JavDB | 已复用 MDCz 解析并接入搜索、详情、候选审阅；当前环境已验证按详情番号重新搜索后，同一来源页面的查询/列表/详情番号一致；尚未人工核对作品身份或下载实际图片；不代表所有作品可用 |
 | JavBus | 已复用 MDCz 解析，结构样本与限制反馈通过；当前环境实际请求跳转验证，尚无可访问详情的正向验收 |
-| FC2、MGStage、AVBase | **尚未实现和验证适配器**，界面明确显示尚未接入，不以测试数据冒充真实结果 |
+| AVBase | 已复用 MDCz 结构化页面解析，搜索/详情/审阅/商品来源导出与恢复通过样本及 Electron 验收；实际联网遭遇连接重置，尚无成功页面解析证据 |
+| FC2、MGStage | **尚未实现和验证适配器**，界面明确显示尚未接入，不以测试数据冒充真实结果 |
 | 候选与字段审阅 | 已实现真实候选身份、详情加载、字段选择、图片清单选择和明确确认；JavBus/JavDB 展示查询、列表、详情番号对照，差异需要另行明确确认，证据保存到来源历史；新建不自动去重，应用到已有记录需版本一致 |
 | 查询识别与路由 | 支持本项目定义的普通番号、FC2、显式 DMM / TMDB ID、CD / PART 分段和全角输入；保留前导零。FC2 在线源未接入时禁止误发到 DMM / TMDB；无效来源 ID 与文件路径不发往供应商 |
 | 批量检索 | 每行一个请求，最多预览 100 行；本地预览标记有效、重复及跳过原因，明确确认后创建有效任务。只去重检索请求，不合并资料、文件或作品身份；容量不足整批拒绝 |
@@ -71,13 +72,15 @@ npm run cinema:scraper
 
 ## 证据
 
-`npm run cinema:test:scraper`：引擎类型检查、23 项查询/批量/协议/页面解析/番号差异确认/持久化/取消/版本/缓存/导出/任务上限测试通过；真实 Electron 离线桌面验收通过，包含 JavDB 来源与详情审阅、差异单独确认、中性 PNG 样本缓存及重启后零联网解码、批次预览与确认、批量重试菜单、全角番号、分段提示、FC2 路由拦截、本地 NFO、人工表单、导出、Windows 加密、重启与 608×400 布局。批量测试验证预览零请求、容量拒绝无部分写入、暂停中止请求和控制后 ID 不变。测试 source payload 为虚构协议样本，不是线上供应商数据；测试时主进程真实远程请求被禁止。
+`npm run cinema:test:scraper`：引擎类型检查、27 项查询/批量/协议/页面解析/番号差异确认/持久化/取消/版本/缓存/导出/任务上限测试通过；真实 Electron 离线桌面验收通过，包含 AVBase 多片商候选与简介/时长审阅、JavDB 来源与详情审阅、差异单独确认、中性 PNG 样本缓存及重启后零联网解码、批次预览与确认、批量重试菜单、全角番号、分段提示、FC2 路由拦截、本地 NFO、人工表单、导出、Windows 加密、重启与 608×400 布局。批量测试验证预览零请求、容量拒绝无部分写入、暂停中止请求和控制后 ID 不变。测试 source payload 为虚构协议样本，不是线上供应商数据；测试时主进程真实远程请求被禁止。
 
-原 40 项 UI harness 回归在 C6 首批实现时通过；本次只改动 C6 来源链路，保留该回归基线。当前桌面报告由 `build/cinema-os/latest-scraper.json` 指向，9 张截图与报告位于同一 run 目录。最新结果和代码哈希见 [C6-VERIFICATION.json](C6-VERIFICATION.json)。
+原 40 项 UI harness 回归在 C6 首批实现时通过；本次只改动 C6 来源链路，保留该回归基线。当前桌面报告由 `build/cinema-os/latest-scraper.json` 指向，10 张截图与报告位于同一 run 目录。最新结果和代码哈希见 [C6-VERIFICATION.json](C6-VERIFICATION.json)。
 
 另做了不带凭证、不带影片查询的真实网络探测：TMDB configuration 返回 HTTP 401；DMM ItemList 返回 HTTP 400。记录在 `build/cinema-os/c6-live-probe.json`。这只证明当前环境收到了 API 响应，不是认证、候选、演员或图片成功抓取的证据。
 
-另提供可选联网元数据探测：先运行 `npm run cinema:build:scraper`，再运行 `node cinema-os/tests/scraper-public-metadata.mjs`。可通过 `CINEMA_JAV_QUERY` 指定查询；默认以合成编号发现一个公开页面，再按其详情编号重新检索同一页面。探测不下载图片/视频、不登录、不收录资料，不记录标题或演员。报告写入隔离的 `build/cinema-os/jav-metadata-probe-*`。本次实际请求观察到初次候选番号不同，按其详情编号再查后查询/列表/详情番号一致；这是编号与页面 ID 一致性证据，不是人工确认同一作品。
+另提供可选联网元数据探测：先运行 `npm run cinema:build:scraper`，再运行 `node cinema-os/tests/scraper-public-metadata.mjs`。可通过 `CINEMA_JAV_QUERY` 指定查询、`CINEMA_JAV_PROVIDER` 选择 javdb 或 avbase；AVBase 未指定查询时仅在探测脚本中从 JavDB 公开元数据取得一个番号作为样本，产品不会自动切源。默认以合成编号发现一个公开页面，再按其详情编号重新检索同一页面。探测不下载图片/视频、不登录、不收录资料，不记录标题或演员。报告写入隔离的 `build/cinema-os/jav-metadata-probe-*`。本次实际请求观察到初次候选番号不同，按其详情编号再查后查询/列表/详情番号一致；这是编号与页面 ID 一致性证据，不是人工确认同一作品。
+
+AVBase 当前真实网络探测失败，底层只读检查对 www.avbase.net 和 avbase.net 均返回 ECONNRESET；没有关闭 TLS 校验或自动尝试镜像。记录见 C6 验收 JSON 的 `avbaseMetadataProbe`，不能以样本解析通过替代线上成功。
 
 ## 来源与署名
 
@@ -87,4 +90,4 @@ DMM 文档访问有地区限制，使用其官方 API 仍需注册账号/API/aff
 
 ## 下一步
 
-按用户优先级继续复用 MDCz，优先评估 AVBase 的结构化页面资料以补充简介、时长及演职员；拟复用源码已审查，尚未实现或验证站点。JavBus 验证受限时明确反馈；JavDB 实际作品的人工身份核对与线上图片仍未验收。TMDB / DMM 成功联网仍需有效凭证。随后补完整剧集/演员画像及翻译。以上继续保持独立目录，不进入 C7 正式库写入。当前不宣称完整 C6 或全部供应商已经完成。
+继续复用 MDCz 接入 MGStage；AVBase 已完成结构样本与桌面接入，当前网络连接重置，正向联网验收待完成。JavBus 验证受限时明确反馈；JavDB 实际作品的人工身份核对与线上图片仍未验收。TMDB / DMM 成功联网仍需有效凭证。随后补完整剧集/演员画像及翻译。以上继续保持独立目录，不进入 C7 正式库写入。当前不宣称完整 C6 或全部供应商已经完成。

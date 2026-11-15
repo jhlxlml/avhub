@@ -1,6 +1,7 @@
+import {avPage,avWork,avSearch} from './fixtures/avbase.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {ScraperEngine} from '../../build/cinema-os/scraper-engine/engine.mjs';
 import {searchProvider,hydrateCandidate} from '../../build/cinema-os/scraper-engine/providers.mjs';
@@ -12,6 +13,32 @@ const signal=()=>new AbortController().signal;
 const dbSearch='<div class="movie-list"><a class="box" href="/v/FixtureA"><div class="video-title"><strong>DEMO-00123</strong>虚构资料甲</div></a><a class="box" href="/v/FixtureB"><div class="video-title"><strong>DEMO-00123</strong>虚构资料乙</div></a><a class="box" href="https://untrusted.invalid/v/evil"><div class="video-title">广告</div></a></div>';
 const dbDetail='<h2 class="title is-4"><strong class="current-title">虚构资料甲 &amp; 原名</strong></h2><a class="button is-white copy-to-clipboard" data-clipboard-text="DEMO-00123"></a><div><strong>片商:</strong><span>虚构片商</span></div><div><strong>日期:</strong><span>2020/1/2</span></div><div><strong>類別:</strong><a>剧情</a></div><div><strong>演員:</strong><a class="actor-female">虚构演员</a></div><img class="video-cover" src="https://c0.jdbstatic.com/covers/fixture.jpg"><div class="tile-images preview-images"><a class="tile-item" href="https://c0.jdbstatic.com/samples/fixture.jpg"></a><a class="tile-item" href="http://127.0.0.1/private.jpg"></a></div>';
 const waitFor=async(engine,predicate)=>{const end=Date.now()+5000;while(Date.now()<end){const snapshot=engine.snapshot();if(predicate(snapshot))return snapshot;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Jav fixture did not reach expected state');};
+
+test('MDCz AVBase reuse separates maker identities, preserves products and maps structured metadata',async()=>{
+ const request=async url=>response(avPage(url.search?avSearch:{work:avWork}));
+ const candidates=await searchProvider('avbase','DEMO-00123','jav',credentials,signal(),request);
+ assert.equal(candidates.length,3);assert.equal(candidates[0].raw.searchWorks.length,2);assert.notEqual(candidates[0].identity,candidates[1].identity);assert.equal(candidates[2].numberCheck.status,'different');
+ const detail=await hydrateCandidate(candidates[0],credentials,signal(),request);assert.equal(detail.identity,'avbase:works/makerA:DEMO-00123');assert.equal(detail.fields.title,'虚构结构化作品');assert.equal(detail.fields.durationSeconds,5400);assert.equal(detail.fields.overview,'虚构简介');assert.equal(detail.fields.releaseDate,'2021-02-03');assert.equal(detail.fields.cast[0].name,'虚构演员');assert.deepEqual(detail.assets.map(asset=>asset.role),['cover','poster','gallery','gallery']);assert.equal(detail.raw.rawWork.products[0].unknownSourceField,'原字段保留');assert.equal(detail.raw.rawWork.products[1].iteminfo.volume,'120');assert.equal(detail.raw.search.searchWorks.length,2);
+});
+
+test('AVBase does not treat changed page structures as misses or unknown duration text as minutes',async()=>{
+ for(const html of ['<html>script-only page</html>',avPage({}),avPage({works:null}),'<script id="__NEXT_DATA__">bad json</script>'])await assert.rejects(()=>searchProvider('avbase','DEMO-00123','jav',credentials,signal(),async()=>response(html)),/AVBase/);
+ assert.deepEqual(await searchProvider('avbase','DEMO-00123','jav',credentials,signal(),async()=>response(avPage({works:[]}))),[]);
+ const [candidate]=await searchProvider('avbase','DEMO-00123','jav',credentials,signal(),async()=>response(avPage(avSearch)));
+ const detail=await hydrateCandidate(candidate,credentials,signal(),async()=>response(avPage({work:{...avWork,products:[{iteminfo:{volume:'1時間30分'}}]}})));assert.equal(detail.fields.durationSeconds,undefined);assert.equal(detail.raw.rawWork.products[0].iteminfo.volume,'1時間30分');
+});
+
+test('AVBase refuses changed maker/work identities and foreign or malformed source paths',async()=>{
+ const [candidate]=await searchProvider('avbase','DEMO-00123','jav',credentials,signal(),async()=>response(avPage(avSearch)));
+ for(const work of [{...avWork,prefix:'makerB'},{...avWork,work_id:'DEMO-99999'}])await assert.rejects(()=>hydrateCandidate(candidate,credentials,signal(),async()=>response(avPage({work}))),/片商前缀/);
+ let calls=0;await assert.rejects(()=>hydrateCandidate({...candidate,externalId:'works/../../search?q=private'},credentials,signal(),async()=>{calls++;throw new Error('Unexpected request');}),/详情地址/);assert.equal(calls,0);
+ await assert.rejects(()=>searchProvider('avbase','DEMO-00123','jav',credentials,signal(),async()=>response(avPage({works:[{...avWork,prefix:'https://untrusted.invalid/'}]}))),/详情地址/);
+});
+
+test('AVBase source products survive reviewed apply, JSON export and restart without filling unknown fields',async()=>{
+ mkdirSync('build/cinema-os',{recursive:true});const directory=mkdtempSync(path.resolve('build/cinema-os/avbase-record-test-')),engine=new ScraperEngine(directory,()=>credentials,()=>'empty',async url=>response(avPage(url.search?avSearch:{work:avWork})));
+ const queued=await engine.invoke({op:'search',provider:'avbase',query:'DEMO-00123',mediaType:'jav'});await waitFor(engine,s=>s.tasks[0].state==='needs-confirmation');const candidateId=engine.snapshot().tasks[0].candidates[0].id;await engine.invoke({op:'hydrate',taskId:queued.id,candidateId});const candidate=engine.snapshot().tasks[0].candidates[0];await engine.invoke({op:'apply',taskId:queued.id,candidateId,keys:Object.keys(candidate.fields),confirmed:true});const record=engine.snapshot().records[0];assert.equal(record.fieldSources.overview,'avbase');assert.equal(record.fields.rating,undefined);assert.equal(record.sources[0].raw.rawWork.products.length,2);const exported=await engine.invoke({op:'export',id:record.id,revision:record.revision,format:'json'});assert.equal(JSON.parse(readFileSync(engine.exportPath(exported.id),'utf8')).sources[0].raw.rawWork.products[0].unknownSourceField,'原字段保留');await engine.close();const reopened=new ScraperEngine(directory,()=>credentials,()=>'empty');assert.deepEqual(reopened.snapshot().records[0],record);await reopened.close();
+});
 
 test('number evidence preserves zeros and separates format agreement from identity approval',()=>{
  assert.equal(compareCandidateNumber('ｄｅｍｏ＿００１２３-CD02','DEMO-00123').status,'same');
@@ -65,7 +92,7 @@ test('public page adapters report challenges, redirects and changed layouts inst
 
 test('website requests refuse wrong type, DMM IDs, FC2 and foreign detail links before network',async()=>{
  let calls=0;const request=async()=>{calls++;throw new Error('Unexpected network');};
- for(const provider of ['javbus','javdb']){
+ for(const provider of ['javbus','javdb','avbase']){
   await assert.rejects(()=>searchProvider(provider,'Title','movie',credentials,signal(),request),/仅用于 JAV/);
   await assert.rejects(()=>searchProvider(provider,'cid:fixture','jav',credentials,signal(),request),/内容 ID/);
   await assert.rejects(()=>searchProvider(provider,'FC2-PPV-1234567','jav',credentials,signal(),request),/FC2/);

@@ -2,7 +2,6 @@
   "repository": "https://github.com/ShotHeadman/mdcz",
   "commit": "e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be",
   "license": "GPL-3.0",
-  "reusedOutput": "cinema-os/engine/mdcz-pages.mts",
   "sources": [
     {
       "path": "packages/runtime/src/crawler/sites/javbus.ts",
@@ -27,6 +26,18 @@
     {
       "path": "packages/runtime/src/shared/javbusPage.ts",
       "sha256": "9023b98358aef54dd04bd1adf99260f83d68889b95fcfae8ce0f4484bac850d1"
+    },
+    {
+      "path": "packages/runtime/src/crawler/sites/avbase.ts",
+      "sha256": "b05fc000204d91d52aff23e7eae3dc51861adaffbe892630a793d096ec72cdf0"
+    },
+    {
+      "path": "packages/shared/titleRepair.ts",
+      "sha256": "bdc376f3248096a909657860ec0cf4e172d25215eee4fbd14796b40e4c925705"
     }
+  ],
+  "reusedOutputs": [
+    "cinema-os/engine/mdcz-pages.mts",
+    "cinema-os/engine/mdcz-avbase.mts"
   ]
 }
