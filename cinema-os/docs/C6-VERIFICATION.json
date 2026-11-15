@@ -1,20 +1,20 @@
 {
-  "verifiedAt": "2026-11-15T09:32:57.424Z",
+  "verifiedAt": "2026-11-15T10:23:11.148Z",
   "status": "C6 first implementation; remote positive acceptance pending credentials; not full C6 completion",
-  "sourceSha256": "237654f00c26de1eca32b254fd8cf7024ed6f7301811985b06345a83f42bb696",
-  "compiledEngineSha256": "e432a21b8df32389b75b19ad157c656a3b4479b6e8a88fd04d981a17003cd633",
+  "sourceSha256": "a7a63cfc0c128434dac2784ed9cd5cde396196e5481254298038acb9bc57d3d2",
+  "compiledEngineSha256": "bb27d84b2e2ad4b95e33a93051ac8608e202dbeac01d1b8d728f987aedd4d455",
   "engineTests": {
-    "passed": 9,
-    "kind": "Protocol fixtures and owned isolated files; no live source data"
+    "passed": 13,
+    "kind": "Query recognition, protocol fixtures and owned isolated files; no live source data"
   },
   "previousUIHarness": {
     "passed": 40,
-    "scope": "Existing independent C0-C5 UI; ran this turn"
+    "scope": "Regression baseline from first C6 implementation fa1a0ed; unchanged C0-C5 branch"
   },
   "desktop": {
     "status": "passed",
-    "report": "build/cinema-os/scraper-desktop-lFv1eI/report.json",
-    "screenshots": 4,
+    "report": "build/cinema-os/scraper-desktop-AhiJ2T/report.json",
+    "screenshots": 5,
     "errors": [],
     "rendererRequests": [],
     "mainNetworkAttempts": 0,

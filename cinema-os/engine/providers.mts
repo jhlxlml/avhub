@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {object,list,string,type Candidate,type Credentials,type MediaKind,type Json,type Asset,type ProviderId} from './contracts.mjs';
+import {recognizeQuery} from './query.mjs';
 
 export type Transport=(url:URL,options:RequestInit,maximum:number)=>Promise<{status:number;headers:Headers;bytes:Uint8Array}>;
 export const transport:Transport=async(url,options,maximum)=>{
@@ -53,6 +54,10 @@ function tmdbCandidate(row:Record<string,unknown>,mediaType:MediaKind,hydrated=f
 
 export async function searchProvider(id:ProviderId,query:string,mediaType:MediaKind,credentials:Credentials,signal:AbortSignal,request:Transport=transport):Promise<Candidate[]>{
  if(id==='local')throw new Error('本地来源请通过明确选取文件导入');
+ const recognized=recognizeQuery(query,mediaType);
+ if(recognized.kind==='invalid')throw new Error(recognized.message);
+ if(recognized.kind==='fc2')throw new Error('FC2 在线适配尚未接入；不会将此查询发送到 DMM 或 TMDB，可先导入本地资料');
+ query=recognized.query;
  if(id==='tmdb'){
   if(!credentials.tmdbToken)throw new Error('请先配置 TMDB API Read Access Token');
   if(mediaType==='jav'||mediaType==='other')throw new Error('TMDB 不作为 JAV 数据源；请选择适合的来源或媒体类型');

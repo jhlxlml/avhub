@@ -3,6 +3,7 @@ import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,readdirSync,l
 import path from 'node:path';
 import {AssetCache} from './cache.mjs';
 import {writeNfo} from './nfo.mjs';
+import {recognizeQuery,type QueryRecognition} from './query.mjs';
 import {searchProvider,hydrateCandidate,transport,type Transport} from './providers.mjs';
 import {object,string,list,kind,provider,fields,revision,type Json,type Store,type Task,type RecordItem,type Credentials,type Snapshot,type Candidate,type ProviderStatus} from './contracts.mjs';
 
@@ -73,10 +74,11 @@ export class ScraperEngine{
    finally{if(this.controller===controller)this.controller=null;}
   }
  }
- async invoke(value:unknown):Promise<Snapshot|{id:string}|{dataUrl:string}> {
+ async invoke(value:unknown):Promise<Snapshot|{id:string}|{dataUrl:string}|{recognition:QueryRecognition}> {
   if(this.closed)throw new Error('刮削服务正在关闭');
   const input=object(value),op=string(input.op,40);
   if(op==='snapshot')return this.snapshot();
+  if(op==='identify')return {recognition:recognizeQuery(string(input.query,300),kind(input.mediaType))};
   if(this.storageError)throw new Error(this.storageError);
   if(op==='search'){
    const source=provider(input.provider),mediaType=kind(input.mediaType),query=string(input.query,300);if(!query)throw new Error('请输入番号、片名或来源 ID');

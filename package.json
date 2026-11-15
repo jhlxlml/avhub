@@ -56,7 +56,7 @@
     "cinema:build": "tsc -p cinema-os/tsconfig.json && vite build --config cinema-os/vite.config.ts",
     "cinema:build:scraper": "tsc -p cinema-os/engine/tsconfig.json",
     "cinema:scraper": "npm run cinema:build && npm run cinema:build:scraper && node cinema-os/dev-electron/scraper-start.mjs",
-    "cinema:test:scraper": "npm run cinema:build:scraper && node --test cinema-os/tests/scraper-engine.test.mjs && npm run cinema:build && node cinema-os/tests/scraper-desktop.mjs",
+    "cinema:test:scraper": "npm run cinema:build:scraper && node --test cinema-os/tests/scraper-engine.test.mjs cinema-os/tests/scraper-query.test.mjs && npm run cinema:build && node cinema-os/tests/scraper-desktop.mjs",
     "cinema:test": "playwright test --config cinema-os/playwright.config.ts",
     "cinema:desktop": "node cinema-os/dev-electron/start.mjs",
     "cinema:library": "npm run cinema:build && npm run build && npm run build:electron && node cinema-os/dev-electron/live.mjs",
