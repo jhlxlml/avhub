@@ -1,4 +1,5 @@
 import {avPage,avWork,avSearch} from './fixtures/avbase.mjs';
+import {mgSearch,mgDetail} from './fixtures/mgstage.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync} from 'node:fs';
@@ -13,6 +14,33 @@ const signal=()=>new AbortController().signal;
 const dbSearch='<div class="movie-list"><a class="box" href="/v/FixtureA"><div class="video-title"><strong>DEMO-00123</strong>虚构资料甲</div></a><a class="box" href="/v/FixtureB"><div class="video-title"><strong>DEMO-00123</strong>虚构资料乙</div></a><a class="box" href="https://untrusted.invalid/v/evil"><div class="video-title">广告</div></a></div>';
 const dbDetail='<h2 class="title is-4"><strong class="current-title">虚构资料甲 &amp; 原名</strong></h2><a class="button is-white copy-to-clipboard" data-clipboard-text="DEMO-00123"></a><div><strong>片商:</strong><span>虚构片商</span></div><div><strong>日期:</strong><span>2020/1/2</span></div><div><strong>類別:</strong><a>剧情</a></div><div><strong>演員:</strong><a class="actor-female">虚构演员</a></div><img class="video-cover" src="https://c0.jdbstatic.com/covers/fixture.jpg"><div class="tile-images preview-images"><a class="tile-item" href="https://c0.jdbstatic.com/samples/fixture.jpg"></a><a class="tile-item" href="http://127.0.0.1/private.jpg"></a></div>';
 const waitFor=async(engine,predicate)=>{const end=Date.now()+5000;while(Date.now()<end){const snapshot=engine.snapshot();if(predicate(snapshot))return snapshot;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Jav fixture did not reach expected state');};
+
+test('MDCz MGStage parses observed metadata and original score without an age cookie or guessed publisher',async()=>{
+ const calls=[];const request=async(url,options)=>{calls.push({url,options});return response(url.pathname.startsWith('/search/')?mgSearch:mgDetail);};
+ const candidates=await searchProvider('mgstage','259LUXU-00123','jav',credentials,signal(),request);assert.equal(candidates.length,2);assert.equal(candidates[0].identity,'mgstage:product/product_detail/259LUXU-00123/');assert.equal(candidates[1].numberCheck.status,'different');
+ const detail=await hydrateCandidate(candidates[0],credentials,signal(),request);assert.equal(detail.fields.title,'虚构页面作品甲');assert.equal(detail.fields.overview,'虚构简介');assert.equal(detail.fields.releaseDate,'2021-02-03');assert.equal(detail.fields.cast[0].name,'虚构演员');assert.deepEqual(detail.fields.rating,{value:4.5,scale:5,source:'MGStage'});assert.equal(detail.fields.label,undefined);assert.equal(detail.numberCheck.status,'same');assert.deepEqual(detail.assets.map(asset=>asset.role),['cover','gallery']);assert.ok(calls.every(call=>!new Headers(call.options.headers).has('cookie')));assert.equal(calls[0].url.searchParams.get('search_word'),'259LUXU-00123');
+});
+
+test('MGStage access failures and changed layouts do not turn into empty successful searches',async()=>{
+ for(const [body,status,pattern] of [['',403,/拒绝访问/],['',302,/跳转或验证/],['<title>年齢確認</title>',200,/年龄验证/],['<div>unexpected</div>',200,/MGStage 搜索结构/],['',429,/限流/]])await assert.rejects(()=>searchProvider('mgstage','SIRO-00123','jav',credentials,signal(),async()=>response(body,status)),pattern);
+ assert.deepEqual(await searchProvider('mgstage','SIRO-00123','jav',credentials,signal(),async()=>response('<div class="search_no_result">検索結果0件</div>')),[]);
+ await assert.rejects(()=>searchProvider('mgstage','SIRO-00123','jav',credentials,signal(),async()=>response('<a href="https://untrusted.invalid/product/product_detail/fixture/">ad</a>')),/同站作品地址/);
+ const [candidate]=await searchProvider('mgstage','259LUXU-00123','jav',credentials,signal(),async()=>response(mgSearch));let calls=0;await assert.rejects(()=>hydrateCandidate({...candidate,externalId:'product/product_detail/../../private'},credentials,signal(),async()=>{calls++;throw new Error('Unexpected request');}),/详情地址/);assert.equal(calls,0);
+ await assert.rejects(()=>hydrateCandidate(candidate,credentials,signal(),async()=>response('<title>title without identity</title>')),/作品编号/);
+});
+
+test('MGStage keeps unknown score scale and does not double or invent ratings',async()=>{
+ const [candidate]=await searchProvider('mgstage','259LUXU-00123','jav',credentials,signal(),async()=>response(mgSearch));
+ const unknownScale=await hydrateCandidate(candidate,credentials,signal(),async()=>response(mgDetail.replace('4.5 / 5','4.5')));assert.deepEqual(unknownScale.fields.rating,{value:4.5,scale:null,source:'MGStage'});assert.equal(unknownScale.raw.ratingText,'4.5');
+ const absent=await hydrateCandidate(candidate,credentials,signal(),async()=>response(mgDetail.replace('4.5 / 5','未评分')));assert.equal(absent.fields.rating,undefined);
+});
+
+test('MGStage reviewed data, source score and neutral cache survive restart',async()=>{
+ mkdirSync('build/cinema-os',{recursive:true});const directory=mkdtempSync(path.resolve('build/cinema-os/mgstage-record-test-')),png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=','base64');let imageCalls=0;
+ const request=async url=>{if(url.hostname==='image.mgstage.com'){imageCalls++;return {status:200,headers:new Headers({'content-type':'image/png'}),bytes:png};}return response(url.pathname.startsWith('/search/')?mgSearch:mgDetail);};
+ const engine=new ScraperEngine(directory,()=>credentials,()=>'empty',request),queued=await engine.invoke({op:'search',provider:'mgstage',query:'259LUXU-00123',mediaType:'jav'});await waitFor(engine,s=>s.tasks[0].state==='needs-confirmation');const candidateId=engine.snapshot().tasks[0].candidates[0].id;await engine.invoke({op:'hydrate',taskId:queued.id,candidateId});const candidate=engine.snapshot().tasks[0].candidates[0];await engine.invoke({op:'apply',taskId:queued.id,candidateId,keys:Object.keys(candidate.fields),includeImages:true,confirmed:true});const record=engine.snapshot().records[0];await engine.invoke({op:'images',id:record.id,revision:record.revision});await waitFor(engine,s=>s.tasks.every(task=>task.state==='complete'));assert.equal(imageCalls,2);await engine.close();
+ const reopened=new ScraperEngine(directory,()=>credentials,()=>'empty',request);assert.deepEqual(reopened.snapshot().records[0],record);assert.equal(reopened.snapshot().records[0].sources[0].raw.ratingText,'4.5 / 5');const image=await reopened.invoke({op:'image',id:record.id,assetId:record.assets[0].id});assert.deepEqual(Buffer.from(image.dataUrl.split(',')[1],'base64'),png);assert.equal(imageCalls,2);await reopened.close();
+});
 
 test('MDCz AVBase reuse separates maker identities, preserves products and maps structured metadata',async()=>{
  const request=async url=>response(avPage(url.search?avSearch:{work:avWork}));
@@ -92,7 +120,7 @@ test('public page adapters report challenges, redirects and changed layouts inst
 
 test('website requests refuse wrong type, DMM IDs, FC2 and foreign detail links before network',async()=>{
  let calls=0;const request=async()=>{calls++;throw new Error('Unexpected network');};
- for(const provider of ['javbus','javdb','avbase']){
+ for(const provider of ['javbus','javdb','avbase','mgstage']){
   await assert.rejects(()=>searchProvider(provider,'Title','movie',credentials,signal(),request),/仅用于 JAV/);
   await assert.rejects(()=>searchProvider(provider,'cid:fixture','jav',credentials,signal(),request),/内容 ID/);
   await assert.rejects(()=>searchProvider(provider,'FC2-PPV-1234567','jav',credentials,signal(),request),/FC2/);

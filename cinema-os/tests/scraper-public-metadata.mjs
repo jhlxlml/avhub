@@ -7,11 +7,11 @@ import {recognizeQuery} from '../../build/cinema-os/scraper-engine/query.mjs';
 mkdirSync('build/cinema-os',{recursive:true});
 const out=mkdtempSync(path.resolve('build/cinema-os/jav-metadata-probe-'));
 const provider=process.env.CINEMA_JAV_PROVIDER||'javdb';
-if(!['javdb','avbase'].includes(provider))throw new Error('元数据探测仅支持 javdb / avbase');
+if(!['javdb','avbase','mgstage'].includes(provider))throw new Error('元数据探测仅支持 javdb / avbase / mgstage');
 const report={at:new Date().toISOString(),provider,scope:'Live search/detail number consistency only; not human identity review or complete scraper acceptance',imagesDownloaded:0,recordsApplied:0,humanIdentityReviewed:false};
 const credentials={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
 try{
- let query=process.env.CINEMA_JAV_QUERY||'DEMO-001';
+ let query=process.env.CINEMA_JAV_QUERY||(provider==='mgstage'?'SIRO-00000':'DEMO-001');
  if(provider==='avbase'&&!process.env.CINEMA_JAV_QUERY){
   const discovered=await searchProvider('javdb',query,'jav',credentials,new AbortController().signal);if(!discovered.length)throw new Error('公开元数据发现阶段没有候选');
   const sample=await hydrateCandidate(discovered[0],credentials,new AbortController().signal);if(typeof sample.fields.number!=='string')throw new Error('发现阶段未提供番号');query=sample.fields.number;report.discoveryProvider='javdb';

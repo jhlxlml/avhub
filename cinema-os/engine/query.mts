@@ -38,8 +38,8 @@ export function recognizeQuery(input:string,mediaType:MediaKind):QueryRecognitio
  const fc2=base.match(/^FC2[-_\s]*(?:PPV[-_\s]*)?(\d{5,10})$/i);
  if(fc2){const number=`FC2-PPV-${fc2[1]}`;return {...result,kind:'fc2',query:number,display:number,normalizedNumber:`FC2PPV${fc2[1]}`,part:part?Number(part[1]):null,message:'已识别 FC2；在线适配尚未接入，可先导入本地资料，不会发送到 DMM'};}
  if(/^FC2(?:[-_\s]|\d)/i.test(base))return {...result,kind:'invalid',message:'FC2 编号格式未被识别，请核对输入；不会转交其他来源'};
- const standard=base.match(/^([A-Za-z]{2,12})[-_\s]*(\d{2,8})$/);
- if(standard){const prefix=standard[1].toUpperCase(),number=`${prefix}-${standard[2]}`;return {...result,kind:'jav-number',query:number,display:number,normalizedNumber:`${prefix}${standard[2]}`,part:part?Number(part[1]):null,source:'dmm',message:part?'按作品番号检索；分段仅作提示，不自动合并文件':'按番号关键词检索；保留前导零，不自动认定同一作品'};}
+ const standard=base.match(/^([A-Za-z]{2,12}|\d{3}[A-Za-z]{1,12}|S-CUTE)[-_\s]*(\d{2,8})$/);
+ if(standard){const prefix=standard[1].toUpperCase(),number=`${prefix}-${standard[2]}`;return {...result,kind:'jav-number',query:number,display:number,normalizedNumber:`${prefix}${standard[2]}`,part:part?Number(part[1]):null,source:/^(?:\d{3}|S-CUTE)/.test(prefix)?'mgstage':'dmm',message:part?'按作品番号检索；分段仅作提示，不自动合并文件':'按番号关键词检索；保留前导零，不自动认定同一作品'};}
  return result;
 }
 
@@ -47,7 +47,7 @@ export function recognizeBatch(inputs:readonly string[],mediaType:MediaKind,sour
  const seen=new Set<string>();
  return inputs.map((input,index)=>{
   const recognition=recognizeQuery(input,mediaType);
-  const blocked=input.length>300?'单条查询最多 300 字符':recognition.kind==='invalid'?recognition.message:recognition.kind==='fc2'?'FC2 在线源尚未接入，不转交其他来源':source==='local'?'本地来源请通过文件选择导入':source==='tmdb'&&['jav','other'].includes(mediaType)?'TMDB 不用于此媒体类型':['dmm','javbus','javdb','avbase'].includes(source)&&mediaType!=='jav'?'此来源仅用于 JAV':(['javbus','javdb','avbase'].includes(source))&&recognition.kind==='dmm-id'?'DMM 内容 ID 不用于此来源，请输入番号或片名':'';
+  const blocked=input.length>300?'单条查询最多 300 字符':recognition.kind==='invalid'?recognition.message:recognition.kind==='fc2'?'FC2 在线源尚未接入，不转交其他来源':source==='local'?'本地来源请通过文件选择导入':source==='tmdb'&&['jav','other'].includes(mediaType)?'TMDB 不用于此媒体类型':['dmm','javbus','javdb','avbase','mgstage'].includes(source)&&mediaType!=='jav'?'此来源仅用于 JAV':(['javbus','javdb','avbase','mgstage'].includes(source))&&recognition.kind==='dmm-id'?'DMM 内容 ID 不用于此来源，请输入番号或片名':'';
   if(blocked)return {index:index+1,input,recognition,status:'blocked',reason:blocked};
   const key=`${source}:${mediaType}:${recognition.query}`;
   if(seen.has(key))return {index:index+1,input,recognition,status:'duplicate',reason:'与本批已有检索请求重复；不合并文件或资料'};

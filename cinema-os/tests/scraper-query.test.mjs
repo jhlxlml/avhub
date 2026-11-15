@@ -11,6 +11,11 @@ test('supported JAV formats preserve significant zeros and identify explicit par
  const unknown=recognizeQuery('未知标题与特殊编号','jav');assert.equal(unknown.kind,'keyword');assert.equal(unknown.query,'未知标题与特殊编号');
 });
 
+test('MGStage numeric prefixes and S-CUTE keep leading zeros without guessing content IDs',()=>{
+ const result=recognizeQuery('２５９ｌｕｘｕ＿００１２３－ＣＤ０２','jav');assert.equal(result.query,'259LUXU-00123');assert.equal(result.normalizedNumber,'259LUXU00123');assert.equal(result.part,2);assert.equal(result.source,'mgstage');
+ assert.equal(recognizeQuery('S-CUTE-00123','jav').query,'S-CUTE-00123');assert.equal(recognizeQuery('259LUXU-123','jav').normalizedNumber,'259LUXU123');assert.notEqual(recognizeQuery('259LUXU-123','jav').normalizedNumber,result.normalizedNumber);
+});
+
 test('FC2 is identified but never routed to DMM or TMDB',async()=>{
  const result=recognizeQuery('FC2 PPV 1234567_CD2','jav');assert.equal(result.kind,'fc2');assert.equal(result.display,'FC2-PPV-1234567');assert.equal(result.part,2);assert.equal(result.source,null);
  assert.equal(recognizeQuery('FC2-PPV-','jav').kind,'invalid');

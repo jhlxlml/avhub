@@ -59,9 +59,9 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  if(recognized.kind==='invalid')throw new Error(recognized.message);
  if(recognized.kind==='fc2')throw new Error('FC2 在线适配尚未接入；不会将此查询发送到 DMM 或 TMDB，可先导入本地资料');
  query=recognized.query;
- if(id==='javbus'||id==='javdb'||id==='avbase'){
-  if(mediaType!=='jav')throw new Error('JavBus / JavDB / AVBase 仅用于 JAV');
-  if(recognized.kind==='dmm-id')throw new Error('DMM 内容 ID 不能作为 JavBus / JavDB / AVBase 查询，请使用番号或片名');
+ if(id==='javbus'||id==='javdb'||id==='avbase'||id==='mgstage'){
+  if(mediaType!=='jav')throw new Error('JavBus / JavDB / AVBase / MGStage 仅用于 JAV');
+  if(recognized.kind==='dmm-id')throw new Error('DMM 内容 ID 不能作为 JavBus / JavDB / AVBase / MGStage 查询，请使用番号或片名');
   return searchJavWeb(id,query,signal,request);
  }
  if(id==='tmdb'){
@@ -96,7 +96,7 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
 
 export async function hydrateCandidate(candidate:Candidate,credentials:Credentials,signal:AbortSignal,request:Transport=transport){
  if(candidate.hydrated)return candidate;
- if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase')return hydrateJavWeb(candidate,signal,request);
+ if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase'||candidate.provider==='mgstage')return hydrateJavWeb(candidate,signal,request);
  if(candidate.provider!=='tmdb')throw new Error('来源不支持详情请求');
  const candidates=await searchProvider('tmdb',candidate.identity,candidate.mediaType,credentials,signal,request);
  return {...candidates[0],id:candidate.id};
