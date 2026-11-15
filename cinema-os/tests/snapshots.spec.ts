@@ -1,0 +1,96 @@
+import {test,expect} from '@playwright/test';
+import {parseSnapshotMetadata,attachSnapshotImages} from '../src/services/snapshots';
+
+test('browser harness requires manual candidate confirmation before completing a task',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'刮削中心',exact:true}).click();
+ await page.getByRole('button',{name:'创建批量演示'}).click();
+ const task=page.locator('.task').first();
+ for(let step=0;step<4;step++)await task.getByRole('button',{name:'推进演示状态'}).click();
+ await expect(task.getByText('需要人工确认',{exact:true})).toBeVisible();
+ await expect(task.getByRole('button',{name:'推进演示状态'})).toHaveCount(0);
+ await task.getByRole('button',{name:'打开人工匹配'}).click();
+ await page.getByRole('button',{name:'搜索候选'}).click();
+ await page.locator('.candidate').first().click();
+ await expect(page.getByRole('button',{name:'预览将更新的资料'})).toBeDisabled();
+ await page.getByRole('checkbox',{name:/我已核对候选身份/}).check();
+ await page.getByRole('button',{name:'预览将更新的资料'}).click();
+ await page.getByRole('button',{name:'确认应用到预览数据'}).click();
+ await expect(task.getByText('完成',{exact:true})).toBeVisible();
+ await expect(task.getByRole('progressbar')).toHaveAttribute('value','100');
+});
+
+test('snapshot boundary retains source facts and replaces external identities',()=>{
+ const input={id:'preview-0',mediaType:'jav',title:'样本资料',number:'TEST-001',rating:0,cast:[{name:'示例人物',aliases:['别名']}],parts:['sample-a.mkv','sample-b.mkv'],poster:'C:\\samples\\Cover.PNG',backdrop:'https://example.com/art.jpg',unknownField:'原始字段'};
+ const first=parseSnapshotMetadata('sample.json',JSON.stringify(input))[0];
+ const second=parseSnapshotMetadata('sample.json',JSON.stringify(input))[0];
+ expect(first.id).not.toBe(input.id);expect(first.id).not.toBe(second.id);
+ expect(first.rating).toBe(0);expect(first.year).toBe(0);expect(first.dataOrigin).toBe('snapshot');
+ expect(first.sourceRecords.at(-1)?.raw.document).toContain('unknownField');
+ expect(first.cast[0].aliases).toEqual(['别名']);
+ if(first.mediaType!=='jav')throw Error('expected JAV');
+ expect(first.parts).toHaveLength(2);
+ const result=attachSnapshotImages([first],new Map([['cover.png','blob:selected-owned-image']]));
+ expect(result.media[0].poster).toBe('blob:selected-owned-image');
+ expect(result.media[0].backdrop).toBe('blob:selected-owned-image');
+ expect(result.warnings.join()).toContain('外部图片');
+ expect(()=>parseSnapshotMetadata('bad.json','{"schemaVersion":2,"items":[]}')).toThrow('schemaVersion');
+ expect(()=>parseSnapshotMetadata('bad.json','{"title":"样本","rating":11}')).toThrow('rating');
+});
+
+test('browser harness previews selected NFO and images without loading remote resources',async({page})=>{
+ const remote:string[]=[];page.on('request',request=>{if(request.url().includes('example.com'))remote.push(request.url());});
+ await page.goto('/');
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'只读快照',exact:true}).click();
+ const nfo='<movie><title>快照样本</title><num>TEST-001</num><rating>0</rating><thumb aspect="poster">cover.png</thumb><fanart><thumb>https://example.com/fanart.jpg</thumb></fanart><actor><name>示例演员</name><alias>测试别名</alias></actor><parts><part>sample-a.mkv</part><part>sample-b.mkv</part></parts></movie>';
+ await page.getByLabel('选择快照文件',{exact:true}).setInputFiles([{name:'sample.nfo',mimeType:'application/xml',buffer:Buffer.from(nfo)},{name:'cover.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')}]);
+ await expect(page.getByRole('heading',{name:'准备预览 1 条资料'})).toBeVisible();
+ await page.getByRole('button',{name:'开始只读预览'}).click();
+ await expect(page.locator('[data-snapshot-list] .media-card')).toHaveCount(1);
+ await page.keyboard.press('Control+k');await expect(page.getByRole('textbox',{name:'快照搜索'})).toBeFocused();
+ await page.locator('[data-snapshot-list] .card-title').click();
+ await expect(page.getByRole('heading',{name:'快照样本',exact:true})).toBeVisible();
+ await expect(page.getByText('只读资料 · 未连接视频')).toBeVisible();
+ await expect(page.getByRole('button',{name:'作品更多操作'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'返回浏览'}).click();
+ await page.getByLabel('选择快照文件',{exact:true}).setInputFiles({name:'bad.nfo',mimeType:'application/xml',buffer:Buffer.from('<!DOCTYPE movie><movie><title>bad</title></movie>')});
+ await expect(page.getByRole('alert')).toContainText('DTD');
+ await expect(page.locator('[data-snapshot-list] .media-card')).toHaveCount(1);
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'首页',exact:true}).click();
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'只读快照',exact:true}).click();
+ await expect(page.locator('[data-snapshot-list] .media-card')).toHaveCount(1);
+ expect(remote).toEqual([]);
+ await page.getByRole('button',{name:'清除预览'}).click();
+ await expect(page.getByRole('heading',{name:'把资料带进来，看看真实的样子。'})).toBeVisible();
+});
+
+test('browser harness keeps homepage preferences and category browsing state',async({page})=>{
+ await page.goto('/');
+ await expect(page.locator('.home-section')).toHaveCount(3);
+ const ids=await page.locator('.home-section .media-card').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-media-id')));
+ expect(new Set(ids).size).toBe(ids.length);
+ await page.getByRole('button',{name:'自定义首页'}).click();
+ await page.getByRole('checkbox',{name:'电影推荐',exact:true}).check();
+ await page.keyboard.press('Escape');await page.reload();
+ await expect(page.locator('.home-section')).toHaveCount(4);
+ const nav=async(name:string)=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
+ await nav('JAV 影像库');
+ await page.getByRole('textbox',{name:'番号或演员搜索'}).fill('DEMO-105');
+ await page.getByRole('combobox',{name:'排序',exact:true}).selectOption('number');
+ await page.getByRole('button',{name:'筛选',exact:true}).click();
+ await page.getByRole('button',{name:'选择本页'}).click();
+ await page.locator('.card-title:visible').click();
+ await page.getByRole('button',{name:'作品更多操作'}).click();
+ await page.getByRole('button',{name:'手动更正',exact:true}).click();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('button',{name:'作品更多操作'})).toBeFocused();
+ await page.getByRole('button',{name:'返回浏览'}).click();
+ await nav('电影');await page.getByRole('textbox',{name:'媒体搜索'}).fill('寂静');
+ await nav('首页');await nav('JAV 影像库');
+ await expect(page.getByRole('textbox',{name:'番号或演员搜索'})).toHaveValue('DEMO-105');
+ await expect(page.getByRole('combobox',{name:'排序',exact:true})).toHaveValue('number');
+ await expect(page.getByRole('button',{name:'筛选',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('button',{name:'取消选择'})).toBeVisible();
+ await nav('电影');await expect(page.getByRole('textbox',{name:'媒体搜索'})).toHaveValue('寂静');
+});

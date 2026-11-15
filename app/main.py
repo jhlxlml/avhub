@@ -1736,6 +1736,7 @@ def check_updates():
 
 @app.get("/api/media")
 def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: bool = False,
+          kind: Literal['video','movie','episode'] | None = None,
           format_ext: str = "", watch_status: Literal['all','watched','unwatched'] = 'all',
           duration_band: Literal['short','medium','long'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
@@ -1749,6 +1750,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         args += [f"%{literal_query}%"] * 3
     if view == "movies": sql += " AND kind='movie'"
     if view == "series": sql += " AND kind='episode'"
+    if kind: sql += " AND kind=?"; args.append(kind)
     if view == "continue": sql += " AND progress>0 AND watched=0"
     if view == "history": sql += " AND last_played>0"
     if format_ext:

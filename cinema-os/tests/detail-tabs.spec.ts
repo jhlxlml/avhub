@@ -1,0 +1,51 @@
+import {test,expect} from '@playwright/test';
+
+test('detail gallery viewer, file groups and manual field origins remain usable',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'JAV 影像库',exact:true}).click();
+ await page.getByRole('textbox',{name:'番号或演员搜索'}).fill('DEMO-105');
+ await page.locator('.card-title:visible').click();
+ await page.getByRole('button',{name:'影像画廊',exact:true}).click();
+ await expect(page.locator('.detail-gallery .gallery-item')).toHaveCount(3);
+ const cover=page.getByRole('button',{name:'查看完整封面',exact:true});await cover.click();
+ await expect(page.getByRole('dialog')).toBeVisible();
+ await page.getByRole('dialog').getByRole('button',{name:'下一张影像'}).click();
+ await expect(page.getByRole('dialog').getByRole('heading',{name:'剧照 01',exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(cover).toBeFocused();
+ await page.getByRole('button',{name:'开启隐私模式'}).click();
+ await expect(page.getByRole('heading',{name:'隐私模式已隐藏影像'})).toBeVisible();
+ await expect(page.locator('.detail-gallery img')).toHaveCount(0);
+ await page.getByRole('button',{name:'关闭隐私模式'}).click();
+ await page.getByRole('button',{name:'媒体文件',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'文件资料',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'视频与音频',exact:true})).toBeVisible();
+ await expect(page.getByText('视频编码',{exact:true})).toBeVisible();
+ await expect(page.getByText('HEVC · 10 bit',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'作品更多操作'}).click();
+ await page.getByRole('button',{name:'手动更正',exact:true}).click();
+ await page.getByRole('dialog').getByLabel('标题',{exact:true}).fill('保留人工标题');
+ await page.getByRole('button',{name:'保存人工覆盖'}).click();
+ await page.getByRole('button',{name:'来源与字段',exact:true}).click();
+ await expect(page.locator('.source-grid .source-record')).toHaveCount(2);
+ const titleRow=page.locator('.detail-field-origins tbody tr').filter({hasText:'标题'});
+ await expect(titleRow).toContainText('用户手动');await expect(titleRow).toContainText('人工锁定');
+ await expect(titleRow).toContainText('保留人工标题');
+ await page.locator('.source-record').first().getByText('原始来源记录',{exact:true}).click();
+ await expect(page.locator('.source-record pre:visible')).toHaveCount(1);
+});
+
+test('read-only snapshot tabs show honest empty states and retain the metadata filename',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'只读快照',exact:true}).click();
+ await page.getByLabel('选择快照文件',{exact:true}).setInputFiles({name:'empty-art.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({mediaType:'jav',title:'无图资料样本',number:'TEST-001'}))});
+ await page.getByRole('button',{name:'开始只读预览'}).click();await page.locator('[data-snapshot-list] .card-title').click();
+ await page.getByRole('button',{name:'影像画廊',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'暂无可展示的影像'})).toBeVisible();
+ await page.getByRole('button',{name:'媒体文件',exact:true}).click();
+ await expect(page.getByText('empty-art.json',{exact:true})).toBeVisible();
+ await expect(page.getByText('未提供分段文件资料。',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'来源与字段',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'暂无字段归属'})).toBeVisible();
+ await expect(page.locator('.source-record')).toHaveCount(1);
+});

@@ -1,0 +1,13 @@
+import {spawn} from 'node:child_process';
+import {createServer} from 'vite';
+import electron from 'electron';
+import {fileURLToPath} from 'node:url';
+const server=await createServer({configFile:fileURLToPath(new URL('../vite.config.ts',import.meta.url))});
+await server.listen();
+console.log('[Cinema OS] 预览服务已就绪：http://127.0.0.1:5192/');
+const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
+console.log('[Cinema OS] 正在打开 Electron 窗口…');
+const child=spawn(electron,[fileURLToPath(new URL('main.cjs',import.meta.url)),'--dev'],{env,stdio:'inherit',windowsHide:false});
+child.once('exit',async code=>{console.log(`[Cinema OS] 窗口进程已退出（${code??'信号终止'}），正在关闭预览服务。`);await server.close();process.exitCode=code??1;});
+child.once('error',async error=>{console.error(error);await server.close();process.exitCode=1;});
+process.once('SIGINT',()=>child.kill());

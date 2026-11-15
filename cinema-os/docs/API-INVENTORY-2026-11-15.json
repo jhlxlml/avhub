@@ -1,0 +1,590 @@
+{
+  "auditDate": "2026-11-15",
+  "baseCommit": "e0fc500",
+  "source": "app/main.py",
+  "scope": "Static literal @app route declarations only; excludes mounts, middleware and dynamically registered routes.",
+  "declarations": 116,
+  "uniquePaths": 98,
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/api/playback/activity",
+      "line": 797
+    },
+    {
+      "method": "GET",
+      "path": "/api/storage",
+      "line": 814
+    },
+    {
+      "method": "POST",
+      "path": "/api/storage/cleanup",
+      "line": 825
+    },
+    {
+      "method": "GET",
+      "path": "/api/storage/missing-artwork",
+      "line": 880
+    },
+    {
+      "method": "POST",
+      "path": "/api/storage/missing-artwork/cleanup",
+      "line": 894
+    },
+    {
+      "method": "GET",
+      "path": "/api/preferences",
+      "line": 932
+    },
+    {
+      "method": "GET",
+      "path": "/api/preferences/subtitle/{media_id}",
+      "line": 942
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/preferences",
+      "line": 957
+    },
+    {
+      "method": "GET",
+      "path": "/api/screenshots/settings",
+      "line": 981
+    },
+    {
+      "method": "PUT",
+      "path": "/api/screenshots/settings",
+      "line": 985
+    },
+    {
+      "method": "GET",
+      "path": "/api/screenshots/directory",
+      "line": 998
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/screenshot",
+      "line": 1002
+    },
+    {
+      "method": "GET",
+      "path": "/api/screenshots/{capture_id}",
+      "line": 1008
+    },
+    {
+      "method": "GET",
+      "path": "/api/app-info",
+      "line": 1013
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "line": 1021
+    },
+    {
+      "method": "GET",
+      "path": "/api/diagnostics",
+      "line": 1036
+    },
+    {
+      "method": "POST",
+      "path": "/api/shutdown",
+      "line": 1056
+    },
+    {
+      "method": "POST",
+      "path": "/api/file-operations/preview",
+      "line": 1114
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/file-operations/preview/{preview_token}",
+      "line": 1120
+    },
+    {
+      "method": "GET",
+      "path": "/api/file-permissions",
+      "line": 1126
+    },
+    {
+      "method": "PUT",
+      "path": "/api/roots/{root_id}/file-permissions",
+      "line": 1132
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/file-actions",
+      "line": 1137
+    },
+    {
+      "method": "GET",
+      "path": "/api/file-operations",
+      "line": 1140
+    },
+    {
+      "method": "GET",
+      "path": "/api/file-states",
+      "line": 1143
+    },
+    {
+      "method": "GET",
+      "path": "/api/recycle-records",
+      "line": 1147
+    },
+    {
+      "method": "GET",
+      "path": "/api/source-changes",
+      "line": 1152
+    },
+    {
+      "method": "GET",
+      "path": "/api/recycle-records/{op_id}/location",
+      "line": 1155
+    },
+    {
+      "method": "POST",
+      "path": "/api/source-changes/{change_id}/resolve",
+      "line": 1160
+    },
+    {
+      "method": "POST",
+      "path": "/api/recycle-records/preview",
+      "line": 1170
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/recycle-records/preview/{token}",
+      "line": 1177
+    },
+    {
+      "method": "POST",
+      "path": "/api/recycle-records/{op_id}/recheck",
+      "line": 1183
+    },
+    {
+      "method": "POST",
+      "path": "/api/recycle-records/{op_id}",
+      "line": 1189
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/recheck-file",
+      "line": 1198
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/forget-missing",
+      "line": 1203
+    },
+    {
+      "method": "POST",
+      "path": "/api/file-operations",
+      "line": 1208
+    },
+    {
+      "method": "POST",
+      "path": "/api/file-operations/{op_id}/verify",
+      "line": 1217
+    },
+    {
+      "method": "POST",
+      "path": "/api/file-operations/{op_id}/result",
+      "line": 1221
+    },
+    {
+      "method": "GET",
+      "path": "/api/roots",
+      "line": 1225
+    },
+    {
+      "method": "GET",
+      "path": "/api/roots/status",
+      "line": 1230
+    },
+    {
+      "method": "POST",
+      "path": "/api/roots",
+      "line": 1239
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/roots/{root_id}",
+      "line": 1253
+    },
+    {
+      "method": "POST",
+      "path": "/api/roots/{root_id}/relocate",
+      "line": 1264
+    },
+    {
+      "method": "GET",
+      "path": "/api/backup",
+      "line": 1299
+    },
+    {
+      "method": "POST",
+      "path": "/api/backup/restore",
+      "line": 1335
+    },
+    {
+      "method": "POST",
+      "path": "/api/data-jobs/backup",
+      "line": 1543
+    },
+    {
+      "method": "POST",
+      "path": "/api/data-jobs/inspect",
+      "line": 1564
+    },
+    {
+      "method": "GET",
+      "path": "/api/data-jobs/{identity}",
+      "line": 1582
+    },
+    {
+      "method": "POST",
+      "path": "/api/data-jobs/{identity}/cancel",
+      "line": 1585
+    },
+    {
+      "method": "POST",
+      "path": "/api/data-jobs/{identity}/restore",
+      "line": 1588
+    },
+    {
+      "method": "GET",
+      "path": "/api/data-jobs/{identity}/download",
+      "line": 1598
+    },
+    {
+      "method": "POST",
+      "path": "/api/scan",
+      "line": 1612
+    },
+    {
+      "method": "POST",
+      "path": "/api/scan/resume",
+      "line": 1621
+    },
+    {
+      "method": "GET",
+      "path": "/api/scan",
+      "line": 1636
+    },
+    {
+      "method": "POST",
+      "path": "/api/scan/cancel",
+      "line": 1640
+    },
+    {
+      "method": "POST",
+      "path": "/api/scan/pause",
+      "line": 1644
+    },
+    {
+      "method": "GET",
+      "path": "/api/thumbnails",
+      "line": 1648
+    },
+    {
+      "method": "POST",
+      "path": "/api/thumbnails/pause",
+      "line": 1653
+    },
+    {
+      "method": "POST",
+      "path": "/api/thumbnails/resume",
+      "line": 1658
+    },
+    {
+      "method": "POST",
+      "path": "/api/thumbnails/priority",
+      "line": 1667
+    },
+    {
+      "method": "GET",
+      "path": "/api/thumbnails/versions",
+      "line": 1673
+    },
+    {
+      "method": "GET",
+      "path": "/api/thumbnails/failed",
+      "line": 1682
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/thumbnail",
+      "line": 1694
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/thumbnail/retry",
+      "line": 1706
+    },
+    {
+      "method": "POST",
+      "path": "/api/updates/check",
+      "line": 1732
+    },
+    {
+      "method": "GET",
+      "path": "/api/media",
+      "line": 1737
+    },
+    {
+      "method": "GET",
+      "path": "/api/roots/{root_id}/folders",
+      "line": 1822
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/siblings",
+      "line": 1862
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}",
+      "line": 1890
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/playback-state",
+      "line": 1904
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/media/{media_id}/playback-state",
+      "line": 1916
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/next",
+      "line": 1933
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/random",
+      "line": 1952
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/media/{media_id}",
+      "line": 1974
+    },
+    {
+      "method": "POST",
+      "path": "/api/library/batch",
+      "line": 1981
+    },
+    {
+      "method": "GET",
+      "path": "/api/series",
+      "line": 1988
+    },
+    {
+      "method": "GET",
+      "path": "/api/series/{series_id}",
+      "line": 2001
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/series/{series_id}",
+      "line": 2012
+    },
+    {
+      "method": "PUT",
+      "path": "/api/media/{media_id}/cover",
+      "line": 2021
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/media/{media_id}/cover",
+      "line": 2026
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/favorite",
+      "line": 2030
+    },
+    {
+      "method": "PUT",
+      "path": "/api/media/{media_id}/favorite",
+      "line": 2035
+    },
+    {
+      "method": "PUT",
+      "path": "/api/media/{media_id}/watched",
+      "line": 2042
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/media/{media_id}/watched",
+      "line": 2049
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/native-path",
+      "line": 2064
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/native-read",
+      "line": 2076
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/native-read/{owner}",
+      "line": 2101
+    },
+    {
+      "method": "POST",
+      "path": "/api/native-read/{owner}/surface",
+      "line": 2115
+    },
+    {
+      "method": "POST",
+      "path": "/api/native-read/{owner}/embed",
+      "line": 2131
+    },
+    {
+      "method": "PUT",
+      "path": "/api/media/{media_id}/progress",
+      "line": 2145
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/media/{media_id}/history",
+      "line": 2165
+    },
+    {
+      "method": "GET",
+      "path": "/api/playlists",
+      "line": 2173
+    },
+    {
+      "method": "POST",
+      "path": "/api/playlists",
+      "line": 2177
+    },
+    {
+      "method": "GET",
+      "path": "/api/playlists/{playlist_id}",
+      "line": 2181
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/playlists/{playlist_id}",
+      "line": 2192
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/playlists/{playlist_id}",
+      "line": 2205
+    },
+    {
+      "method": "POST",
+      "path": "/api/playlists/{playlist_id}/items/batch",
+      "line": 2213
+    },
+    {
+      "method": "POST",
+      "path": "/api/playlists/{playlist_id}/items/restore",
+      "line": 2218
+    },
+    {
+      "method": "POST",
+      "path": "/api/playlists/{playlist_id}/items/{media_id}",
+      "line": 2223
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/playlists/{playlist_id}/items/{media_id}",
+      "line": 2234
+    },
+    {
+      "method": "PUT",
+      "path": "/api/playlists/{playlist_id}/items",
+      "line": 2245
+    },
+    {
+      "method": "POST",
+      "path": "/api/playlists/{playlist_id}/items/{media_id}/move",
+      "line": 2259
+    },
+    {
+      "method": "GET",
+      "path": "/api/playlists/{playlist_id}/queue",
+      "line": 2285
+    },
+    {
+      "method": "GET",
+      "path": "/thumbs/{media_id}",
+      "line": 2319
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/{media_id}/native-prepare",
+      "line": 2374
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/native-prepare",
+      "line": 2380
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/native-prepare/cancel",
+      "line": 2391
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/media/{media_id}/native-prepare",
+      "line": 2397
+    },
+    {
+      "method": "GET",
+      "path": "/media/{media_id}/subtitle",
+      "line": 2414
+    },
+    {
+      "method": "POST",
+      "path": "/api/subtitles/convert-ass",
+      "line": 2433
+    },
+    {
+      "method": "GET",
+      "path": "/media/{media_id}/subtitle/embedded",
+      "line": 2447
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/{media_id}/playback",
+      "line": 2505
+    },
+    {
+      "method": "GET",
+      "path": "/api/playback/{token}",
+      "line": 2586
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/playback/{token}",
+      "line": 2591
+    },
+    {
+      "method": "POST",
+      "path": "/api/playback/{token}/stop",
+      "line": 2597
+    },
+    {
+      "method": "GET",
+      "path": "/media/hls/{token}/{name}",
+      "line": 2602
+    },
+    {
+      "method": "POST",
+      "path": "/api/playback/{token}/seek",
+      "line": 2625
+    }
+  ]
+}

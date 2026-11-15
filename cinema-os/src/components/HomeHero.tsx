@@ -1,0 +1,31 @@
+import {useEffect,useRef,useState} from 'react';
+import {useFeatureTransition} from '../hooks/useFeatureTransition';
+import type {HomeRotation} from '../hooks/useHomeRotation';
+import {ArrowUpRight,ChevronLeft,ChevronRight,Play,Pause} from 'lucide-react';
+import {Button} from './ui';
+import {mediaLabels,type Media} from '../types/catalog';
+import type {MediaActions} from '../pages/Library';
+
+export function HomeHero({media,features,onSelect,actions,onLibrary,pinned,rotation,onRotationEnabled,suspended,reduced}:{media:Media|undefined;features:Media[];onSelect:(id:string)=>void;actions:MediaActions;onLibrary:()=>void;pinned:boolean;rotation:HomeRotation;onRotationEnabled:(enabled:boolean)=>void;suspended:boolean;reduced:boolean}){
+ const [requestedId,setRequestedId]=useState<string>();
+ const requested=features.find(item=>item.id===requestedId)||media;
+ useEffect(()=>setRequestedId(undefined),[media?.id,pinned]);
+ const {shown,outgoing,phase,fade,outgoingRef,copyRef,retry}=useFeatureTransition(requested,rotation,reduced,onSelect);
+ const select=(id:string)=>{if(id===requestedId&&phase==='error')retry();else setRequestedId(id);};
+ const heroRef=useRef<HTMLElement>(null),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),[visible,setVisible]=useState(true),[active,setActive]=useState(()=>!document.hidden&&document.hasFocus());
+ const nextId=features.length>1?features[(features.findIndex(item=>item.id===shown?.id)+1)%features.length].id:undefined;
+ useEffect(()=>{const update=()=>setActive(!document.hidden&&document.hasFocus());window.addEventListener('focus',update);window.addEventListener('blur',update);document.addEventListener('visibilitychange',update);return()=>{window.removeEventListener('focus',update);window.removeEventListener('blur',update);document.removeEventListener('visibilitychange',update);};},[]);
+ useEffect(()=>{const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting),{threshold:0});if(heroRef.current)observer.observe(heroRef.current);return()=>observer.disconnect();},[]);
+ const rotationState=phase!=='idle'?phase:!rotation.enabled?'disabled':pinned?'pinned':suspended?'dialog':!active?'background':!visible?'offscreen':rotation.pauseOnHover&&hovered?'hover':rotation.pauseOnFocus&&focused?'focus':!nextId?'single':'running';
+ useEffect(()=>{
+  if(rotationState!=='running'||!nextId)return;
+  const timer=setTimeout(()=>setRequestedId(nextId),rotation.seconds*1000);
+  return()=>clearTimeout(timer);
+ },[rotationState,rotation.seconds,nextId,shown?.id]);
+ if(!shown)return <section ref={heroRef} className="hero hero-empty"><h1>你的下一场放映，从这里开始。</h1><p>暂无可用的精选影片。可以先浏览媒体库，补充横幅图片。</p><Button className="primary" onClick={onLibrary}>浏览媒体库<ArrowUpRight size={16}/></Button></section>;
+ const index=features.findIndex(item=>item.id===shown.id);
+ return <section ref={heroRef} onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);}} className="hero feature-hero" data-transition-state={phase} data-transition-effect={fade?'fade':'none'} data-rotation-state={rotationState} data-feature-id={shown.id} aria-label="首页精选" style={{backgroundImage:`url("${shown.backdrop}")`}}>
+  {outgoing&&<div ref={outgoingRef} className="feature-backdrop-outgoing" aria-hidden="true" style={{backgroundImage:`url("${outgoing}")`}}/>}<div ref={copyRef} className="hero-copy"><p className="hero-original">{shown.originalTitle&&shown.originalTitle!==shown.title?shown.originalTitle:mediaLabels[shown.mediaType]}</p><h1 title={shown.title}>{shown.title}</h1><div className="hero-meta"><span>{shown.year||'年份未提供'}</span><span>{shown.duration?`${shown.duration} 分钟`:'时长未提供'}</span><span>{shown.genres.slice(0,2).join(' · ')}</span>{shown.rating!==null&&<span>{shown.rating.toFixed(1)} · 合成评分</span>}</div><p className="hero-description">{shown.overview||'未提供简介。'}</p><div className="actions"><Button className="primary" onClick={()=>actions.play(shown)}><Play size={18} fill="currentColor"/>模拟播放</Button><Button className="hero-detail" onClick={()=>actions.open(shown)}>探索作品<ArrowUpRight size={17}/></Button></div></div>
+  <div className="feature-footer">{phase==='error'&&<span className="feature-artwork-error" role="status">横幅暂不可用，保留当前影片。<Button onClick={retry}>重试横幅</Button></span>}<span className="feature-caption">{pinned?'我的精选':'今日精选'}<span>{String(index+1).padStart(2,'0')} / {String(features.length).padStart(2,'0')}</span></span>{features.length>1&&<div className="feature-navigation" role="group" aria-label="切换精选影片"><Button aria-label={rotation.enabled?'暂停精选轮播':'恢复精选轮播'} aria-pressed={!rotation.enabled} onClick={()=>onRotationEnabled(!rotation.enabled)}>{rotation.enabled?<Pause size={17}/>:<Play size={17}/>}</Button><Button aria-label="上一部精选" onClick={()=>select(features[(index-1+features.length)%features.length].id)}><ChevronLeft size={18}/></Button><div className="feature-thumbnails">{features.map(item=><Button key={item.id} className="feature-thumbnail" aria-label={`精选：${item.title}`} aria-pressed={item.id===shown.id} onClick={()=>select(item.id)}><img src={item.poster||item.backdrop} alt=""/></Button>)}</div><Button aria-label="下一部精选" onClick={()=>select(features[(index+1)%features.length].id)}><ChevronRight size={18}/></Button></div>}</div>
+ </section>;
+}

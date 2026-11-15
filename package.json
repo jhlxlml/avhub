@@ -51,7 +51,14 @@
     "test:electron:data-commit": "npm run build && npm run build:electron && node electron/test/data-commit.mjs",
     "test:electron:data-location": "npm run build && npm run build:electron && node electron/test/data-location.mjs",
     "test:electron:shutdown": "npm run build && npm run build:electron && node electron/test/shutdown-policy.mjs && node electron/test/shutdown.mjs",
-    "prepackage:windows": "python scripts/folder-portable.py --verify-backend-notices"
+    "prepackage:windows": "python scripts/folder-portable.py --verify-backend-notices",
+    "cinema:dev": "vite --config cinema-os/vite.config.ts",
+    "cinema:build": "tsc -p cinema-os/tsconfig.json && vite build --config cinema-os/vite.config.ts",
+    "cinema:test": "playwright test --config cinema-os/playwright.config.ts",
+    "cinema:desktop": "node cinema-os/dev-electron/start.mjs",
+    "cinema:library": "npm run cinema:build && npm run build && npm run build:electron && node cinema-os/dev-electron/live.mjs",
+    "cinema:test:live": "node --test cinema-os/tests/live-contract.test.mjs && npm run cinema:build && npm run build && npm run build:electron && node cinema-os/tests/live-desktop.mjs",
+    "cinema:test:desktop": "npm run cinema:build && node cinema-os/tests/desktop.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

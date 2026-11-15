@@ -1,0 +1,10 @@
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import electron from 'electron';
+import {fileURLToPath} from 'node:url';
+const root=path.resolve(fileURLToPath(new URL('../../',import.meta.url)));
+const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
+console.log('[Cinema OS] 正在启动正式本地服务与只读媒体库；关闭窗口后退出。');
+const child=spawn(electron,[root,'--cinema-read-only'],{cwd:root,env,stdio:'inherit',windowsHide:false});
+child.once('error',error=>{console.error(error.message);process.exitCode=1;});
+child.once('exit',code=>{process.exitCode=code??1;});

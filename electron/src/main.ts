@@ -22,6 +22,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import {NativePlayer} from './nativePlayer';
 import {independentRuntimeLayout} from './independentRuntimeLayout';
 import {RenderPlayer} from './renderPlayer';
+import {cinemaReadOnlyWindow} from './cinemaReadOnly';
 import {FilePreviewRequest,cancellableFilePreview} from './filePreview';
 
 const isPackaged = app.isPackaged;
@@ -405,6 +406,7 @@ function chooseDataDirectory(): string {
   try{directory=writableDirectory(defaultDataDir);}
   catch {return writableDirectory(legacy);}
   if(existsSync(path.join(legacy,'library.db'))&&!existsSync(path.join(directory,'library.db'))) {
+    if(process.argv.includes('--cinema-read-only'))return writableDirectory(legacy);
     const config=migrationConfig(legacy,directory);writeDataLocation(dataConfigFile,config);pendingDataMigration=config.pending;
   }
   return directory;
@@ -514,6 +516,7 @@ async function waitForBackend(child: ChildProcess): Promise<void> {
 
 function createWindow(): BrowserWindow {
   const url = `http://127.0.0.1:${backendPort}`;
+  if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken);
   const allowedOrigin = new URL(url).origin;
   const initial=initialLibraryWindow(screen.getPrimaryDisplay().workArea);
   const window = new BrowserWindow({
@@ -642,6 +645,7 @@ async function startApplication() {
   appendDesktopLog('startup-begin');
   startupTrace.mark('begin');
   if(pendingDataMigration) {
+    if(process.argv.includes('--cinema-read-only'))throw new Error('存在待执行的数据迁移，请先在原 AVHub 中完成后再打开 Cinema OS 只读媒体库');
     const pending=pendingDataMigration;
     const executable=isPackaged?path.join(process.resourcesPath,'backend','AVHubServer.exe'):(process.env.AVHUB_PYTHON||'python');
     const args=[...(isPackaged?[]:['run.py']),'--migrate-data',pending.source,pending.target,pending.id];
