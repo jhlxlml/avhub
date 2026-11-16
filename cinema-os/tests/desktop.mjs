@@ -1,3 +1,4 @@
+import {resizeDesktop} from './desktop-window.mjs';
 import {_electron as electron,expect} from '@playwright/test';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -10,7 +11,7 @@ const env={...process.env,CINEMA_TEST_PROFILE:path.join(out,'profile')};delete e
 const started=performance.now();
 const app=await electron.launch({args:[path.join(root,'cinema-os','dev-electron','main.cjs')],env,timeout:30000});
 const processHandle=app.process();
-const page=await app.firstWindow();
+const page=await app.firstWindow();await resizeDesktop(app,1440,900);await expect.poll(()=>page.evaluate(()=>({width:innerWidth,height:innerHeight}))).toEqual({width:1440,height:900});
 await page.emulateMedia({reducedMotion:'reduce'});
 page.setDefaultTimeout(15000);
 const errors=[],externalRequests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url()))externalRequests.push(r.url());});
@@ -57,8 +58,8 @@ await page.getByText('更多作品资料',{exact:true}).click();await shot('06b-
  await nav('首页');await page.getByRole('button',{name:'模拟播放',exact:true}).first().click();await shot('14-player-1440');await page.getByLabel('呈现模式').selectOption('independent');await shot('15-native-console-1440');
  await nav('首页');
  for(const [width,height] of [[1920,1080],[1440,900],[1280,720],[1024,768],[800,600],[608,400]]){
-  await app.evaluate(({BrowserWindow},{width,height})=>{BrowserWindow.getAllWindows()[0].setContentSize(width,height);},{width,height});
-  await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);
+  const sizing=await resizeDesktop(app,width,height);assert.deepEqual(sizing.actual,{width,height});
+  await expect.poll(()=>page.evaluate(()=>({width:innerWidth,height:innerHeight}))).toEqual({width,height});
   const layout=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,dpr:devicePixelRatio}));
   assert.ok(layout.scrollWidth<=layout.width,`Home overflow at ${width}`);
   await shot(`home-${width}x${height}`);
@@ -67,7 +68,7 @@ await page.getByText('更多作品资料',{exact:true}).click();await shot('06b-
   await page.keyboard.press('Tab');assert.ok(await page.getByRole('dialog').evaluate(el=>el.contains(document.activeElement)));
   await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
   await nav('JAV 影像库');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await shot(`jav-${width}x${height}`);
-  await nav('首页');results.windowSizes.push({...layout,dialogInBounds:true,focusContained:true});
+  await nav('首页');results.windowSizes.push({...layout,sizing,dialogInBounds:true,focusContained:true});
  }
  const compact=async(name)=>{assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} overflow`);await shot(`compact-${name}-608x400`);};
  await nav('电影');await page.locator('.card-title:visible').first().click();await compact('movie');
@@ -79,7 +80,7 @@ await page.getByText('更多作品资料',{exact:true}).click();await shot('06b-
  await page.getByRole('button',{name:'设置',exact:true}).click();await compact('settings');await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'首页',exact:true}).click();await compact('home-rotation-settings');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await nav('媒体管理');await compact('management');
  await nav('首页');await page.getByRole('button',{name:'模拟播放',exact:true}).first().click();await compact('player');
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
+ await resizeDesktop(app,1440,900);await expect.poll(()=>page.evaluate(()=>({width:innerWidth,height:innerHeight}))).toEqual({width:1440,height:900});
  await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'媒体库',exact:true}).click();
  const largeStart=performance.now();await page.getByRole('combobox',{name:'合成目录规模'}).selectOption('5000');await nav('全部媒体');await expect(page.locator('.media-card')).toHaveCount(48);results.generate5000AndNavigateMs=Math.round(performance.now()-largeStart);
  results.largeCatalog=await page.evaluate(()=>({cards:document.querySelectorAll('.media-card').length,images:document.querySelectorAll('.poster img').length,heapBytes:performance.memory?.usedJSHeapSize??null}));
@@ -95,7 +96,7 @@ await page.getByText('更多作品资料',{exact:true}).click();await shot('06b-
  await page.getByLabel('选择快照文件',{exact:true}).setInputFiles({name:'desktop-sample.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({schemaVersion:1,items:[{mediaType:'jav',title:'桌面快照样本',number:'TEST-001',maker:'样本片商',cast:[{name:'样本人物',aliases:['测试别名']}],parts:['sample-a.mkv','sample-b.mkv'],rating:0,poster:'https://example.com/unselected.jpg'}]}))});
  await expect(page.getByRole('heading',{name:'准备预览 1 条资料'})).toBeVisible();await shot('20-snapshot-review-1440');
  await page.getByRole('button',{name:'开始只读预览'}).click();await page.locator('[data-snapshot-list] .card-title').click();await expect(page.getByRole('heading',{name:'桌面快照样本',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'作品更多操作'})).toHaveCount(0);await shot('21-snapshot-jav-detail-1440');
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(608,400));await shot('22-snapshot-jav-detail-608x400');await page.getByRole('button',{name:'返回浏览'}).click();await shot('23-snapshot-library-608x400');
+ await resizeDesktop(app,608,400);await expect.poll(()=>page.evaluate(()=>({width:innerWidth,height:innerHeight}))).toEqual({width:608,height:400});await shot('22-snapshot-jav-detail-608x400');await page.getByRole('button',{name:'返回浏览'}).click();await shot('23-snapshot-library-608x400');
  results.readOnlySnapshot={fixture:'owned synthetic JSON buffer, no user files',records:1,externalImagesBlocked:true,mutatingActionsAbsent:true};
  results.externalRequests=externalRequests;assert.deepEqual(externalRequests,[]);
  const popups=await page.evaluate(()=>{const w=window.open('https://example.com');return w===null;});assert.equal(popups,true);

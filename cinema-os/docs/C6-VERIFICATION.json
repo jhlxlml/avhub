@@ -1,7 +1,7 @@
 {
-  "verifiedAt": "2026-11-16T05:34:01.316Z",
+  "verifiedAt": "2026-11-16T05:47:22.338Z",
   "status": "C6 engineering and local acceptance complete; third-party positive live acceptance conditional/deferred",
-  "sourceSha256": "58f7e3c30c9167ae467a353129d055b1b5b24927e178e8e7c043b8ff699c69c0",
+  "sourceSha256": "6e2485f39b3a8260fe206ae17a228efff4a3b9efd3dd3b573225803321e6bc81",
   "compiledEngineSha256": "a737c0a3bde1abff459326aa988f45c9e4d2722c78e8227429e72c771f89980e",
   "engineTests": {
     "passed": 51,
@@ -12,13 +12,14 @@
   "previousUIHarness": {
     "passed": 40,
     "failed": 0,
-    "scope": "Fresh 40-test C0-C5 browser component regression; not desktop acceptance",
+    "skipped": 0,
+    "scope": "Fresh 2026-11-16 global UI browser regression; not desktop acceptance",
     "report": "build/cinema-os/browser-report.json"
   },
   "desktop": {
-    "report": "build/cinema-os/scraper-desktop-8cHz9h/report.json",
+    "report": "build/cinema-os/scraper-desktop-z2FmsR/report.json",
     "kind": "Real Electron C6 / offline UI + real local persistence and Windows encryption; no live source success claimed",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\scraper-desktop-8cHz9h",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\scraper-desktop-z2FmsR",
     "errors": [],
     "rendererRequests": [],
     "screenshots": [
@@ -50,7 +51,7 @@
     "mgstageUIFixtureRequests": 2,
     "mgstageCookieHeaders": 0,
     "encryptedCredentialBytes": 114,
-    "idBefore": "scrape:6f115cda-2488-48de-8aee-1270448d20ef",
+    "idBefore": "scrape:958856ca-99ac-4a8f-964f-5a48a6999a18",
     "mainNetworkAttempts": 0,
     "restartRetainsIdentityAndManualValues": true,
     "status": "passed",
@@ -175,9 +176,9 @@
     }
   },
   "extendedDesktop": {
-    "report": "build/cinema-os/c6-desktop-u4jCJw/report.json",
+    "report": "build/cinema-os/c6-desktop-ZuWihD/report.json",
     "kind": "Real Electron C6 functional acceptance with explicit fictional transport fixtures; no live metadata success claimed",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-desktop-u4jCJw",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-desktop-ZuWihD",
     "errors": [],
     "screenshots": [
       "12-fc2-review.png",
@@ -547,9 +548,9 @@
     }
   ],
   "imageTasksDesktop": {
-    "report": "build/cinema-os/c6-images-wfApJD/report.json",
+    "report": "build/cinema-os/c6-images-iUeZnB/report.json",
     "kind": "Real Electron image partial failure, explicit retry, restart and cancellation; neutral transport fixtures, not live source acceptance",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-images-wfApJD",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-images-iUeZnB",
     "errors": [],
     "screenshots": [
       "22-image-download-scope.png",
@@ -607,5 +608,314 @@
     "restartPreservesRecordAndOriginalImage": true,
     "status": "passed",
     "closed": true
+  },
+  "globalRegression": {
+    "at": "2026-11-16T05:47:22.338Z",
+    "document": "cinema-os/docs/C6-CLOSEOUT-2026-11-16.md",
+    "desktop": {
+      "report": "build/cinema-os/desktop-2026-11-16T05-44-18-577Z/report.json",
+      "status": "passed",
+      "screenshots": 68,
+      "errors": [],
+      "externalRequests": [],
+      "windowSizes": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "scrollWidth": 1913,
+          "dpr": 2,
+          "sizing": {
+            "requested": {
+              "width": 1920,
+              "height": 1080
+            },
+            "first": {
+              "width": 1921,
+              "height": 1081
+            },
+            "actual": {
+              "width": 1920,
+              "height": 1080
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "dialogInBounds": true,
+          "focusContained": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "scrollWidth": 1433,
+          "dpr": 2,
+          "sizing": {
+            "requested": {
+              "width": 1440,
+              "height": 900
+            },
+            "first": {
+              "width": 1441,
+              "height": 901
+            },
+            "actual": {
+              "width": 1440,
+              "height": 900
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "dialogInBounds": true,
+          "focusContained": true
+        },
+        {
+          "width": 1280,
+          "height": 720,
+          "scrollWidth": 1273,
+          "dpr": 2,
+          "sizing": {
+            "requested": {
+              "width": 1280,
+              "height": 720
+            },
+            "first": {
+              "width": 1281,
+              "height": 721
+            },
+            "actual": {
+              "width": 1280,
+              "height": 720
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "dialogInBounds": true,
+          "focusContained": true
+        },
+        {
+          "width": 1024,
+          "height": 768,
+          "scrollWidth": 1017,
+          "dpr": 2,
+          "sizing": {
+            "requested": {
+              "width": 1024,
+              "height": 768
+            },
+            "first": {
+              "width": 1025,
+              "height": 769
+            },
+            "actual": {
+              "width": 1024,
+              "height": 768
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "dialogInBounds": true,
+          "focusContained": true
+        },
+        {
+          "width": 800,
+          "height": 600,
+          "scrollWidth": 793,
+          "dpr": 2,
+          "sizing": {
+            "requested": {
+              "width": 800,
+              "height": 600
+            },
+            "first": {
+              "width": 801,
+              "height": 601
+            },
+            "actual": {
+              "width": 800,
+              "height": 600
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "dialogInBounds": true,
+          "focusContained": true
+        },
+        {
+          "width": 608,
+          "height": 400,
+          "scrollWidth": 601,
+          "dpr": 2,
+          "sizing": {
+            "requested": {
+              "width": 608,
+              "height": 400
+            },
+            "first": {
+              "width": 609,
+              "height": 401
+            },
+            "actual": {
+              "width": 608,
+              "height": 400
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "dialogInBounds": true,
+          "focusContained": true
+        }
+      ],
+      "closed": true,
+      "processExited": true
+    },
+    "completion": {
+      "report": "build/cinema-os/completion-desktop-aV0H14/report.json",
+      "status": "passed",
+      "screenshots": 11,
+      "errors": [],
+      "requests": [],
+      "sizes": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "sizing": {
+            "requested": {
+              "width": 1920,
+              "height": 1080
+            },
+            "first": {
+              "width": 1921,
+              "height": 1081
+            },
+            "actual": {
+              "width": 1920,
+              "height": 1080
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "overflow": false,
+          "dialogInBounds": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "sizing": {
+            "requested": {
+              "width": 1440,
+              "height": 900
+            },
+            "first": {
+              "width": 1441,
+              "height": 901
+            },
+            "actual": {
+              "width": 1440,
+              "height": 900
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "overflow": false,
+          "dialogInBounds": true
+        },
+        {
+          "width": 1280,
+          "height": 720,
+          "sizing": {
+            "requested": {
+              "width": 1280,
+              "height": 720
+            },
+            "first": {
+              "width": 1281,
+              "height": 721
+            },
+            "actual": {
+              "width": 1280,
+              "height": 720
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "overflow": false,
+          "dialogInBounds": true
+        },
+        {
+          "width": 1024,
+          "height": 768,
+          "sizing": {
+            "requested": {
+              "width": 1024,
+              "height": 768
+            },
+            "first": {
+              "width": 1025,
+              "height": 769
+            },
+            "actual": {
+              "width": 1024,
+              "height": 768
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "overflow": false,
+          "dialogInBounds": true
+        },
+        {
+          "width": 800,
+          "height": 600,
+          "sizing": {
+            "requested": {
+              "width": 800,
+              "height": 600
+            },
+            "first": {
+              "width": 801,
+              "height": 601
+            },
+            "actual": {
+              "width": 800,
+              "height": 600
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "overflow": false,
+          "dialogInBounds": true
+        },
+        {
+          "width": 608,
+          "height": 400,
+          "sizing": {
+            "requested": {
+              "width": 608,
+              "height": 400
+            },
+            "first": {
+              "width": 609,
+              "height": 401
+            },
+            "actual": {
+              "width": 608,
+              "height": 400
+            },
+            "scale": 2,
+            "zoom": 1
+          },
+          "overflow": false,
+          "dialogInBounds": true
+        }
+      ],
+      "soakDurationMs": 60434,
+      "samples": 122,
+      "zoomFactor": 1.5,
+      "closed": true
+    },
+    "initialFailure": {
+      "report": "build/cinema-os/desktop-2026-11-16T05-39-56-105Z/report.json",
+      "reason": "Observed 200% DPI native content size is requested size plus one DIP; exact measured correction applied in test helper, no assertion tolerance relaxation"
+    },
+    "conditions": "Windows / Electron 44.9.3 / DPR 2; some independent desktop tests concurrent; synthetic UI sampling only, not decoded frames or long-run stability"
   }
 }

@@ -1,5 +1,7 @@
 # MDCz 固定参考与 Cinema OS UI 契约
 
+> 本文保留 C5 固定参考研究；后续真实复用与逐源状态见 [复用说明](MDCZ-REUSE.md) 和 [当前交付状态](STATUS.md)。
+
 后续 C6 已获授权并复用选定站点代码，见 [MDCZ-REUSE.md](MDCZ-REUSE.md)；以下为此前 C5 的只读契约研究记录。
 
 本次只读审查固定提交 [`e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be`](https://github.com/ShotHeadman/mdcz/tree/e869dc74e44d7e21d5ad5ed33ad9e40e5abed9be)。选定文件的内容哈希见 [MDCZ-REFERENCE.json](MDCZ-REFERENCE.json)。参考文本保存在被忽略的 `build/cinema-os/mdcz-reference-e869dc74/`，没有导入、执行或分发上游实现，没有增加依赖。

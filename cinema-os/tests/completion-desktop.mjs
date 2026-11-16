@@ -1,3 +1,4 @@
+import {resizeDesktop} from './desktop-window.mjs';
 import {_electron,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
@@ -33,12 +34,12 @@ try{
  }
  report.soakDurationMs=Date.now()-started;
  for(const [width,height] of [[1920,1080],[1440,900],[1280,720],[1024,768],[800,600],[608,400]]){
-  await app.evaluate(({BrowserWindow},{width,height})=>BrowserWindow.getAllWindows()[0].setContentSize(width,height),{width,height});await nav('我的片单');
+  const sizing=await resizeDesktop(app,width,height);assert.deepEqual(sizing.actual,{width,height});await expect.poll(()=>page.evaluate(()=>({width:innerWidth,height:innerHeight}))).toEqual({width,height});await nav('我的片单');
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await shot(`playlist-${width}x${height}.png`);
   await page.getByRole('button',{name:'新建片单',exact:true}).click();await page.getByRole('textbox',{name:'创建片单',exact:true}).fill('一个具有较长名称的独立预览片单');await expect.poll(()=>page.getByRole('dialog').evaluate(dialog=>{const rect=dialog.getBoundingClientRect();return rect.x>=0&&rect.y>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight;})).toBe(true);
-  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>Boolean(document.activeElement?.closest('dialog'))),true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);report.sizes.push({width,height,overflow:false,dialogInBounds:true});
+  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>Boolean(document.activeElement?.closest('dialog'))),true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);report.sizes.push({width,height,sizing,overflow:false,dialogInBounds:true});
  }
- await app.evaluate(({BrowserWindow})=>{const window=BrowserWindow.getAllWindows()[0];window.setContentSize(1280,720);window.webContents.setZoomFactor(1.5);});await nav('设置');await expect.poll(()=>page.locator('.settings-content').evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);await expect.poll(()=>page.locator('.settings-content').evaluate(element=>Array.from(element.querySelectorAll('input,select,button,.setting-row')).filter(item=>item.checkVisibility()).every(item=>item.getBoundingClientRect().right<=innerWidth&&item.scrollWidth<=item.clientWidth))).toBe(true);await shot('05-settings-150-percent-zoom.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);report.zoomFactor=1.5;
+ await resizeDesktop(app,1280,720);await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1.5));await nav('设置');await expect.poll(()=>page.locator('.settings-content').evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);await expect.poll(()=>page.locator('.settings-content').evaluate(element=>Array.from(element.querySelectorAll('input,select,button,.setting-row')).filter(item=>item.checkVisibility()).every(item=>item.getBoundingClientRect().right<=innerWidth&&item.scrollWidth<=item.clientWidth))).toBe(true);await shot('05-settings-150-percent-zoom.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);report.zoomFactor=1.5;
  const hash=createHash('sha256');
  const sourceFiles=readdirSync(path.join(root,'cinema-os/src'),{recursive:true}).filter(file=>/\.(tsx?|css)$/.test(file)).sort();
  sourceFiles.forEach(file=>hash.update(file).update(readFileSync(path.join(root,'cinema-os/src',file))));report.sourceSha256=hash.digest('hex');

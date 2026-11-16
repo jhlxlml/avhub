@@ -1,5 +1,7 @@
 # C6 交付与验收
 
+当前阶段/逐源分类以 [STATUS](STATUS.md) 为入口；2026-11-16 全局复验及历史文档收敛见 [收敛记录](C6-CLOSEOUT-2026-11-16.md)。
+
 2026-11-15 完成工程基线，2026-11-16 补充 FC2 真实验收：C6 独立刮削工程及本地验收完成。第三方成功联网验收仍有下表中的限制；用户已明确选择“暂时没有凭证，保留联网验收待完成”。这不是全部供应商在线成功的声明。
 
 ## 任务书范围
@@ -36,8 +38,8 @@
 
 - `npm run cinema:test:scraper`：引擎及前端类型检查、51 项引擎测试、三套真实 Electron 桌面验收通过；23 张截图，无报告错误，测试窗口已关闭。
 - `npm run cinema:test`：40 项浏览器 UI harness 回归通过；它是组件回归，不替代桌面验收。
-- 桌面报告：`build/cinema-os/scraper-desktop-8cHz9h/report.json` 与 `build/cinema-os/c6-desktop-u4jCJw/report.json`。包含批量、身份差异、缓存重启、Windows 加密、FC2、来源回退、候选预览、翻译/演员/剧集、别名、本地原字节图片、备份到新目录、代理设置及 608×400 布局。
-- 图片任务桌面验收：`build/cinema-os/c6-images-wfApJD/report.json`，虚构响应与中性 PNG 验证默认只选封面、清空不可提交、单张范围只请求所选 URL，以及部分成功、逐项/批量重试不重发成功 URL、结果重启保留、暂停/取消中止请求和待处理项保留；4 张图片任务截图。
+- 桌面报告：`build/cinema-os/scraper-desktop-z2FmsR/report.json` 与 `build/cinema-os/c6-desktop-ZuWihD/report.json`。包含批量、身份差异、缓存重启、Windows 加密、FC2、来源回退、候选预览、翻译/演员/剧集、别名、本地原字节图片、备份到新目录、代理设置及 608×400 布局。
+- 图片任务桌面验收：`build/cinema-os/c6-images-iUeZnB/report.json`，虚构响应与中性 PNG 验证默认只选封面、清空不可提交、单张范围只请求所选 URL，以及部分成功、逐项/批量重试不重发成功 URL、结果重启保留、暂停/取消中止请求和待处理项保留；4 张图片任务截图。
 - 真实 FC2 部分失败任务：`build/cinema-os/c6-record-live-ORecMq/report.json`，全部 11 个唯一图片地址均已处理，10 项成功缓存、1 项原图失败；后续图片未被原图失败阻断，结果及已选封面在离线重启后保留。未声称原图成功或匹配用户视频。
 - 真实 FC2 闭环：`build/cinema-os/c6-record-live-Z6axnn/report.json`，明确选择来源缩略图，20472 字节、276×276；收录 1 条并离线重启，零联网。它不是原图成功证据；原图直连/系统模式失败分别记录在 `c6-record-live-V8QI52` / `c6-record-live-fSfBM2`。
 - 真实 JavDB 闭环：`build/cinema-os/c6-record-live-T681JL/report.json`，实际来源封面 157790 字节、800×534；隔离收录 1 条，重启读取零联网。通过真实 Electron 的窄 IPC 验证主进程链路，GUI 点击流程另由离线桌面验收覆盖。未使用 fixture 替换来源响应、未读取用户原媒体，也未声称人工确认本地文件身份。可用 `npm run cinema:test:scraper:record-live` 显式重跑，会下载一张来源封面及向新的测试 profile 写入记录。

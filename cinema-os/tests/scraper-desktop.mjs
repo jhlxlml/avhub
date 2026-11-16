@@ -1,3 +1,4 @@
+import {resizeDesktop} from './desktop-window.mjs';
 import {_electron,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
@@ -53,7 +54,7 @@ try{
  await shot('03-independent-record-and-export.png');
  await assert.rejects(()=>page.evaluate(()=>window.cinemaScraper.command({op:'reveal-export',id:'../../library.db'})),/无效/);
  report.idBefore=exported.id;report.mainNetworkAttempts=await app.evaluate(()=>globalThis.scraperNetworkAttempts);assert.equal(report.mainNetworkAttempts,0);await close();await launch();await nav('独立目录');await expect(page.locator('.scraper-record')).toHaveCount(1);await page.locator('.scraper-record').click();const reopened=await page.evaluate(()=>window.cinemaScraper.command({op:'snapshot'}));assert.equal(reopened.records[0].id,report.idBefore);assert.equal(reopened.records[0].manualEdits.overview,'');report.restartRetainsIdentityAndManualValues=true;
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(608,400));await nav('来源与配置');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await shot('04-compact-sources.png');
+ await resizeDesktop(app,608,400);await expect.poll(()=>page.evaluate(()=>({width:innerWidth,height:innerHeight}))).toEqual({width:608,height:400});await nav('来源与配置');await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await shot('04-compact-sources.png');
  await nav('搜索刮削');await page.getByRole('button',{name:'批量检索',exact:true}).click();await page.getByRole('textbox',{name:'批量检索内容'}).fill('tmdb:movie:11');await page.getByRole('button',{name:'预览批次'}).click();await expect(page.getByRole('region',{name:'批量检索预览'})).toBeVisible();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await shot('07-compact-batch.png');
  assert.deepEqual(errors,[]);assert.deepEqual(rendererRequests,[]);report.status='passed';
 }catch(error){report.status='failed';report.failure=String(error);if(page)await shot('failure.png');throw error;}
