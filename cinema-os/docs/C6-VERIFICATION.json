@@ -1,10 +1,10 @@
 {
-  "verifiedAt": "2026-11-15T13:26:04.770Z",
+  "verifiedAt": "2026-11-16T05:09:46.114Z",
   "status": "C6 engineering and local acceptance complete; third-party positive live acceptance conditional/deferred",
-  "sourceSha256": "820e023bab975f9fc84431ca1d769b978a86f9513e47398313f2cc32c8a9ff53",
-  "compiledEngineSha256": "4a8ffdf494ba888af6f8ae398a6180a4681dd34f97a4e7e91966fbe400262a4c",
+  "sourceSha256": "fec56359703879c06f0404beb80eb9de207bf5933e9be31aec056e19dca5ea51",
+  "compiledEngineSha256": "d6fe005c1e416f889c7468a09df5e9e8267bad2f050393bc3fe7e7198e28b527",
   "engineTests": {
-    "passed": 46,
+    "passed": 47,
     "failed": 0,
     "report": "build/cinema-os/c6-final-unit.log",
     "kind": "Explicit fictional protocol/parser fixtures plus actual independent persistence, cache, export/restore and cancellation; not live source success"
@@ -16,9 +16,9 @@
     "report": "build/cinema-os/browser-report.json"
   },
   "desktop": {
-    "report": "build/cinema-os/scraper-desktop-iKA7bZ/report.json",
+    "report": "build/cinema-os/scraper-desktop-rHWNhH/report.json",
     "kind": "Real Electron C6 / offline UI + real local persistence and Windows encryption; no live source success claimed",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\scraper-desktop-iKA7bZ",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\scraper-desktop-rHWNhH",
     "errors": [],
     "rendererRequests": [],
     "screenshots": [
@@ -50,7 +50,7 @@
     "mgstageUIFixtureRequests": 2,
     "mgstageCookieHeaders": 0,
     "encryptedCredentialBytes": 114,
-    "idBefore": "scrape:da958641-1680-42be-92a3-c768f7d98860",
+    "idBefore": "scrape:6e126feb-5597-4e59-b4a5-1da0fc1f13eb",
     "mainNetworkAttempts": 0,
     "restartRetainsIdentityAndManualValues": true,
     "status": "passed",
@@ -175,9 +175,9 @@
     }
   },
   "extendedDesktop": {
-    "report": "build/cinema-os/c6-desktop-jfSXvS/report.json",
+    "report": "build/cinema-os/c6-desktop-FwVuHK/report.json",
     "kind": "Real Electron C6 functional acceptance with explicit fictional transport fixtures; no live metadata success claimed",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-desktop-jfSXvS",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-desktop-FwVuHK",
     "errors": [],
     "screenshots": [
       "12-fc2-review.png",
@@ -190,6 +190,7 @@
       "17-compact-c6-settings.png"
     ],
     "automaticPriorityAndFallback": true,
+    "explicitThumbnailPreviewAfterOriginalFailure": true,
     "fc2Review": true,
     "candidateCoverPreview": true,
     "translationAndPersonReview": true,
@@ -213,6 +214,18 @@
       {
         "host": "adult.contents.fc2.com",
         "path": "/article/0012345/",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "storage202000.contents.fc2.com",
+        "path": "/file/fixture/original.jpg",
+        "method": "GET",
+        "cookie": false
+      },
+      {
+        "host": "contents-thumbnail2.fc2.com",
+        "path": "/fixture/cover.jpg",
         "method": "GET",
         "cookie": false
       },
@@ -371,7 +384,7 @@
     "JavBus accessible detail and reviewed identity",
     "AVBase accessible detail and reviewed identity",
     "MGStage accessible detail and reviewed identity",
-    "FC2 actual article detail and reviewed identity",
+    "FC2 original image download; source identity and explicit thumbnail round trip independently passed; no user-file identity review",
     "JavDB human review against user-selected actual media; live image/persistence independently passed"
   ],
   "completionDocument": "cinema-os/docs/C6-COMPLETION.md",
@@ -450,5 +463,87 @@
     "provider": "javdb",
     "status": "passed",
     "scope": "Source page/title/number consistency, one original cover, isolated apply, byte-identical offline restart; not human user-file identity verification"
-  }
+  },
+  "fc2LiveThumbnailRoundTrip": {
+    "report": "build/cinema-os/c6-record-live-Z6axnn/report.json",
+    "kind": "Real Electron source identity, one source image, isolated apply and offline restart; not user-file identity acceptance",
+    "provider": "fc2",
+    "network": "direct",
+    "at": "2026-11-16T05:07:29.779Z",
+    "credentialsSent": false,
+    "userMediaAccessed": false,
+    "humanIdentityReviewed": false,
+    "recordsApplied": 1,
+    "sourceImagesDownloaded": 1,
+    "errors": [],
+    "sourceIdentityReview": {
+      "provider": "fc2",
+      "sameSourcePage": true,
+      "sameTitle": true,
+      "numberStatus": "same",
+      "userFileMatchAsserted": false
+    },
+    "image": {
+      "role": "cover",
+      "bytes": 20472,
+      "sha256": "8d1fa3a7c8c3ae99085aece7acaad6c8fab2cbe4d4176c58a2cbe1443255229b",
+      "pageOriginalUrlUsed": false,
+      "thumbnailFallbackUsed": true,
+      "decoded": {
+        "width": 276,
+        "height": 276
+      }
+    },
+    "restartNetworkAttempts": 0,
+    "restartPreservesRecordAndOriginalImage": true,
+    "status": "passed",
+    "closed": true
+  },
+  "fc2LiveOriginalAttempts": [
+    {
+      "report": "build/cinema-os/c6-record-live-V8QI52/report.json",
+      "kind": "Real Electron source identity, one original image, isolated apply and offline restart; not user-file identity acceptance",
+      "provider": "fc2",
+      "at": "2026-11-15T13:33:39.869Z",
+      "credentialsSent": false,
+      "userMediaAccessed": false,
+      "humanIdentityReviewed": false,
+      "recordsApplied": 0,
+      "sourceImagesDownloaded": 0,
+      "errors": [],
+      "sourceIdentityReview": {
+        "provider": "fc2",
+        "sameSourcePage": true,
+        "sameTitle": true,
+        "numberStatus": "same",
+        "userFileMatchAsserted": false
+      },
+      "status": "not-verified",
+      "error": "page.evaluate: Error: Error invoking remote method 'cinema:scraper': TimeoutError: The operation was aborted due to timeout",
+      "closed": true
+    },
+    {
+      "report": "build/cinema-os/c6-record-live-fSfBM2/report.json",
+      "kind": "Real Electron source identity, one original image, isolated apply and offline restart; not user-file identity acceptance",
+      "provider": "fc2",
+      "network": "system",
+      "at": "2026-11-15T13:35:11.178Z",
+      "credentialsSent": false,
+      "userMediaAccessed": false,
+      "humanIdentityReviewed": false,
+      "recordsApplied": 0,
+      "sourceImagesDownloaded": 0,
+      "errors": [],
+      "sourceIdentityReview": {
+        "provider": "fc2",
+        "sameSourcePage": true,
+        "sameTitle": true,
+        "numberStatus": "same",
+        "userFileMatchAsserted": false
+      },
+      "status": "not-verified",
+      "error": "page.evaluate: Error: Error invoking remote method 'cinema:scraper': AbortError: The operation was aborted",
+      "closed": true
+    }
+  ]
 }

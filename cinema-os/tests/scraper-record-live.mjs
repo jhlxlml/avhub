@@ -6,28 +6,48 @@ import {createHash} from 'node:crypto';
 import {mkdirSync,mkdtempSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {load} from 'cheerio';
+import {transport} from '../../build/cinema-os/scraper-engine/providers.mjs';
 
 const root=path.resolve(fileURLToPath(new URL('../../',import.meta.url)));
 mkdirSync(path.join(root,'build/cinema-os'),{recursive:true});
 const out=mkdtempSync(path.join(root,'build/cinema-os/c6-record-live-'));
 const env={...process.env,CINEMA_SCRAPER_HOME:path.join(out,'profile')};
+const provider=process.env.CINEMA_JAV_PROVIDER||'javdb';
+if(!['javdb','fc2'].includes(provider))throw new Error('Live record acceptance supports javdb / fc2 only');
+const imageVariant=process.env.CINEMA_SCRAPER_IMAGE||'original';
+if(!['original','thumbnail'].includes(imageVariant))throw new Error('Image variant must be original / thumbnail');
+const network=process.env.CINEMA_SCRAPER_NETWORK||'direct';
+if(!['direct','system'].includes(network))throw new Error('Live record acceptance supports direct / system network only');
 ['ELECTRON_RUN_AS_NODE','CINEMA_TMDB_TOKEN','CINEMA_DMM_API_ID','CINEMA_DMM_AFFILIATE_ID'].forEach(key=>delete env[key]);
-const report={kind:'Real Electron JavDB source identity, one original image, isolated apply and offline restart; not user-file identity acceptance',at:new Date().toISOString(),credentialsSent:false,userMediaAccessed:false,humanIdentityReviewed:false,recordsApplied:0,sourceImagesDownloaded:0,errors:[]};
+const report={kind:'Real Electron source identity, one source image, isolated apply and offline restart; not user-file identity acceptance',provider,network,at:new Date().toISOString(),credentialsSent:false,userMediaAccessed:false,humanIdentityReviewed:false,recordsApplied:0,sourceImagesDownloaded:0,errors:[]};
 let app,page;
 const launch=async()=>{app=await _electron.launch({args:[path.join(root,'cinema-os/dev-electron/scraper-main.cjs')],env,timeout:30000});page=await app.firstWindow();page.on('pageerror',error=>report.errors.push(error.message));await expect(page.getByRole('heading',{name:'搜索刮削',exact:true})).toBeVisible();};
 const close=async()=>{const closed=app.waitForEvent('close',{timeout:20000});await app.evaluate(({app})=>{setTimeout(()=>app.quit(),0);});await closed;app=null;};
 const command=input=>page.evaluate(input=>window.cinemaScraper.command(input),input);
 const task=async id=>(await command({op:'snapshot'})).tasks.find(task=>task.id===id);
 const search=async query=>{
- const {id}=await command({op:'search',provider:'javdb',mediaType:'jav',query});
+ const {id}=await command({op:'search',provider,mediaType:'jav',query});
  await expect.poll(async()=>['needs-confirmation','failed','complete'].includes((await task(id)).state),{timeout:30000}).toBe(true);
  const result=await task(id);assert.equal(result.state,'needs-confirmation',result.reason);assert.ok(result.candidates.length);return result;
 };
 try{
+ let query=process.env.CINEMA_JAV_QUERY||'DEMO-001';
+ if(provider==='fc2'&&!process.env.CINEMA_JAV_QUERY){
+  // Public listing discovery is a Node harness step, not desktop acceptance.
+  // Do not proceed through an age gate, login, redirect, or challenge.
+  const response=await transport(new URL('https://adult.contents.fc2.com/'),{method:'GET'},4*1024*1024);
+  assert.equal(response.status,200);assert.ok(response.headers.get('content-type')?.includes('text/html'));
+  const html=Buffer.from(response.bytes).toString('utf8'),$=load(html);
+  assert.ok(!/年齢確認|年齢認証|Age Verification/i.test($('title,h1,h2').text())&&!/cf-chl-|challenge-form|<title>\s*Just a moment/i.test(html),'FC2 discovery returned a verification page');
+  const number=$('a[href]').toArray().flatMap(element=>{const url=new URL($(element).attr('href'),'https://adult.contents.fc2.com/');return url.origin==='https://adult.contents.fc2.com'?url.pathname.match(/^\/article\/(\d{5,10})\/$/)?.slice(1)??[]:[];})[0];
+  assert.ok(number,'No public FC2 article link found');query=`FC2-PPV-${number}`;report.discovery={kind:'Node public-listing harness',status:response.status,articleLinkFound:true,verificationBypassed:false};
+ }
  await launch();
+ await command({op:'network-settings',mode:network,proxy:''});
  // Synthetic discovery is never applied. Re-query the observed source number
  // and independently require the same page, title, and three-way number match.
- const discovery=await search(process.env.CINEMA_JAV_QUERY||'DEMO-001'),sample=discovery.candidates[0];
+ const discovery=await search(query),sample=discovery.candidates[0];
  await command({op:'hydrate',taskId:discovery.id,candidateId:sample.id});
  const observed=(await task(discovery.id)).candidates.find(candidate=>candidate.id===sample.id);
  assert.ok(observed.hydrated);assert.equal(typeof observed.fields.number,'string');
@@ -36,11 +56,11 @@ try{
  await command({op:'hydrate',taskId:repeated.id,candidateId:samePage.id});
  const candidate=(await task(repeated.id)).candidates.find(candidate=>candidate.id===samePage.id);
  assert.ok(candidate.hydrated);assert.equal(candidate.numberCheck?.status,'same');assert.equal(candidate.fields.title,observed.fields.title);assert.equal(candidate.fields.number,observed.fields.number);
- report.sourceIdentityReview={provider:'javdb',sameSourcePage:true,sameTitle:true,numberStatus:'same',userFileMatchAsserted:false};
- const asset=candidate.assets.find(asset=>asset.role==='cover')??candidate.assets.find(asset=>asset.role==='poster');assert.ok(asset,'Source did not provide a cover/poster');
+ report.sourceIdentityReview={provider,sameSourcePage:true,sameTitle:true,numberStatus:'same',userFileMatchAsserted:false};
+ const asset=(provider==='fc2'?candidate.assets.find(asset=>asset.role==='cover'&&asset.variant===imageVariant):candidate.assets.find(asset=>asset.role==='cover'))??(provider==='fc2'?undefined:candidate.assets.find(asset=>asset.role==='poster'));assert.ok(asset,'Source did not provide a cover/poster');
  const preview=await command({op:'candidate-image',taskId:repeated.id,candidateId:candidate.id,assetId:asset.id});
  const bytes=Buffer.from(preview.dataUrl.split(',')[1],'base64');assert.ok(bytes.length);report.sourceImagesDownloaded=1;
- report.image={role:asset.role,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+ report.image={role:asset.role,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),...(provider==='fc2'?{pageOriginalUrlUsed:candidate.raw.original_cover_url===asset.url,thumbnailFallbackUsed:candidate.raw.poster_url===asset.url}:{})};
  report.image.decoded=await page.evaluate(async dataUrl=>{const image=new Image();image.src=dataUrl;await image.decode();return {width:image.naturalWidth,height:image.naturalHeight};},preview.dataUrl);
  assert.ok(report.image.decoded.width>0&&report.image.decoded.height>0);
  await command({op:'apply',taskId:repeated.id,candidateId:candidate.id,keys:Object.keys(candidate.fields),includeImages:true,confirmed:true});

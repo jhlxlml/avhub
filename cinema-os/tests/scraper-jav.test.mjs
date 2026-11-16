@@ -5,6 +5,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync} from 'node:fs';
 import path from 'node:path';
+import {writeNfo} from '../../build/cinema-os/scraper-engine/nfo.mjs';
+import {parseBackup} from '../../build/cinema-os/scraper-engine/backups.mjs';
 import {ScraperEngine} from '../../build/cinema-os/scraper-engine/engine.mjs';
 import {searchProvider,hydrateCandidate} from '../../build/cinema-os/scraper-engine/providers.mjs';
 import {recognizeBatch,compareCandidateNumber} from '../../build/cinema-os/scraper-engine/query.mjs';
@@ -18,6 +20,21 @@ const waitFor=async(engine,predicate)=>{const end=Date.now()+5000;while(Date.now
 
 test('FC2 direct IDs preserve zeros, source facts and duration without invented actors or labels',async()=>{
  const urls=[];const candidates=await searchProvider('fc2','FC2-PPV-0012345','jav',credentials,signal(),async url=>{urls.push(url.href);return response(fc2Detail);});const item=candidates[0];assert.equal(item.identity,'fc2:0012345');assert.equal(item.fields.number,'FC2-PPV-0012345');assert.equal(item.fields.title,'虚构 FC2 作品');assert.equal(item.fields.durationSeconds,3723);assert.equal(item.fields.releaseDate,'2021-02-03');assert.deepEqual(item.fields.cast,[]);assert.equal(item.fields.label,undefined);assert.equal(item.fields.seriesName,undefined);assert.equal(item.fields.studio,'虚构销售者');assert.deepEqual(item.assets.map(asset=>asset.role),['cover','gallery']);assert.equal(urls[0],'https://adult.contents.fc2.com/article/0012345/');assert.equal(item.numberCheck.status,'same');
+});
+
+test('FC2 prefers an explicit original cover and falls back from unapproved metadata without inventing image URLs',async()=>{
+ const original='https://storage202000.contents.fc2.com/file/fixture/original.jpg';
+ for(const url of [original,'https://unapproved.example/original.jpg','http://storage202000.contents.fc2.com/file/fixture/original.jpg','https://storage202000.contents.fc2.com.evil.example/file.jpg','https://storage202000x.contents.fc2.com/file.jpg','https://storage202000.contents.fc2.com:444/file.jpg']){
+  const [candidate]=await searchProvider('fc2','FC2-PPV-0012345','jav',credentials,signal(),async()=>response(`<meta property="og:image" content="${url}">${fc2Detail}`));
+  assert.equal(candidate.assets.filter(asset=>asset.role==='cover').length,url===original?2:1);
+  assert.equal(candidate.assets.find(asset=>asset.role==='cover').variant,url===original?'original':'thumbnail');
+  assert.equal(candidate.assets.find(asset=>asset.role==='cover').url,url===original?original:'https://contents-thumbnail2.fc2.com/fixture/cover.jpg');
+  assert.equal(candidate.assets.find(asset=>asset.role==='gallery').url,'https://contents-thumbnail2.fc2.com/fixture/scene.jpg');
+ }
+ const engine=new ScraperEngine(mkdtempSync(path.resolve('build/cinema-os/fc2-variants-')),()=>credentials,()=>'empty',async()=>response('<meta property="og:image" content="'+original+'">'+fc2Detail));
+ const {id}=await engine.invoke({op:'search',provider:'fc2',mediaType:'jav',query:'FC2-PPV-0012345'});await waitFor(engine,s=>s.tasks[0].state==='needs-confirmation');const candidate=engine.snapshot().tasks[0].candidates[0];await engine.invoke({op:'apply',taskId:id,candidateId:candidate.id,keys:['title','number'],includeImages:true,confirmed:true});
+ const nfo=writeNfo(engine.snapshot().records[0]);assert.equal((nfo.match(/<cover>/g)??[]).length,1);assert.ok(nfo.includes(original));
+ const backup=await engine.invoke({op:'backup-export'}),body=JSON.parse(readFileSync(engine.exportPath(backup.id),'utf8'));assert.deepEqual(parseBackup(body).records,engine.snapshot().records);body.records[0].assets[0].variant='invented';assert.throws(()=>parseBackup(body),/图片版本/);await engine.close();
 });
 
 test('FC2 source refuses foreign numbering, missing identity and unverifiable pages',async()=>{

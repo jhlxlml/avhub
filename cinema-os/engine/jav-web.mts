@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {load} from 'cheerio';
 import {classifyJavbusPage,parseJavbusDetail,parseJavdbDetail,normalizeText} from './mdcz-pages.mjs';
-import type {Candidate,Json} from './contracts.mjs';
+import type {Candidate,Json,Asset} from './contracts.mjs';
 import type {Transport} from './providers.mjs';
 import {compareCandidateNumber} from './query.mjs';
 import {readAvbaseSearch,parseAvbaseDetail,buildAvbaseDetailUrl} from './mdcz-avbase.mjs';
@@ -11,6 +11,9 @@ import {parseFc2Detail,isFc2NotFoundPage} from './mdcz-fc2.mjs';
 type WebProvider='javbus'|'javdb'|'avbase'|'mgstage'|'fc2';
 const origins={javbus:'https://www.javbus.com',javdb:'https://javdb.com',avbase:'https://www.avbase.net',mgstage:'https://www.mgstage.com',fc2:'https://adult.contents.fc2.com'};
 export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com','pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com'];
+// FC2's page-provided originals use numbered storage hosts, not its thumbnail
+// hosts. Keep the hostname family exact; no arbitrary subdomains or suffixes.
+export const isJavImageHost=(hostname:string)=>javImageHosts.includes(hostname)||/^storage\d{5,6}\.contents\.fc2\.com$/.test(hostname);
 
 async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport){
  const response=await request(url,{method:'GET',headers:{Accept:'text/html','accept-language':id==='mgstage'?'ja-JP,ja;q=0.9':'zh-TW,zh;q=0.9'},signal},4*1024*1024);
@@ -94,7 +97,9 @@ function fc2Candidate(candidate:Candidate,$:ReturnType<typeof load>):Candidate{
  if(!data||!data.number||data.number!==`FC2-PPV-${expected}`)throw new Error('FC2 页面缺少可验证的标题或编号，可能需要访问验证；未猜测作品身份');
  const fields:Record<string,Json>={title:data.title,number:data.number,sourceURL:`${origins.fc2}/${candidate.externalId}`,genres:data.genres,cast:[]};
  if(data.studio)fields.studio=data.studio;if(data.plot)fields.overview=data.plot;if(data.release_date)fields.releaseDate=data.release_date;if(data.durationSeconds!==undefined)fields.durationSeconds=data.durationSeconds;
- const assets=[{role:'cover' as const,url:data.poster_url},...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url}))].flatMap(asset=>{if(!asset.url)return [];const url=new URL(asset.url);return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&javImageHosts.includes(url.hostname)?[{id:randomUUID(),role:asset.role,url:url.href}]:[];});
+ // Prefer the original URL explicitly supplied by the page, never synthesize
+ // a larger thumbnail URL or promote a sample scene into the cover role.
+ const assets:Asset[]=[{role:'cover' as const,url:data.original_cover_url,variant:'original' as const},{role:'cover' as const,url:data.poster_url,variant:'thumbnail' as const},...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url,variant:undefined}))].flatMap(asset=>{if(!asset.url)return [];const url=new URL(asset.url);return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&isJavImageHost(url.hostname)?[{id:randomUUID(),role:asset.role,url:url.href,...(asset.variant?{variant:asset.variant}:{})}]:[];}).filter((asset,index,assets)=>assets.findIndex(item=>item.role===asset.role&&item.url===asset.url)===index);
  return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify(data)) as Json};
 }
 
@@ -115,7 +120,7 @@ export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,reque
  // A rating without an observed scale is preserved as such rather than guessed.
  if('rating' in data&&data.rating!==undefined)fields.rating={value:data.rating,scale:'ratingText' in data&&data.ratingText&&/\/\s*5(?:$|\D)/.test(data.ratingText)?5:null,source:id==='mgstage'?'MGStage':id==='javdb'?'JavDB':'JavBus'};
  const assets=[{role:'cover' as const,url:data.thumb_url},...(id==='avbase'?[{role:'poster' as const,url:data.poster_url}]:[]),...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url}))].flatMap(asset=>{
-  if(!asset.url)return [];const url=new URL(asset.url);if(url.protocol!=='https:'||url.port||url.username||url.password||!javImageHosts.includes(url.hostname))return [];
+  if(!asset.url)return [];const url=new URL(asset.url);if(url.protocol!=='https:'||url.port||url.username||url.password||!isJavImageHost(url.hostname))return [];
   return [{id:randomUUID(),role:asset.role,url:url.href}];
  });
  return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify({...data,...(id==='avbase'?{search:candidate.raw}:{}),sourceURL:url.href})) as Json};

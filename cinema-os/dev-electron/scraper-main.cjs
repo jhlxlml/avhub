@@ -22,6 +22,7 @@ app.whenReady().then(async()=>{
   saved=JSON.parse(safeStorage.decryptString(fs.readFileSync(secretFile)));storage='encrypted';
  }
  const credentials=()=>({tmdbToken:process.env.CINEMA_TMDB_TOKEN||saved.tmdbToken,dmmApiId:process.env.CINEMA_DMM_API_ID||saved.dmmApiId,dmmAffiliateId:process.env.CINEMA_DMM_AFFILIATE_ID||saved.dmmAffiliateId});
+ const {isJavImageHost}=await import(pathToFileURL(path.join(root,'build/cinema-os/scraper-engine/jav-web.mjs')).href);
  const {createTransport,transport}=await import(pathToFileURL(path.join(root,'build/cinema-os/scraper-engine/providers.mjs')).href);
  const {ScraperEngine}=await import(pathToFileURL(path.join(root,'build/cinema-os/scraper-engine/engine.mjs')).href);
  const networkFile=path.join(home,'network.json');
@@ -34,7 +35,7 @@ app.whenReady().then(async()=>{
  let network=fs.existsSync(networkFile)?parseNetwork(JSON.parse(fs.readFileSync(networkFile,'utf8'))):{mode:'direct',proxy:''};
  const networkSession=session.fromPartition('cinema-scraper-network',{cache:false});
  const allowedHosts=['api.themoviedb.org','api.dmm.com','www.javbus.com','javdb.com','www.avbase.net','www.mgstage.com','adult.contents.fc2.com','translate.googleapis.com','image.tmdb.org','pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','c0.jdbstatic.com','pics.javbus.com','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com'];
- networkSession.webRequest.onBeforeRequest((details,callback)=>{const url=new URL(details.url);callback({cancel:url.protocol!=='https:'||url.port!==''||!allowedHosts.includes(url.hostname)});});
+ networkSession.webRequest.onBeforeRequest((details,callback)=>{const url=new URL(details.url);callback({cancel:url.protocol!=='https:'||url.port!==''||!(allowedHosts.includes(url.hostname)||isJavImageHost(url.hostname))});});
  const applyNetwork=async config=>{await networkSession.setProxy(config.mode==='custom'?{mode:'fixed_servers',proxyRules:config.proxy}:{mode:config.mode});await networkSession.closeAllConnections();};
  await applyNetwork(network);
  const sessionTransport=createTransport((url,options)=>networkSession.fetch(url.href,{...options,credentials:'omit'}));

@@ -27,7 +27,7 @@ npm run cinema:scraper
 
 1. 选择媒体类型、来源，输入片名、番号或明确来源 ID。识别保留前导零，CD/PART 只提示分段；不枚举原文件。批量每行一个请求，最多预览 100 行，确认后创建；只去重请求，不合并资料身份。最多 50 个任务，容量不足整批拒绝。
 2. 在任务中心等待真实请求结果。支持暂停、继续、取消、失败重试和批量操作；中断的活动任务重启恢复为暂停。日志包含各来源的实际尝试，不以假进度代替完成。
-3. 选择候选并加载详情。可主动预览封面；核对来源 ID、查询/列表/详情番号，差异需单独确认。选择采用字段与图片清单，并明确确认作品身份后才收录。候选不自动去重或合并。
+3. 选择候选并加载详情。可主动预览封面；FC2 有原图与缩略图时明确选择版本，缩略图不会冒充原图成功；核对来源 ID、查询/列表/详情番号，差异需单独确认。选择采用字段与图片清单，并明确确认作品身份后才收录。候选不自动去重或合并。
 4. 按需展开演员/季集/翻译。翻译复用 MDCz 的 Google 公共客户端，逐次同意后仅发送所选标题/简介，原文保留；译文仍需在字段列表中选择采用。单字段最多 2000 字，支持简/繁中文，服务可用性不保证。
 5. 重新刮削保留人工锁定字段，空字符串也保留；同一 TMDB 作品的画像/季集补充保留。版本变化拒绝旧结果。独立资料的“审阅与翻译”允许不重新联网检索而审阅当前资料。
 6. 收录后可下载所选图片，或明确选择本地 PNG/JPEG/WebP 作为封面、海报、背景、剧照。保留原字节，不裁切、不重编码、不改原文件；人工图片刷新后保留。
@@ -39,16 +39,16 @@ npm run cinema:scraper
 - 自有资料使用 scrape:UUID 身份，与正式 AVHub ID 不互换。来源原文、采用字段、译文来源、番号证据及人工覆盖独立保存。
 - NFO 写已知兼容字段并转义 XML，不覆盖原始 NFO；JSON 保存完整资料。备份仅含资料和来源顺序，不含凭证、网络配置、任务、视频或图片字节。新 profile 恢复/清缓存后，本地图片需重新选择；NFO 不写不可移植的 local-image 引用。
 - 引擎通过窄 IPC 在主进程运行；固定窗口/主框架校验，renderer sandbox/contextIsolation 开启，nodeIntegration 关闭；renderer 仅本地资源和 data/blob 图片，不直接访问供应商。
-- 固定 HTTPS 来源/图片主机，不开放任意 URL/文件路径，不跟随重定向，不绕过验证码/访问限制，不自动发送年龄确认 Cookie。图片额外允许 FC2 的两个固定缩略图主机。
+- 固定 HTTPS 来源/图片主机，不开放任意 URL/文件路径，不跟随重定向，不绕过验证码/访问限制，不自动发送年龄确认 Cookie。图片额外允许 FC2 的两个固定缩略图主机及严格匹配 storage + 5–6 位数字 + .contents.fc2.com 的图片主机，renderer 不获得这些主机访问权限。
 - API/HTML 20 秒、4 MiB；翻译 20 秒、512 KiB；图片 12 MiB 并校验格式。独立资料最多 500 条、状态 32 MiB、任务 50 个、每任务 20 条日志，预留 256 MiB 空间。写入原子替换，失败不假装持久化。
 - 图片缓存 512 MiB、7 日新鲜期，校验哈希/内容、TTL/ETag、容量、源变更和活动读取；只清理自有缓存。图片任务中需先暂停再清理。缓存不是永久图片备份。
 - 不调用正式文件操作或播放 bridge；不读取、整理、重命名或删除原媒体，不转码视频，不进入 C7 正式写库。
 
 ## 验证与署名
 
-46 项引擎测试、两套真实 Electron 验收（19 张截图）及 40 项明确标记的浏览器 UI harness 回归通过。虚构协议样本与实际网络探测严格分开，完整记录见 [交付清单](C6-COMPLETION.md) 和 [验证 JSON](C6-VERIFICATION.json)。
+47 项引擎测试、两套真实 Electron 验收（19 张截图）及 40 项明确标记的浏览器 UI harness 回归通过。虚构协议样本与实际网络探测严格分开，完整记录见 [交付清单](C6-COMPLETION.md) 和 [验证 JSON](C6-VERIFICATION.json)。
 
-`npm run cinema:test:scraper` 运行类型检查、引擎测试、构建及两套 Electron 离线验收。可选 `npm run cinema:test:scraper:record-live` 通过真实 Electron 验证 JavDB 的来源页面/标题/番号一致、单张实际封面缓存与解码、独立收录及离线重启。仅写新的隔离测试 profile，不匹配用户视频；默认从合成查询发现候选，再按观察到的实际番号重查，不把发现阶段候选直接收录。报告只保存字段名及核对结果，不打印标题、演员或来源图片地址。
+`npm run cinema:test:scraper` 运行类型检查、引擎测试、构建及两套 Electron 离线验收。可选 `npm run cinema:test:scraper:record-live` 通过真实 Electron 验证 JavDB 的来源页面/标题/番号一致、单张实际封面缓存与解码、独立收录及离线重启。仅写新的隔离测试 profile，不匹配用户视频；默认从合成查询发现候选，再按观察到的实际番号重查，不把发现阶段候选直接收录。报告只保存核对结果、图片哈希/尺寸，不打印标题、演员或来源图片地址。PowerShell 中可设置 `CINEMA_JAV_PROVIDER=fc2` 选择 FC2；未给 `CINEMA_JAV_QUERY` 时，Node harness 仅从公开首页发现一个详情链接，再由 Electron 验证。`CINEMA_SCRAPER_IMAGE=thumbnail` 是明确选择缩略图，默认请求原图；`CINEMA_SCRAPER_NETWORK=system` 可复验系统网络模式。不绕过验证，原图访问失败与缩略图成功分别报告。
 
 可选 `npm run cinema:test:scraper:proxy` 验证真实 Electron 自定义 HTTP CONNECT 与 SOCKS5 转发，不解密 TLS，仅访问无凭证 TMDB configuration。可选 `node cinema-os/tests/scraper-c6-live.mjs` 做固定来源 HEAD 与中性翻译检查，不代表作品刮削成功。公开番号一致性探测说明仍见测试脚本 `scraper-public-metadata.mjs`。
 

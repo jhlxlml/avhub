@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,unlinkSync,statfsSync,lstatSync,readdirSync} from 'node:fs';
 import path from 'node:path';
 import {transport,type Transport} from './providers.mjs';
-import {javImageHosts} from './jav-web.mjs';
+import {isJavImageHost} from './jav-web.mjs';
 
 type Entry={url:string;file:string;sha256:string;bytes:number;mime:string;updatedAt:number;usedAt:number;etag:string};
 export class AssetCache{
@@ -44,7 +44,7 @@ export class AssetCache{
  async download(source:string,signal:AbortSignal){
   if(/^local-image:[a-f0-9]{64}$/.test(source)){if(!this.has(source))throw new Error('本地图片副本已清理，请重新选择源图片');this.read(source);return;}
   const url=new URL(source);
-  if(url.protocol!=='https:'||url.port||url.username||url.password||!['image.tmdb.org',...javImageHosts].includes(url.hostname))throw new Error('图片来源不在允许名单中');
+  if(url.protocol!=='https:'||url.port||url.username||url.password||!(url.hostname==='image.tmdb.org'||isJavImageHost(url.hostname)))throw new Error('图片来源不在允许名单中');
   const existing=this.entries.find(entry=>entry.url===url.href);
   if(existing&&Date.now()-existing.updatedAt<7*86400000&&this.has(source)){this.read(source);return;}
   const response=await this.request(url,{method:'GET',signal,headers:{...(existing?.etag?{'If-None-Match':existing.etag}:{}),...(['pics.javbus.com','www.javbus.com'].includes(url.hostname)?{Referer:'https://www.javbus.com/'}:{})}},12*1024*1024);

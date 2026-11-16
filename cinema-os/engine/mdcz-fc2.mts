@@ -149,7 +149,7 @@ export function parseFc2Detail($:CheerioAPI){
         .match(/FC2[\s-]*(?:PPV[\s-]*)?(\d+)/iu)?.[1] ??
       pageIdentityUrl($).match(/\/article\/(\d+)\//u)?.[1] ??
       "";
-    return buildFc2Data({
+    return {...buildFc2Data({
       number,
       title,
       studio,
@@ -165,5 +165,5 @@ export function parseFc2Detail($:CheerioAPI){
         .toArray()
         .map((element) => toAbsoluteUrl(BASE_URL, $(element).attr("href")))
         .filter((value): value is string => Boolean(value)),
-    });
+    }),original_cover_url:toAbsoluteUrl(BASE_URL,$("meta[property='og:image']").first().attr("content"))};
 }

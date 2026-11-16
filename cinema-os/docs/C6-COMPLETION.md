@@ -1,6 +1,6 @@
 # C6 交付与验收
 
-2026-11-15：C6 独立刮削工程及本地验收完成。第三方成功联网验收仍有下表中的限制；用户已明确选择“暂时没有凭证，保留联网验收待完成”。这不是全部供应商在线成功的声明。
+2026-11-15 完成工程基线，2026-11-16 补充 FC2 真实验收：C6 独立刮削工程及本地验收完成。第三方成功联网验收仍有下表中的限制；用户已明确选择“暂时没有凭证，保留联网验收待完成”。这不是全部供应商在线成功的声明。
 
 ## 任务书范围
 
@@ -27,16 +27,17 @@
 | JavBus | 原详情请求遇验证跳转；最新 HEAD 为直连 302、系统 200，不能据此声称详情成功 |
 | AVBase | 真实连接失败/重置；样本及真实 Electron 接入通过 |
 | MGStage | 实际请求 403；未发送年龄确认 Cookie；样本及真实 Electron 接入通过 |
-| FC2 | 适配及 Electron 样本审阅通过，HEAD 200；真实作品详情正向验收待完成 |
+| FC2 | 真实 Electron 已验证详情页面/标题/番号一致、明确选择来源缩略图后的缓存、隔离收录及离线重启；页面原图在直连/系统模式下均超时，原图成功下载仍待验收 |
 | 翻译 | 真实 Electron 主进程完成中性短句翻译；公共客户端可用性不保证，不等同于 Google Cloud API |
 
 没有自动绕过登录、地区或验证页面。自定义 HTTP CONNECT 与 SOCKS5 均已通过真实 Electron 转发验收：使用隔离的本地代理，仅允许 api.themoviedb.org:443，保持端到端 TLS，两种协议均观察到双向隧道字节并收到无凭证 401；未拦截或解密 HTTPS。这证明代理生效，不是认证成功。系统代理模式的实际路径取决于系统设置。
 
 ## 验证记录
 
-- `npm run cinema:test:scraper`：引擎及前端类型检查、46 项引擎测试、两套真实 Electron 桌面验收通过；19 张截图，无报告错误，测试窗口已关闭。
+- `npm run cinema:test:scraper`：引擎及前端类型检查、47 项引擎测试、两套真实 Electron 桌面验收通过；19 张截图，无报告错误，测试窗口已关闭。
 - `npm run cinema:test`：40 项浏览器 UI harness 回归通过；它是组件回归，不替代桌面验收。
-- 桌面报告：`build/cinema-os/scraper-desktop-iKA7bZ/report.json` 与 `build/cinema-os/c6-desktop-jfSXvS/report.json`。包含批量、身份差异、缓存重启、Windows 加密、FC2、来源回退、候选预览、翻译/演员/剧集、别名、本地原字节图片、备份到新目录、代理设置及 608×400 布局。
+- 桌面报告：`build/cinema-os/scraper-desktop-rHWNhH/report.json` 与 `build/cinema-os/c6-desktop-FwVuHK/report.json`。包含批量、身份差异、缓存重启、Windows 加密、FC2、来源回退、候选预览、翻译/演员/剧集、别名、本地原字节图片、备份到新目录、代理设置及 608×400 布局。
+- 真实 FC2 闭环：`build/cinema-os/c6-record-live-Z6axnn/report.json`，明确选择来源缩略图，20472 字节、276×276；收录 1 条并离线重启，零联网。它不是原图成功证据；原图直连/系统模式失败分别记录在 `c6-record-live-V8QI52` / `c6-record-live-fSfBM2`。
 - 真实 JavDB 闭环：`build/cinema-os/c6-record-live-T681JL/report.json`，实际来源封面 157790 字节、800×534；隔离收录 1 条，重启读取零联网。通过真实 Electron 的窄 IPC 验证主进程链路，GUI 点击流程另由离线桌面验收覆盖。未使用 fixture 替换来源响应、未读取用户原媒体，也未声称人工确认本地文件身份。可用 `npm run cinema:test:scraper:record-live` 显式重跑，会下载一张来源封面及向新的测试 profile 写入记录。
 - 自定义 HTTP/SOCKS5 代理报告：`build/cinema-os/c6-proxy-live-uRiUGi/report.json`。测试后恢复直连并关闭 Electron 与本地代理；未修改系统代理。可用 `npm run cinema:test:scraper:proxy` 显式重跑，需要网络访问。
 - 联网报告：`build/cinema-os/c6-live-Z2JFIx/report.json`。仅固定来源 HEAD 与中性翻译，无凭证、无线上图片下载；不把它计为元数据成功验收。
@@ -47,6 +48,8 @@
 运行 `npm run cinema:scraper`，在“来源与配置”设置来源顺序、网络及可选凭证，然后搜索并审阅。详细流程见 [运行说明](C6-INDEPENDENT-SCRAPER.md)。
 
 演员别名不触发跨站身份自动合并；仅已有来源 ID 的 TMDB 人物和已知季可按需补充。分段来自明确资料，不扫描或整理视频。NFO 导出已知兼容字段，完整季集、原始来源和本地图片引用保留在 JSON 中。
+
+FC2 从页面明确给出的 og:image 保留原图 URL，原图与来源缩略图分别标记，预览需手动选择。只接受固定图片主机及严格的 `storage` + 5–6 位数字 + `.contents.fc2.com` 主机，不拼接放大地址，不自动用缩略图冒充原图。JSON/备份保留版本，NFO 有原图时优先导出原图封面，避免后面的缩略图覆盖原图语义。原图请求失败时保留失败状态；批量图片任务不会静默降级。
 
 备份包含独立资料及来源顺序，不包含凭证、网络配置、任务、视频或图片二进制。新目录恢复后远程图可重新缓存，本地图片需重新选择；缓存清理同样不会保留本地图片副本。恢复不覆盖现有相同 ID 资料。
 
