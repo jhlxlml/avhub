@@ -3473,3 +3473,4 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
 .scraper-workspace td { white-space:pre-wrap; }
 .scraper-workspace .stack { max-width:720px;margin-bottom:30px; }
 .tmdb-credit-logo { display:block;width:100px;height:auto;margin:28px 0 12px; }
+.scraper-image-results{list-style:none;padding:0;display:grid;gap:12px}.scraper-image-results li{display:flex;align-items:center;justify-content:space-between;gap:16px}.scraper-image-results p{margin:4px 0 0;overflow-wrap:anywhere;color:var(--muted)}

@@ -30,7 +30,7 @@ npm run cinema:scraper
 3. 选择候选并加载详情。可主动预览封面；FC2 有原图与缩略图时明确选择版本，缩略图不会冒充原图成功；核对来源 ID、查询/列表/详情番号，差异需单独确认。选择采用字段与图片清单，并明确确认作品身份后才收录。候选不自动去重或合并。
 4. 按需展开演员/季集/翻译。翻译复用 MDCz 的 Google 公共客户端，逐次同意后仅发送所选标题/简介，原文保留；译文仍需在字段列表中选择采用。单字段最多 2000 字，支持简/繁中文，服务可用性不保证。
 5. 重新刮削保留人工锁定字段，空字符串也保留；同一 TMDB 作品的画像/季集补充保留。版本变化拒绝旧结果。独立资料的“审阅与翻译”允许不重新联网检索而审阅当前资料。
-6. 收录后可下载所选图片，或明确选择本地 PNG/JPEG/WebP 作为封面、海报、背景、剧照。保留原字节，不裁切、不重编码、不改原文件；人工图片刷新后保留。
+6. 收录后可下载图片清单：单项失败继续处理，任务显示成功/失败/待处理明细；部分成功可重试全部失败项，也可展开图片结果单独重试一项，成功项不重发。暂停/取消中止当前请求并保留待处理项；重启后保留逐项结果。进度表示已处理比例，全部处理不代表全部成功。缓存清理/淘汰后若需补回成功项，应重新建立图片任务。也可明确选择本地 PNG/JPEG/WebP 作为封面、海报、背景、剧照。保留原字节，不裁切、不重编码、不改原文件；人工图片刷新后保留。
 7. “演员资料”按同一来源的明确演员 ID 关联作品，允许人工维护单作品别名；没有 ID 时不按姓名跨作品猜身份。来源资料缺失就保持缺省。
 8. 导出 NFO/JSON，或在目录工具栏备份/恢复。恢复先预览，需明确确认，相同 ID 冲突整体拒绝，不覆盖。删除仅影响独立记录，不删除视频、原 NFO、导出或原图片。
 
@@ -46,9 +46,9 @@ npm run cinema:scraper
 
 ## 验证与署名
 
-47 项引擎测试、两套真实 Electron 验收（19 张截图）及 40 项明确标记的浏览器 UI harness 回归通过。虚构协议样本与实际网络探测严格分开，完整记录见 [交付清单](C6-COMPLETION.md) 和 [验证 JSON](C6-VERIFICATION.json)。
+49 项引擎测试、三套真实 Electron 验收（21 张截图）及 40 项明确标记的浏览器 UI harness 回归通过。虚构协议样本与实际网络探测严格分开，完整记录见 [交付清单](C6-COMPLETION.md) 和 [验证 JSON](C6-VERIFICATION.json)。
 
-`npm run cinema:test:scraper` 运行类型检查、引擎测试、构建及两套 Electron 离线验收。可选 `npm run cinema:test:scraper:record-live` 通过真实 Electron 验证 JavDB 的来源页面/标题/番号一致、单张实际封面缓存与解码、独立收录及离线重启。仅写新的隔离测试 profile，不匹配用户视频；默认从合成查询发现候选，再按观察到的实际番号重查，不把发现阶段候选直接收录。报告只保存核对结果、图片哈希/尺寸，不打印标题、演员或来源图片地址。PowerShell 中可设置 `CINEMA_JAV_PROVIDER=fc2` 选择 FC2；未给 `CINEMA_JAV_QUERY` 时，Node harness 仅从公开首页发现一个详情链接，再由 Electron 验证。`CINEMA_SCRAPER_IMAGE=thumbnail` 是明确选择缩略图，默认请求原图；`CINEMA_SCRAPER_NETWORK=system` 可复验系统网络模式。不绕过验证，原图访问失败与缩略图成功分别报告。
+`npm run cinema:test:scraper` 运行类型检查、引擎测试、构建及两套 Electron 离线验收。可选 `npm run cinema:test:scraper:record-live` 通过真实 Electron 验证 JavDB 的来源页面/标题/番号一致、单张实际封面缓存与解码、独立收录及离线重启。仅写新的隔离测试 profile，不匹配用户视频；默认从合成查询发现候选，再按观察到的实际番号重查，不把发现阶段候选直接收录。报告只保存核对结果、图片哈希/尺寸，不打印标题、演员或来源图片地址。PowerShell 中可设置 `CINEMA_JAV_PROVIDER=fc2` 选择 FC2；未给 `CINEMA_JAV_QUERY` 时，Node harness 仅从公开首页发现一个详情链接，再由 Electron 验证。`CINEMA_SCRAPER_IMAGE=thumbnail` 是明确选择缩略图，默认请求原图；`CINEMA_SCRAPER_DOWNLOAD_ALL=1` 额外处理图片清单并验证逐项结果重启恢复；`CINEMA_SCRAPER_NETWORK=system` 可复验系统网络模式。不绕过验证，原图访问失败与缩略图成功分别报告。
 
 可选 `npm run cinema:test:scraper:proxy` 验证真实 Electron 自定义 HTTP CONNECT 与 SOCKS5 转发，不解密 TLS，仅访问无凭证 TMDB configuration。可选 `node cinema-os/tests/scraper-c6-live.mjs` 做固定来源 HEAD 与中性翻译检查，不代表作品刮削成功。公开番号一致性探测说明仍见测试脚本 `scraper-public-metadata.mjs`。
 

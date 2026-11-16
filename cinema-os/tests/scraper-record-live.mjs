@@ -65,9 +65,17 @@ try{
  assert.ok(report.image.decoded.width>0&&report.image.decoded.height>0);
  await command({op:'apply',taskId:repeated.id,candidateId:candidate.id,keys:Object.keys(candidate.fields),includeImages:true,confirmed:true});
  const before=await command({op:'snapshot'}),record=before.records[0];assert.equal(before.records.length,1);assert.equal(record.identity,candidate.identity);assert.equal(record.sources[0].numberCheck.status,'same');report.recordsApplied=1;
+ let imageTask;
+ if(process.env.CINEMA_SCRAPER_DOWNLOAD_ALL==='1'){
+  const {id}=await command({op:'images',id:record.id,revision:record.revision});
+  await expect.poll(async()=>['complete','partial','failed'].includes((await task(id)).state),{timeout:240000,intervals:[1000]}).toBe(true);
+  imageTask=await task(id);assert.ok(['complete','partial'].includes(imageTask.state),imageTask.reason);assert.ok(imageTask.imageResults.every(result=>result.state!=='pending'));
+  const original=record.assets.find(asset=>asset.variant==='original');report.imageTask={state:imageTask.state,complete:imageTask.imageResults.filter(result=>result.state==='complete').length,failed:imageTask.imageResults.filter(result=>result.state==='failed').length,originalState:imageTask.imageResults.find(result=>result.url===original?.url)?.state,allItemsAttempted:true};report.sourceImagesDownloaded=report.imageTask.complete;
+ }
  await close();await launch();
  await app.evaluate(({session})=>{globalThis.restartRequests=0;globalThis.fetch=async()=>{globalThis.restartRequests++;throw new Error('Restart acceptance prohibits remote requests');};session.fromPartition('cinema-scraper-network').webRequest.onBeforeRequest((_details,callback)=>{globalThis.restartRequests++;callback({cancel:true});});});
  const after=await command({op:'snapshot'});assert.deepEqual(after.records[0],record);assert.equal(after.records.length,1);
+ if(imageTask){assert.deepEqual(after.tasks.find(task=>task.id===imageTask.id).imageResults,imageTask.imageResults);report.imageTask.restartPreservesResults=true;}
  const cached=await command({op:'image',id:record.id,assetId:asset.id});assert.equal(cached.dataUrl,preview.dataUrl);
  await page.evaluate(async dataUrl=>{const image=new Image();image.src=dataUrl;await image.decode();},cached.dataUrl);
  report.restartNetworkAttempts=await app.evaluate(()=>globalThis.restartRequests);assert.equal(report.restartNetworkAttempts,0);report.restartPreservesRecordAndOriginalImage=true;assert.deepEqual(report.errors,[]);report.status='passed';
