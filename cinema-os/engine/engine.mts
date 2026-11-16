@@ -10,7 +10,7 @@ import {object,string,list,kind,provider,fields,revision,defaultScraperPreferenc
 
 const owner='avhub-cinema-scraper-v1' as const;
 const terminal=['complete','partial','failed','cancelled'];
-type NewTask=Pick<Task,'kind'|'provider'|'query'|'mediaType'> & Partial<Pick<Task,'recordId'|'recordRevision'>>;
+type NewTask=Pick<Task,'kind'|'provider'|'query'|'mediaType'> & Partial<Pick<Task,'recordId'|'recordRevision'|'imageAssetIds'>>;
 const jsonRows=(value:Json|undefined)=>Array.isArray(value)?value.filter((row):row is Record<string,Json>=>Boolean(row)&&typeof row==='object'&&!Array.isArray(row)):[];
 function mergeSupplementedField(key:string,incoming:Json,previous:Json|undefined):Json{
  if(!['cast','seasons'].includes(key)||!Array.isArray(incoming)||!Array.isArray(previous))return incoming;
@@ -88,7 +88,8 @@ export class ScraperEngine{
      this.updateTask(task.id,{candidates,sourceAttempts:attempts,state:candidates.length?'needs-confirmation':attempts.some(item=>item.state==='failed')?'failed':'complete',progress:candidates.length?70:100,reason:candidates.length?'请核对候选身份':attempts.some(item=>item.state==='failed')?attempts.filter(item=>item.state==='failed').map(item=>item.provider+'：'+item.reason).join('；'):'来源没有返回候选'},`收到 ${candidates.length} 个候选；没有自动匹配或合并身份`);
     }else{
      const record=this.state.records.find(record=>record.id===task.recordId);if(!record||record.revision!==task.recordRevision)throw new Error('资料版本已变化，请按当前资料重新建立图片任务');
-     const results:ImageResult[]=Array.from(new Set(record.assets.map(asset=>asset.url))).map(url=>task.imageResults?.find(result=>result.url===url)??{url,state:'pending',reason:''});
+     const selected=task.imageAssetIds?new Set(task.imageAssetIds):null;
+     const results:ImageResult[]=Array.from(new Set(record.assets.filter(asset=>!selected||selected.has(asset.id)).map(asset=>asset.url))).map(url=>task.imageResults?.find(result=>result.url===url)??{url,state:'pending',reason:''});
      this.updateTask(task.id,{state:'downloading',imageResults:[...results],progress:results.length?Math.round(results.filter(result=>result.state!=='pending').length/results.length*100):0,reason:''},'下载到应用拥有的缓存；单项失败继续处理其他图片');
      for(const [index,result] of results.entries()){
       if(controller.signal.aborted)break;if(result.state!=='pending')continue;
@@ -229,7 +230,9 @@ export class ScraperEngine{
   if(op==='images'){
 
    const id=string(input.id,100),expected=revision(input.revision),record=this.state.records.find(record=>record.id===id);if(!record||record.revision!==expected)throw new Error('资料已变化');
-   return {id:this.enqueue({kind:'images',provider:record.sources.at(-1)!.provider,mediaType:record.mediaType,query:'',recordId:id,recordRevision:expected})};
+   const imageAssetIds=input.assetIds===undefined?undefined:list(input.assetIds,10000).map(value=>string(value,100)),available=new Set(record.assets.map(asset=>asset.id));
+   if(imageAssetIds&&(!imageAssetIds.length||new Set(imageAssetIds).size!==imageAssetIds.length||imageAssetIds.some(id=>!available.has(id))))throw new Error('请选择当前资料中的有效图片，不允许空选择、重复或外部图片 ID');
+   return {id:this.enqueue({kind:'images',provider:record.sources.at(-1)!.provider,mediaType:record.mediaType,query:'',recordId:id,recordRevision:expected,...(imageAssetIds?{imageAssetIds}:{})})};
   }
   if(op==='image'){
    const record=this.state.records.find(record=>record.id===string(input.id,100)),asset=record?.assets.find(asset=>asset.id===string(input.assetId,100));if(!asset)throw new Error('图片记录不存在');return {dataUrl:this.cache.read(asset.url)};

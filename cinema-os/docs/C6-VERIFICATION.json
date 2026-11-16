@@ -1,13 +1,13 @@
 {
-  "verifiedAt": "2026-11-16T05:20:26.130Z",
+  "verifiedAt": "2026-11-16T05:34:01.316Z",
   "status": "C6 engineering and local acceptance complete; third-party positive live acceptance conditional/deferred",
-  "sourceSha256": "88dd717acb7dc6a6c922da4d3ebb9e4ad4d9d49bb0aa5d87188766769c93a979",
-  "compiledEngineSha256": "75f819fe1f654fc7e4a8d43b046421e5487e0153426b5ad93243bd86f4d5b370",
+  "sourceSha256": "58f7e3c30c9167ae467a353129d055b1b5b24927e178e8e7c043b8ff699c69c0",
+  "compiledEngineSha256": "a737c0a3bde1abff459326aa988f45c9e4d2722c78e8227429e72c771f89980e",
   "engineTests": {
-    "passed": 49,
+    "passed": 51,
     "failed": 0,
     "report": "build/cinema-os/c6-final-unit.log",
-    "kind": "Explicit fictional protocol/parser fixtures plus actual independent persistence, cache, export/restore and cancellation; not live source success; per-image partial failure, restart, individual and bulk retry, pause/cancel and close/recovery"
+    "kind": "Explicit fictional protocol/parser fixtures plus actual independent persistence, cache, export/restore and cancellation; not live source success; per-image partial failure, restart, individual and bulk retry, pause/cancel and close/recovery; selected image IDs boundary, URL deduplication, persisted scope and explicit FC2 thumbnail without original requests"
   },
   "previousUIHarness": {
     "passed": 40,
@@ -16,9 +16,9 @@
     "report": "build/cinema-os/browser-report.json"
   },
   "desktop": {
-    "report": "build/cinema-os/scraper-desktop-wOEK7Q/report.json",
+    "report": "build/cinema-os/scraper-desktop-8cHz9h/report.json",
     "kind": "Real Electron C6 / offline UI + real local persistence and Windows encryption; no live source success claimed",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\scraper-desktop-wOEK7Q",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\scraper-desktop-8cHz9h",
     "errors": [],
     "rendererRequests": [],
     "screenshots": [
@@ -50,7 +50,7 @@
     "mgstageUIFixtureRequests": 2,
     "mgstageCookieHeaders": 0,
     "encryptedCredentialBytes": 114,
-    "idBefore": "scrape:c836d9db-a6b8-43c9-b1f9-a974ad17e804",
+    "idBefore": "scrape:6f115cda-2488-48de-8aee-1270448d20ef",
     "mainNetworkAttempts": 0,
     "restartRetainsIdentityAndManualValues": true,
     "status": "passed",
@@ -175,9 +175,9 @@
     }
   },
   "extendedDesktop": {
-    "report": "build/cinema-os/c6-desktop-onNuD6/report.json",
+    "report": "build/cinema-os/c6-desktop-u4jCJw/report.json",
     "kind": "Real Electron C6 functional acceptance with explicit fictional transport fixtures; no live metadata success claimed",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-desktop-onNuD6",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-desktop-u4jCJw",
     "errors": [],
     "screenshots": [
       "12-fc2-review.png",
@@ -547,17 +547,20 @@
     }
   ],
   "imageTasksDesktop": {
-    "report": "build/cinema-os/c6-images-gsUFk2/report.json",
+    "report": "build/cinema-os/c6-images-wfApJD/report.json",
     "kind": "Real Electron image partial failure, explicit retry, restart and cancellation; neutral transport fixtures, not live source acceptance",
-    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-images-gsUFk2",
+    "out": "D:\\AI\\codex\\avhub\\build\\cinema-os\\c6-images-wfApJD",
     "errors": [],
     "screenshots": [
+      "22-image-download-scope.png",
       "20-partial-image-results.png",
-      "21-image-retry-complete.png"
+      "21-image-retry-complete.png",
+      "23-selected-image-complete.png"
     ],
     "singleRetryPreservesSuccessfulImages": true,
     "restartPreservesPerImageResults": true,
     "bulkRetryOnlyFailed": true,
+    "selectedScopeOnlyRequestsChosenImage": true,
     "pauseAndCancelAbortWithPendingResults": true,
     "status": "passed",
     "closed": true
