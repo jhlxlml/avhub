@@ -1741,6 +1741,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           kind: Literal['video','movie','episode'] | None = None,
           media_type: Literal['movie','series','anime','documentary','jav','other'] | None = None,
           metadata_status: Literal['matched','unmatched','conflict','failed'] | None = None,
+          genre: str = "", actor: str = "", maker: str = "", label: str = "", date_from: str = "",
           format_ext: str = "", watch_status: Literal['all','watched','unwatched'] = 'all',
           duration_band: Literal['short','medium','long'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
@@ -1765,6 +1766,16 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
             sql += " AND (NOT EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id) OR EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.metadata_status='unmatched'))"
         else:
             sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.metadata_status=?)"; args.append(metadata_status)
+    if genre:
+        sql += " AND EXISTS (SELECT 1 FROM json_each(media.tags) WHERE json_each.value=?)"; args.append(genre)
+    if actor:
+        sql += " AND EXISTS (SELECT 1 FROM media_actors ma JOIN actors a ON a.id=ma.actor_id WHERE ma.media_id=media.id AND a.name=?)"; args.append(actor)
+    if maker:
+        sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.maker=?)"; args.append(maker)
+    if label:
+        sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.label=?)"; args.append(label)
+    if date_from:
+        sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.release_date>=?)"; args.append(date_from)
     if view == "continue": sql += " AND progress>0 AND watched=0"
     if view == "history": sql += " AND last_played>0"
     if format_ext:
@@ -1804,7 +1815,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         # For a whole-library search, counting in physical row order avoids
         # random heap lookups through that index. Selective matches then sort a
         # small result set; broad matches retain indexed order and bounded LIMIT.
-        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution
+        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not actor and not maker and not label and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution
         count_sql = sql.replace('FROM media', 'FROM media NOT INDEXED', 1) if search_scan else sql
         matching_ids = None
         if search_scan:
@@ -2029,6 +2040,53 @@ def media_catalog(media_id: int):
 def bind_media_catalog(media_id: int, body: catalog_schema.CatalogBindInput):
     with connection() as db:
         return catalog_schema.bind_catalog(db, media_id, body)
+
+
+@app.get('/api/catalog/actors')
+def catalog_actors(category: Literal['all','jav','general'] = 'all', q: str = '', limit: int = Query(500, ge=1, le=2000)):
+    with read_connection() as db:
+        sql = '''SELECT a.id,a.name,a.category,a.aliases_json,a.portrait,a.biography,
+            COUNT(DISTINCT m.id) AS media_count
+            FROM actors a
+            JOIN media_actors ma ON ma.actor_id=a.id
+            JOIN media m ON m.id=ma.media_id AND m.missing=0'''
+        args: list[Any] = []
+        clauses: list[str] = []
+        if category != 'all':
+            clauses.append('a.category=?'); args.append(category)
+        if q.strip():
+            lit = q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
+            clauses.append("(a.name LIKE ? ESCAPE '\\' OR a.aliases_json LIKE ? ESCAPE '\\')")
+            args += [f'%{lit}%', f'%{lit}%']
+        if clauses:
+            sql += ' WHERE ' + ' AND '.join(clauses)
+        sql += ' GROUP BY a.id ORDER BY media_count DESC, a.name ASC LIMIT ?'
+        args.append(limit)
+        rows = db.execute(sql, args).fetchall()
+        items = []
+        for r in rows:
+            try:
+                aliases = json.loads(r['aliases_json'] or '[]')
+            except Exception:
+                aliases = []
+            items.append({
+                'id': r['id'], 'name': r['name'], 'category': r['category'],
+                'aliases': aliases if isinstance(aliases, list) else [],
+                'portrait': r['portrait'], 'biography': r['biography'],
+                'media_count': r['media_count'],
+            })
+        return {'items': items}
+
+
+@app.get('/api/catalog/facets')
+def catalog_facets():
+    with read_connection() as db:
+        formats = [r[0].lstrip('.').lower() for r in db.execute("SELECT DISTINCT ext FROM media WHERE missing=0 AND ext!='' ORDER BY ext").fetchall()]
+        genres = [r[0] for r in db.execute("SELECT DISTINCT j.value FROM media m, json_each(m.tags) j WHERE m.missing=0 AND j.value!='' ORDER BY j.value LIMIT 200").fetchall()]
+        makers = [r[0] for r in db.execute("SELECT DISTINCT c.maker FROM media_catalog_meta c JOIN media m ON m.id=c.media_id WHERE m.missing=0 AND c.maker!='' ORDER BY c.maker LIMIT 200").fetchall()]
+        labels = [r[0] for r in db.execute("SELECT DISTINCT c.label FROM media_catalog_meta c JOIN media m ON m.id=c.media_id WHERE m.missing=0 AND c.label!='' ORDER BY c.label LIMIT 200").fetchall()]
+        actors = [r[0] for r in db.execute("SELECT DISTINCT a.name FROM actors a JOIN media_actors ma ON ma.actor_id=a.id JOIN media m ON m.id=ma.media_id WHERE m.missing=0 ORDER BY a.name LIMIT 300").fetchall()]
+        return {'formats': formats, 'genres': genres, 'makers': makers, 'labels': labels, 'actors': actors}
 
 
 @app.post('/api/library/batch')

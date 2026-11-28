@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fileOpLive,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -10,6 +10,11 @@ export function useLiveStore(enabled:boolean,autoNext=false){
  const [error,setError]=useState('');
  const [revision,setRevision]=useState(0);
  const [items,setItems]=useState<Media[]>([]);
+ const [homeContinue,setHomeContinue]=useState<Media[]>([]);
+ const [homeFavorites,setHomeFavorites]=useState<Media[]>([]);
+ const [homeHistory,setHomeHistory]=useState<Media[]>([]);
+ const [actors,setActors]=useState<LiveActor[]>([]);
+ const [facets,setFacets]=useState<LiveFacets>({formats:[],genres:[],makers:[],labels:[],actors:[]});
  const [roots,setRoots]=useState<LiveRoot[]>([]);
  const [playlists,setPlaylists]=useState<Playlist[]>([]);
  const [playlistItems,setPlaylistItems]=useState<Media[]>([]);
@@ -60,9 +65,14 @@ export function useLiveStore(enabled:boolean,autoNext=false){
   void (async()=>{
    try{
     await readLive('/api/health',controller.signal);
-    const [rootsRaw,mediaPage1,plRaw,recycleRaw,scanRaw]=await Promise.all([
+    const [rootsRaw,mediaPage1,continueRaw,favRaw,historyRaw,actorsRes,facetsRes,plRaw,recycleRaw,scanRaw]=await Promise.all([
      readLive('/api/roots',controller.signal),
      readLive('/api/media?page=1&page_size=120&sort=added',controller.signal),
+     readLive('/api/media?page=1&page_size=12&view=continue&sort=recent',controller.signal).catch(()=>null),
+     readLive('/api/media?page=1&page_size=12&favorite=true&sort=added',controller.signal).catch(()=>null),
+     readLive('/api/media?page=1&page_size=12&view=history&sort=recent',controller.signal).catch(()=>null),
+     fetchLiveActors(controller.signal).catch(()=>[] as LiveActor[]),
+     fetchLiveFacets(controller.signal).catch(()=>({formats:[],genres:[],makers:[],labels:[],actors:[]})),
      readLive('/api/playlists',controller.signal),
      readLive('/api/recycle-records?page=1',controller.signal),
      readLive('/api/scan',controller.signal).catch(()=>null),
@@ -75,6 +85,11 @@ export function useLiveStore(enabled:boolean,autoNext=false){
     }
     const first=livePage(mediaPage1);
     setItems(first.items.map(adaptLiveMedia));
+    setHomeContinue(continueRaw?livePage(continueRaw).items.map(adaptLiveMedia):[]);
+    setHomeFavorites(favRaw?livePage(favRaw).items.map(adaptLiveMedia):[]);
+    setHomeHistory(historyRaw?livePage(historyRaw).items.map(adaptLiveMedia):[]);
+    setActors(actorsRes);
+    setFacets(facetsRes);
     if(scanRaw)setScan(liveScanStatus(scanRaw));
     const pls=livePlaylists(plRaw);
     setPlaylistMeta(pls);
@@ -287,5 +302,5 @@ export function useLiveStore(enabled:boolean,autoNext=false){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- return {ready,error,revision,items,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,playNext,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,playNext,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }
