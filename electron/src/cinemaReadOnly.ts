@@ -39,6 +39,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=JSON.stringify({watched:body.watched});
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/watched$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
+  }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/history$/.test(url.pathname)&&url.search===''&&body===undefined){
+   payload=undefined;
   }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||Object.keys(body).length!==1||!('rating' in body)||(body.rating!==null&&(typeof body.rating!=='number'||!Number.isInteger(body.rating)||body.rating<0||body.rating>5)))throw new Error('评分参数无效');
    payload=JSON.stringify({rating:body.rating});
@@ -74,6 +76,15 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&url.pathname==='/api/roots'&&url.search===''){
    if(!isObject(body)||typeof body.path!=='string'||!body.path.trim()||body.path.length>4096||Object.keys(body).length!==1)throw new Error('媒体目录路径无效');
    payload=JSON.stringify({path:body.path.trim()});
+  }else if(method==='DELETE'&&/^\/api\/roots\/[1-9]\d*$/.test(url.pathname)&&url.search===''&&body===undefined){
+   payload=undefined;
+  }else if(method==='POST'&&/^\/api\/roots\/[1-9]\d*\/relocate$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||typeof body.path!=='string'||!body.path.trim()||body.path.length>4096||Object.keys(body).length!==1)throw new Error('重定位目录路径无效');
+   payload=JSON.stringify({path:body.path.trim()});
+  }else if(method==='POST'&&url.pathname==='/api/library/batch'&&url.search===''){
+   if(!isObject(body)||!Array.isArray(body.media_ids)||!body.media_ids.length||body.media_ids.length>500||body.media_ids.some(id=>typeof id!=='number'||!Number.isSafeInteger(id)||id<1))throw new Error('批量操作视频参数无效');
+   const cleanTags=(v:unknown)=>Array.isArray(v)&&v.length<=30&&v.every(t=>typeof t==='string'&&t.length<=60)?v.map(t=>(t as string).trim()).filter(Boolean):undefined;
+   payload=JSON.stringify({media_ids:body.media_ids,...(typeof body.favorite==='boolean'?{favorite:body.favorite}:{}),...(typeof body.watched==='boolean'?{watched:body.watched}:{}),...(cleanTags(body.add_tags)?{add_tags:cleanTags(body.add_tags)}:{}),...(cleanTags(body.remove_tags)?{remove_tags:cleanTags(body.remove_tags)}:{})});
   }else if(method==='POST'&&url.pathname==='/api/scan'&&Array.from(url.searchParams.keys()).every(k=>k==='root_id')&&body===undefined){
    const rootId=url.searchParams.get('root_id');
    if(rootId!==null&&!/^[1-9]\d*$/.test(rootId))throw new Error('扫描目录参数无效');
@@ -122,7 +133,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,[]],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');

@@ -187,6 +187,22 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
 }
 export async function setLiveCover(mediaId:number,dataUrl:string){return adaptLiveMedia(await mutateLive('PUT',`/api/media/${mediaId}/cover`,{dataUrl}));}
 export async function resetLiveCover(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/cover`));}
+export async function clearLiveHistory(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/history`));}
+export async function removeLiveRoot(rootId:number){return object(await mutateLive('DELETE',`/api/roots/${rootId}`));}
+export async function relocateLiveRoot(rootId:number,path:string){return object(await mutateLive('POST',`/api/roots/${rootId}/relocate`,{path}));}
+export async function batchLiveLibrary(payload:{media_ids:number[];favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]}){return object(await mutateLive('POST','/api/library/batch',payload));}
+export async function listLiveSeries(q:string,page:number,signal:AbortSignal){
+ const search=new URLSearchParams({page:String(page),page_size:'24'});
+ if(q)search.set('q',q);
+ const parsed=livePage(await readLive(`/api/series?${search.toString()}`,signal));
+ return {items:parsed.items.map(liveSeries),total:parsed.total,page:parsed.page,pages:parsed.pages};
+}
+export async function loadLiveSeriesDetail(seriesId:number,season:string|null,page:number,signal:AbortSignal){
+ const search=new URLSearchParams({page:String(page),page_size:'48'});
+ if(season!==null)search.set('season',season);
+ const detail=liveEpisodes(await readLive(`/api/series/${seriesId}?${search.toString()}`,signal));
+ return {...detail,items:detail.items.map(adaptLiveMedia)};
+}
 export function mergeLiveCatalog(media:Media,rawCatalog:unknown):Media{
  const cat=object(rawCatalog);
  const sourceIdentity=cat.source_identity==null?undefined:text(cat.source_identity);

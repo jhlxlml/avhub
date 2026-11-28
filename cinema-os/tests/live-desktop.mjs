@@ -44,13 +44,14 @@ try{
 
  await page.getByRole('textbox',{name:'媒体搜索'}).fill('作品 001');await expect(page.locator('.media-card')).toHaveCount(1);await page.locator('.card-title').click();
  await expect(page.locator('.detail-hero h1')).toHaveText('作品 001');await expect(page.locator('.detail-summary-meta')).toContainText('我的评分：4/5');await expect(page.locator('.detail-summary-meta')).toContainText('90 分钟');
- await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);await expect(page.locator('.detail-main-actions').getByRole('button',{name:'原生播放',exact:true})).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);await expect(page.locator('.detail-main-actions').getByRole('button',{name:'原生播放',exact:true})).toHaveCount(1);await expect(page.getByRole('button',{name:'去刮削中心',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'恢复默认封面',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'媒体文件',exact:true}).click();await expect(page.locator('.detail-tab-section')).toContainText('Owned 001.mkv');await expect(page.locator('.detail-tab-section')).not.toContainText('快照');
  await shot(page,'03-live-detail.png');await page.getByRole('button',{name:'返回浏览',exact:true}).click();
 
  await nav('我的片单');await expect(page.getByRole('button',{name:'新建片单',exact:true})).toBeVisible();
  await nav('刮削中心');await expect(page.getByRole('button',{name:'独立目录',exact:true})).toBeVisible();await expect(page.getByRole('navigation',{name:'主导航'})).toBeVisible();
- await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();await expect(page.getByRole('button',{name:'添加媒体目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'扫描全部目录',exact:true})).toBeVisible();
+ await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();await expect(page.getByRole('button',{name:'添加媒体目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'扫描全部目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'重定位',exact:true}).first()).toBeVisible();await expect(page.getByRole('button',{name:'移除目录',exact:true}).first()).toBeVisible();
+ await page.getByRole('button',{name:'设置',exact:true}).click();await expect(page.getByText('本地实时媒体库')).toBeVisible();await expect(page.getByRole('combobox',{name:'合成目录规模'})).toHaveCount(0);
  await nav('全部媒体');await page.getByRole('button',{name:'一键清除',exact:true}).click();
  await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setContentSize(608,400);});await shot(page,'04-live-compact.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 
