@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {adaptLiveMedia,livePage,liveSort} from '../src/services/LiveCatalog.ts';
+import {adaptLiveMedia,livePage,liveScanStatus,liveSort} from '../src/services/LiveCatalog.ts';
 
 test('formal identity, seconds, progress and user rating remain distinct',()=>{
  const media=adaptLiveMedia({id:7,title:'作品',name:'clip.mkv',path:'C:\\owned\\clip.mkv',kind:'episode',series_id:8,season:0,episode:2,duration:5400,progress:1350,rating:4,favorite:1,watched:0,last_played:1700000000,tags:['测试'],audio_tracks:[],thumbnail_url:'/thumbs/7?v=1700000000.5'});
@@ -21,4 +21,8 @@ test('unknown duration does not fabricate playback progress or source score',()=
 });
 test('all UI sorts map to backend sort spellings',()=>{
  assert.deepEqual(['added','recent','modified','name','duration','resolution','size'].flatMap(sort=>['asc','desc'].map(direction=>liveSort(sort,direction))),['added_asc','added','recent_asc','recent','modified_asc','modified_desc','name','name_desc','duration_asc','duration_desc','resolution_asc','resolution_desc','size_asc','size_desc']);
+});
+test('liveScanStatus accepts ScanManager snapshot shape with errors array',()=>{
+ const parsed=liveScanStatus({id:'abc',root_id:1,state:'completed',total:12,processed:12,updated:2,current:'',error_count:1,errors:[{path:'a.mp4',message:'无法读取'}]});
+ assert.equal(parsed.status,'completed');assert.equal(parsed.scanned,12);assert.equal(parsed.total,12);assert.equal(parsed.errors,1);assert.equal(parsed.message,'无法读取');assert.equal(parsed.root_id,1);
 });

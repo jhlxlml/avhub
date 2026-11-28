@@ -175,15 +175,16 @@ export function useLiveStore(enabled:boolean){
   return parseLiveFileActions(await readLive(`/api/media/${mediaId}/file-actions`,new AbortController().signal));
  },[]);
 
- const activeScan=scan?.status==='running'||scan?.status==='paused';
+ const activeScan=Boolean(scan&&['discovering','scanning','cancelling','running','paused'].includes(scan.status));
  useEffect(()=>{
   if(!enabled||!activeScan)return;
   const timer=setInterval(()=>{
    const controller=new AbortController();
    void readLive('/api/scan',controller.signal).then(raw=>{
+    if(!raw){setScan(null);return;}
     const next=liveScanStatus(raw);
     setScan(next);
-    if(next.status!=='running'&&next.status!=='paused')reload();
+    if(!['discovering','scanning','cancelling','running','paused'].includes(next.status))reload();
    }).catch(()=>{});
   },1200);
   return ()=>clearInterval(timer);
@@ -191,7 +192,7 @@ export function useLiveStore(enabled:boolean){
 
  const refreshScan=useCallback(async()=>{
   const raw=await readLive('/api/scan',new AbortController().signal);
-  setScan(liveScanStatus(raw));
+  setScan(raw?liveScanStatus(raw):null);
  },[]);
 
  const addRoot=useCallback(async()=>{

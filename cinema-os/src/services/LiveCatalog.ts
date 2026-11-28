@@ -155,7 +155,11 @@ export async function cancelLiveScan(){return object(await mutateLive('POST','/a
 export type LiveScanStatus={status:string;phase:string;scanned:number;total:number;added:number;updated:number;errors:number;message:string;current_file:string;root_id:number|null};
 export function liveScanStatus(value:unknown):LiveScanStatus{
  const row=object(value);
- return {status:text(row.status)||'idle',phase:text(row.phase),scanned:number(row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:number(row.errors),message:text(row.message),current_file:text(row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
+ const state=text(row.state)||text(row.status)||'idle';
+ const errorList=Array.isArray(row.errors)?row.errors:[];
+ const errorCount=row.error_count!==undefined?number(row.error_count):typeof row.errors==='number'?row.errors:errorList.length;
+ const firstError=errorList.length&&errorList[0]&&typeof errorList[0]==='object'&&!Array.isArray(errorList[0])?text((errorList[0] as Record<string,unknown>).message):'';
+ return {status:state,phase:text(row.phase)||state,scanned:number(row.processed??row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:errorCount,message:text(row.message)||firstError,current_file:text(row.current??row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
 }
 export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
 export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
