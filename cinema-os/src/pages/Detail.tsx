@@ -1,9 +1,11 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,Play,Heart,Plus,RefreshCw,Pencil,Check,ArrowUpRight,Star,UserRound,ZoomIn,ChevronLeft,ChevronRight} from 'lucide-react';
 import {Badge,Button,SectionTitle,Notice,MoreMenu,Empty,Modal} from '../components/ui';
+import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Actor,Media} from '../types/catalog';
 import type {MediaActions} from './Library';
-export function Detail({media:m,privacy,actions,back,onActor,onBrowse,onScrape,onEdit,onEpisode,onWatched,onRating,onBind,onFileAction,readOnly=false,showLocalHeader=false}:{media:Media;privacy:boolean;actions:MediaActions;back:()=>void;onActor:(a:Actor)=>void;onBrowse:(q:string)=>void;onScrape:()=>void;onEdit:()=>void;onEpisode:(id:string,watched:boolean)=>void;onWatched?:(m:Media)=>void;onRating?:(m:Media,rating:number|null)=>void;onBind?:(m:Media)=>void;onFileAction?:(m:Media)=>void;readOnly?:boolean;showLocalHeader?:boolean}){
+export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onScrape,onEdit,onEpisode,onWatched,onRating,onBind,onFileAction,readOnly=false,showLocalHeader=false}:{media:Media;privacy:boolean;actions:MediaActions;back:()=>void;onActor:(a:Actor)=>void;onBrowse:(q:string)=>void;onScrape:()=>void;onEdit:()=>void;onEpisode:(id:string,watched:boolean)=>void;onWatched?:(m:Media)=>void;onRating?:(m:Media,rating:number|null)=>void;onBind?:(m:Media)=>void;onFileAction?:(m:Media)=>void;readOnly?:boolean;showLocalHeader?:boolean}){
+ const m=useLiveArtwork(rawMedia);
  const [tab,setTab]=useState('overview'),[season,setSeason]=useState(m.mediaType==='series'||m.mediaType==='anime'?m.seasons[0]?.number??1:1),[part,setPart]=useState(0),[image,setImage]=useState(''),[fullOverview,setFullOverview]=useState(false);
  const live=m.dataOrigin==='live';
  const jav=m.mediaType==='jav',episodic=m.mediaType==='series'||m.mediaType==='anime',hidden=jav&&privacy;

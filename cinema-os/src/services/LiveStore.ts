@@ -1,0 +1,170 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {adaptLiveMedia,addLivePlaylistItem,bindLiveCatalog,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,mergeLiveCatalog,parseLiveFileActions,playLive,readLive,removeLivePlaylistItem,renameLivePlaylist,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,subscribeLivePlayback,type LiveFileActions,type LivePlaylist,type LiveRecycleRecord} from './LiveCatalog';
+import type {Media} from '../types/catalog';
+import type {Playlist} from '../pages/Playlists';
+
+export type LiveRoot={id:number;path:string;available:boolean|null};
+
+export function useLiveStore(enabled:boolean){
+ const [ready,setReady]=useState(false);
+ const [error,setError]=useState('');
+ const [revision,setRevision]=useState(0);
+ const [items,setItems]=useState<Media[]>([]);
+ const [roots,setRoots]=useState<LiveRoot[]>([]);
+ const [playlists,setPlaylists]=useState<Playlist[]>([]);
+ const [playlistMeta,setPlaylistMeta]=useState<LivePlaylist[]>([]);
+ const [recycleRecords,setRecycleRecords]=useState<LiveRecycleRecord[]>([]);
+ const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean}>>({});
+ const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string}|null>(null);
+ const playBusy=useRef(false);
+
+ const reload=useCallback(()=>setRevision(v=>v+1),[]);
+
+ useEffect(()=>{
+  if(!enabled)return;
+  return subscribeLivePlayback({
+   onState:state=>{const err=typeof state.error==='string'&&state.error?state.error:undefined;setPlayback(current=>current&&(!state.session||!current.session||state.session===current.session)?{...current,session:typeof state.session==='string'?state.session:current.session,phase:typeof state.phase==='string'?state.phase:current.phase,error:err}:current);},
+   onEvent:event=>{const detail=event.detail;if(event.kind==='error'&&typeof detail==='string')setPlayback(current=>current?{...current,phase:'error',error:detail}:null);},
+   onClosed:()=>{setPlayback(null);reload();},
+  });
+ },[enabled,reload]);
+
+ useEffect(()=>{
+  if(!enabled)return;
+  const controller=new AbortController();
+  setError('');
+  void (async()=>{
+   try{
+    await readLive('/api/health',controller.signal);
+    const [rootsRaw,mediaPage1,plRaw,recycleRaw]=await Promise.all([
+     readLive('/api/roots',controller.signal),
+     readLive('/api/media?page=1&page_size=120&sort=added',controller.signal),
+     readLive('/api/playlists',controller.signal),
+     readLive('/api/recycle-records?page=1',controller.signal),
+    ]);
+    const parsedRoots=liveRoots(rootsRaw);
+    setRoots(parsedRoots);
+    if(parsedRoots.length){
+     const perms=await readLive(`/api/file-permissions?ids=${parsedRoots.map(r=>r.id).join(',')}`,controller.signal).catch(()=>({}));
+     if(perms&&typeof perms==='object'&&!Array.isArray(perms))setRootPerms(perms as Record<string,{rename:boolean;recycle:boolean}>);
+    }
+    const first=livePage(mediaPage1);
+    const allRaw=[...first.items];
+    for(let p=2;p<=Math.min(first.pages,5);p++){
+     const next=livePage(await readLive(`/api/media?page=${p}&page_size=120&sort=added`,controller.signal));
+     allRaw.push(...next.items);
+    }
+    setItems(allRaw.map(adaptLiveMedia));
+    const pls=livePlaylists(plRaw);
+    setPlaylistMeta(pls);
+    const plDetails=await Promise.all(pls.map(async pl=>{
+     try{
+      const d=livePlaylistDetail(await readLive(`/api/playlists/${pl.id}?page=1&page_size=100`,controller.signal));
+      return {id:String(pl.id),name:pl.name,ids:d.items.map(adaptLiveMedia).map(m=>m.id)};
+     }catch{return {id:String(pl.id),name:pl.name,ids:[]};}
+    }));
+    setPlaylists(plDetails);
+    setRecycleRecords(liveRecycleRecords(recycleRaw).items);
+    setReady(true);
+   }catch(err){
+    if(!controller.signal.aborted)setError(err instanceof Error?err.message:'连接本地服务失败');
+   }
+  })();
+  return ()=>controller.abort();
+ },[enabled,revision]);
+
+ const syncItem=useCallback((updated:Media)=>{
+  setItems(prev=>prev.map(item=>item.id===updated.id?updated:item));
+ },[]);
+
+ const loadDetail=useCallback(async(mediaId:number,signal:AbortSignal)=>{
+  const [raw,cat]=await Promise.all([readLive(`/api/media/${mediaId}`,signal),readLive(`/api/media/${mediaId}/catalog`,signal)]);
+  const merged=mergeLiveCatalog(adaptLiveMedia(raw),cat);
+  syncItem(merged);
+  return merged;
+ },[syncItem]);
+
+ const startPlay=useCallback(async(media:Media)=>{
+  const native=media.nativeData;if(!native||playBusy.current)return;
+  playBusy.current=true;
+  const start=!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
+  try{
+   if(playback?.session&&!playback.error)await closeLivePlayback(playback.session).catch(()=>{});
+   setPlayback({mediaId:native.mediaId,title:media.title,phase:'starting'});
+   const res=await playLive(native.mediaId,start,false);
+   setPlayback(current=>current?.mediaId===native.mediaId?{...current,session:res.session||current.session,phase:'ready'}:current);
+  }catch(err){
+   setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});
+  }finally{playBusy.current=false;}
+ },[playback]);
+
+ const closePlay=useCallback(async()=>{
+  if(!playback?.session)return;
+  await closeLivePlayback(playback.session);
+  setPlayback(null);
+  reload();
+ },[playback,reload]);
+
+ const showPlay=useCallback(async()=>{
+  if(playback?.session)await showLivePlayback(playback.session);
+ },[playback]);
+
+ const toggleFavorite=useCallback(async(media:Media)=>{
+  const id=media.nativeData?.mediaId;if(!id)return;
+  syncItem(await setLiveFavorite(id,!media.favorite));
+ },[syncItem]);
+
+ const toggleWatched=useCallback(async(media:Media)=>{
+  const id=media.nativeData?.mediaId;if(!id)return;
+  syncItem(await setLiveWatched(id,!media.watched));
+ },[syncItem]);
+
+ const updateRating=useCallback(async(media:Media,rating:number|null)=>{
+  const id=media.nativeData?.mediaId;if(!id)return;
+  syncItem(await setLiveRating(id,rating));
+ },[syncItem]);
+
+ const bindCatalog=useCallback(async(media:Media,payload:Record<string,unknown>)=>{
+  const id=media.nativeData?.mediaId;if(!id)return;
+  const cat=await bindLiveCatalog(id,payload);
+  syncItem(mergeLiveCatalog(media,cat));
+  reload();
+ },[syncItem,reload]);
+
+ const addToPlaylist=useCallback(async(playlistId:number,mediaId:number)=>{
+  await addLivePlaylistItem(playlistId,mediaId);
+  reload();
+ },[reload]);
+
+ const createPlaylist=useCallback(async(name:string,mediaId?:number)=>{
+  await createLivePlaylist(name,mediaId);
+  reload();
+ },[reload]);
+
+ const renamePlaylist=useCallback(async(playlistId:number,name:string)=>{
+  await renameLivePlaylist(playlistId,name);
+  reload();
+ },[reload]);
+
+ const removePlaylist=useCallback(async(playlistId:number)=>{
+  await deleteLivePlaylist(playlistId);
+  reload();
+ },[reload]);
+
+ const removePlaylistItem=useCallback(async(playlistId:number,mediaId:number)=>{
+  const meta=playlistMeta.find(p=>p.id===playlistId);
+  await removeLivePlaylistItem(playlistId,mediaId,meta?.revision??0);
+  reload();
+ },[playlistMeta,reload]);
+
+ const setPermission=useCallback(async(rootId:number,rename:boolean,recycle:boolean)=>{
+  await fileOpLive({action:'permissions',id:rootId,rename,recycle});
+  setRootPerms(prev=>({...prev,[String(rootId)]:{rename,recycle}}));
+ },[]);
+
+ const getFileActions=useCallback(async(mediaId:number):Promise<LiveFileActions>=>{
+  return parseLiveFileActions(await readLive(`/api/media/${mediaId}/file-actions`,new AbortController().signal));
+ },[]);
+
+ return {ready,error,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,playback,setPlayback,reload,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,setPermission,getFileActions};
+}

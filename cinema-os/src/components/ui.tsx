@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttributes} from 'react';
 import {X,ArrowUpRight,Film,Heart,Play,Plus,Star,Ellipsis,type LucideIcon} from 'lucide-react';
+import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Media} from '../types/catalog';
 export function Button({children,className='',title,...props}:ButtonHTMLAttributes<HTMLButtonElement>){return <button className={`button ${className}`} title={title??props['aria-label']} {...props}>{children}</button>;}
 export function MoreMenu({label='更多操作',items}:{label?:string;items:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[]}){
@@ -21,7 +22,8 @@ export function Modal({title,children,onClose,wide=false}:{title:string;children
  useEffect(()=>{const previous=document.activeElement;const dialog=ref.current!;dialog.showModal();return()=>{dialog.close();if(previous instanceof HTMLElement)previous.focus();};},[]);
  return <dialog className={wide?'modal wide':'modal'} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}><header><div><h2>{title}</h2></div><Button aria-label="关闭对话框" onClick={onClose}><X size={18}/></Button></header><div className="modal-body">{children}</div></dialog>;
 }
-export function MediaCard({media,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,landscape=false,readOnly=false}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:()=>void;landscape?:boolean;readOnly?:boolean}){
+export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,landscape=false,readOnly=false}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:()=>void;landscape?:boolean;readOnly?:boolean}){
+ const media=useLiveArtwork(rawMedia);
  const hidden=privacy&&media.mediaType==='jav';
  return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''}`} data-media-id={media.id}>
   <div className="poster"><button className="poster-link" onClick={onOpen} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>

@@ -27,6 +27,7 @@ try{
  const page=await app.firstWindow();
  page.on('pageerror',err=>errors.push(err.message));
  page.setDefaultTimeout(20000);
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'全部媒体',exact:true}).click();
  await expect(page.locator('.media-card')).toHaveCount(1,{timeout:15000});
  await page.locator('.card-title').click();
  await expect(page.getByRole('button',{name:'原生播放',exact:true})).toBeVisible();
