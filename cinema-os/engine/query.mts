@@ -40,6 +40,13 @@ export function recognizeQuery(input:string,mediaType:MediaKind):QueryRecognitio
  if(/^FC2(?:[-_\s]|\d)/i.test(base))return {...result,kind:'invalid',message:'FC2 编号格式未被识别，请核对输入；不会转交其他来源'};
  const standard=base.match(/^([A-Za-z]{2,12}|\d{3}[A-Za-z]{1,12}|S-CUTE)[-_\s]*(\d{2,8})$/);
  if(standard){const prefix=standard[1].toUpperCase(),number=`${prefix}-${standard[2]}`;return {...result,kind:'jav-number',query:number,display:number,normalizedNumber:`${prefix}${standard[2]}`,part:part?Number(part[1]):null,source:/^(?:\d{3}|S-CUTE)/.test(prefix)?'mgstage':'dmm',message:part?'按作品番号检索；分段仅作提示，不自动合并文件':'按番号关键词检索；保留前导零，不自动认定同一作品'};}
+ const embeddedFc2=base.match(/(?<![A-Za-z0-9])FC2[-_\s]*(?:PPV[-_\s]*)?(\d{5,10})(?![A-Za-z0-9])/i);
+ if(embeddedFc2){const number=`FC2-PPV-${embeddedFc2[1]}`;return {...result,kind:'fc2',query:number,display:number,normalizedNumber:`FC2PPV${embeddedFc2[1]}`,part:part?Number(part[1]):null,source:'fc2',message:`已从标题提取 FC2 编号 ${number}；仅使用 FC2 指定来源`};}
+ const embedded=base.match(/(?<![A-Za-z0-9])(\d{3}[A-Za-z]{1,12}|S-CUTE|[A-Za-z]{2,10})[-_](\d{2,8})(?![A-Za-z0-9])/i);
+ if(embedded&&!/^(?:CD|PART|DISC|EP|HD|SD|BD|FHD|UHD)$/i.test(embedded[1])){
+  const prefix=embedded[1].toUpperCase(),number=`${prefix}-${embedded[2]}`;
+  return {...result,kind:'jav-number',query:number,display:number,normalizedNumber:`${prefix}${embedded[2]}`,part:part?Number(part[1]):null,source:/^(?:\d{3}|S-CUTE)/.test(prefix)?'mgstage':'dmm',message:`已从标题提取番号 ${number}（保留前导零）`};
+ }
  return result;
 }
 

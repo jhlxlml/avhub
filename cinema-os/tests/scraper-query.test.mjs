@@ -9,6 +9,8 @@ test('supported JAV formats preserve significant zeros and identify explicit par
  assert.equal(recognizeQuery('DEMO-123-PART0','jav').kind,'invalid');
  assert.equal(recognizeQuery('DEMO-123','movie').kind,'keyword');
  const unknown=recognizeQuery('未知标题与特殊编号','jav');assert.equal(unknown.kind,'keyword');assert.equal(unknown.query,'未知标题与特殊编号');
+ const noisy=recognizeQuery('NHDTB-432 [Uncensored Leaked] An Ekiben Position Creampie J- Slut 4 A School-Wide Aerial Orgasmic - BestJavPorn','jav');
+ assert.equal(noisy.kind,'jav-number');assert.equal(noisy.query,'NHDTB-432');assert.equal(noisy.normalizedNumber,'NHDTB432');
 });
 
 test('MGStage numeric prefixes and S-CUTE keep leading zeros without guessing content IDs',()=>{
