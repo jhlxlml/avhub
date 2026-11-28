@@ -358,13 +358,10 @@ ipcMain.handle('avhub:screenshot-action',async(event,id:unknown,action:unknown)=
 });
 
 let directoryDialogActive=false;
-ipcMain.handle('avhub:choose-folder',async(event,purpose:unknown)=>{
-  const owner=trustedWindow(event);
-  if(purpose!=='media'&&purpose!=='screenshots')throw new Error('目录用途无效');
+async function chooseDirectory(owner:BrowserWindow,kind:DirectoryPurpose){
   if(directoryDialogActive)throw new Error('请先完成当前目录选择');
   directoryDialogActive=true;
   try {
-    const kind=purpose as DirectoryPurpose;
     const previous=await previousDirectory(dataDir,kind);
     const result=await dialog.showOpenDialog(owner,{
       title:kind==='media'?'选择媒体目录':'选择截图保存目录',properties:['openDirectory'],
@@ -375,6 +372,11 @@ ipcMain.handle('avhub:choose-folder',async(event,purpose:unknown)=>{
     if(!(await stat(selected)).isDirectory())throw new Error('所选目录已离线或不可访问');
     await rememberDirectory(dataDir,kind,selected);return {path:selected};
   }finally{directoryDialogActive=false;}
+}
+ipcMain.handle('avhub:choose-folder',async(event,purpose:unknown)=>{
+  const owner=trustedWindow(event);
+  if(purpose!=='media'&&purpose!=='screenshots')throw new Error('目录用途无效');
+  return chooseDirectory(owner,purpose);
 });
 ipcMain.handle('avhub:app-command',async(event,command:unknown)=>{
   trustedWindow(event);
@@ -519,7 +521,7 @@ async function waitForBackend(child: ChildProcess): Promise<void> {
 
 function createWindow(): BrowserWindow {
   const url = `http://127.0.0.1:${backendPort}`;
-  if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input));
+  if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input),owner=>chooseDirectory(owner,'media'));
   const allowedOrigin = new URL(url).origin;
   const initial=initialLibraryWindow(screen.getPrimaryDisplay().workArea);
   const window = new BrowserWindow({

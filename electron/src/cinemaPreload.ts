@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  read:(id:string,path:string):Promise<unknown>=>ipcRenderer.invoke('cinema:read',{id,path}),
  mutate:(method:string,path:string,body?:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:mutate',{method,path,body}),
  fileOp:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:file-op',input),
+ chooseFolder:():Promise<unknown>=>ipcRenderer.invoke('cinema:choose-folder'),
  cancel:(id:string):Promise<void>=>ipcRenderer.invoke('cinema:cancel',id),
  playbackStatus:():Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'status'}),
  play:(mediaId:number,start=0,paused=false):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused}),
@@ -19,3 +20,6 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  onPlaybackEvent:(listener:(value:unknown)=>void)=>subscribe('avhub:native-event',listener),
  onPlaybackClosed:(listener:(value:unknown)=>void)=>subscribe('avhub:native-closed',listener),
 });
+contextBridge.exposeInMainWorld('cinemaScraper',Object.freeze({
+ command:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:scraper',input),
+}));

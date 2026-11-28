@@ -6,6 +6,7 @@ declare global {
    read:(id:string,path:string)=>Promise<unknown>;
    mutate?:(method:string,path:string,body?:unknown)=>Promise<unknown>;
    fileOp?:(input:unknown)=>Promise<unknown>;
+   chooseFolder?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
    play?:(mediaId:number,start?:number,paused?:boolean)=>Promise<unknown>;
@@ -138,6 +139,37 @@ export async function fileOpLive(input:Record<string,unknown>){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.fileOp)throw new Error('文件操作桥接尚未就绪');
  return object(await bridge.fileOp(input));
+}
+export async function chooseLiveFolder(){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.chooseFolder)throw new Error('目录选择桥接尚未就绪');
+ const res=object(await bridge.chooseFolder());
+ if(res.cancelled)return null;
+ return text(res.path);
+}
+export async function addLiveRoot(path:string){return object(await mutateLive('POST','/api/roots',{path}));}
+export async function startLiveScan(rootId?:number){return object(await mutateLive('POST',rootId?`/api/scan?root_id=${rootId}`:'/api/scan'));}
+export async function pauseLiveScan(){return object(await mutateLive('POST','/api/scan/pause'));}
+export async function resumeLiveScan(){return object(await mutateLive('POST','/api/scan/resume'));}
+export async function cancelLiveScan(){return object(await mutateLive('POST','/api/scan/cancel'));}
+export type LiveScanStatus={status:string;phase:string;scanned:number;total:number;added:number;updated:number;errors:number;message:string;current_file:string;root_id:number|null};
+export function liveScanStatus(value:unknown):LiveScanStatus{
+ const row=object(value);
+ return {status:text(row.status)||'idle',phase:text(row.phase),scanned:number(row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:number(row.errors),message:text(row.message),current_file:text(row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
+}
+export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';page:number;page_size:number;sort:string};
+export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
+ const search=new URLSearchParams({page:String(params.page),page_size:String(params.page_size),sort:params.sort});
+ if(params.q)search.set('q',params.q);
+ if(params.view)search.set('view',params.view);
+ if(params.kind)search.set('kind',params.kind);
+ if(params.favorite)search.set('favorite','true');
+ if(params.watch_status&&params.watch_status!=='all')search.set('watch_status',params.watch_status);
+ if(params.format_ext)search.set('format_ext',params.format_ext);
+ if(params.duration_band)search.set('duration_band',params.duration_band);
+ if(params.resolution)search.set('resolution',params.resolution);
+ const parsed=livePage(await readLive(`/api/media?${search.toString()}`,signal));
+ return {items:parsed.items.map(adaptLiveMedia),total:parsed.total,page:parsed.page,pages:parsed.pages};
 }
 export function mergeLiveCatalog(media:Media,rawCatalog:unknown):Media{
  const cat=object(rawCatalog);

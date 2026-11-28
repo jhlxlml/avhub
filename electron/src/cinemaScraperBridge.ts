@@ -1,0 +1,197 @@
+import {app,ipcMain,safeStorage,session,shell,type BrowserWindow} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+type NetworkConfig={mode:'direct'|'system'|'custom';proxy:string};
+type Credentials={tmdbToken:string;dmmApiId:string;dmmAffiliateId:string};
+type ScraperEngineInstance={
+ snapshot:()=>{tasks:{state:string}[];[key:string]:unknown};
+ exportPath:(id:string)=>string;
+ invoke:(input:unknown)=>Promise<Record<string,unknown>>;
+ close:()=>Promise<void>;
+};
+
+const ALLOWED_HOSTS=[
+ 'api.themoviedb.org','api.dmm.com','www.javbus.com','javdb.com','www.avbase.net',
+ 'www.mgstage.com','adult.contents.fc2.com','translate.googleapis.com','image.tmdb.org',
+ 'pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','c0.jdbstatic.com',
+ 'pics.javbus.com','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com',
+];
+
+const TEST_URLS:Record<string,string>={
+ tmdb:'https://api.themoviedb.org/3/configuration',
+ dmm:'https://api.dmm.com/affiliate/v3/ItemList',
+ javdb:'https://javdb.com/',
+ javbus:'https://www.javbus.com/',
+ avbase:'https://www.avbase.net/',
+ mgstage:'https://www.mgstage.com/',
+ fc2:'https://adult.contents.fc2.com/',
+};
+
+function parseNetwork(input:unknown):NetworkConfig{
+ if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('网络配置格式无效');
+ const obj=input as Record<string,unknown>;
+ if(typeof obj.mode!=='string'||!['direct','system','custom'].includes(obj.mode)||typeof obj.proxy!=='string'||obj.proxy.length>300)throw new Error('网络配置格式无效');
+ const mode=obj.mode as NetworkConfig['mode'];
+ if(mode!=='custom')return {mode,proxy:''};
+ const url=new URL(obj.proxy);
+ if(!['http:','socks5:'].includes(url.protocol)||url.username||url.password||!url.hostname||(!url.port&&url.protocol!=='http:')||!['','/'].includes(url.pathname)||url.search||url.hash){
+  throw new Error('代理仅支持无账号密码的 http://主机:端口 或 socks5://主机:端口');
+ }
+ return {mode:'custom',proxy:url.href.replace(/\/$/,'')};
+}
+
+function resolveScraperHome():string{
+ const home=path.resolve(process.env.CINEMA_SCRAPER_HOME||path.join(app.getPath('appData'),'AVHub-Cinema-Scraper'));
+ fs.mkdirSync(home,{recursive:true});
+ const marker=path.join(home,'cinema-scraper-profile.json');
+ if(fs.lstatSync(home).isSymbolicLink()||fs.existsSync(path.join(home,'library.db')))throw new Error('不能使用正式媒体库或链接作为独立刮削目录');
+ if(fs.existsSync(marker)){
+  if((JSON.parse(fs.readFileSync(marker,'utf8')) as {owner?:unknown}).owner!=='avhub-cinema-scraper-v1')throw new Error('独立刮削目录归属不匹配');
+ }else{
+  if(fs.readdirSync(home).length)throw new Error('请使用空的独立刮削目录');
+  fs.writeFileSync(marker,JSON.stringify({owner:'avhub-cinema-scraper-v1'}));
+ }
+ return home;
+}
+
+export function attachCinemaScraper(root:string,window:BrowserWindow,entry:string):()=>void{
+ const engineFile=path.join(root,'build/cinema-os/scraper-engine/engine.mjs');
+ const providersFile=path.join(root,'build/cinema-os/scraper-engine/providers.mjs');
+ const javWebFile=path.join(root,'build/cinema-os/scraper-engine/jav-web.mjs');
+ let engine:ScraperEngineInstance|undefined;
+ let initPromise:Promise<void>|undefined;
+ let saved:Credentials={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
+ let storage='empty';
+ let network:NetworkConfig={mode:'direct',proxy:''};
+ let home='';
+ let secretFile='';
+ let networkFile='';
+ let requestFn:(...args:unknown[])=>Promise<{status:number}>;
+
+ const ensureReady=async()=>{
+  if(engine)return;
+  if(initPromise)return initPromise;
+  initPromise=(async()=>{
+   if(!fs.existsSync(engineFile)||!fs.existsSync(providersFile)||!fs.existsSync(javWebFile)){
+    throw new Error('C6 刮削引擎尚未构建，请先运行 npm run cinema:build:scraper');
+   }
+   home=resolveScraperHome();
+   secretFile=path.join(home,'credentials.enc');
+   networkFile=path.join(home,'network.json');
+   if(fs.existsSync(secretFile)){
+    if(!safeStorage.isEncryptionAvailable())throw new Error('Windows 安全存储不可用，未读取凭证');
+    saved=JSON.parse(safeStorage.decryptString(fs.readFileSync(secretFile))) as Credentials;
+    storage='encrypted';
+   }
+   if(fs.existsSync(networkFile)){
+    network=parseNetwork(JSON.parse(fs.readFileSync(networkFile,'utf8')));
+   }
+   const credentials=()=>({
+    tmdbToken:process.env.CINEMA_TMDB_TOKEN||saved.tmdbToken,
+    dmmApiId:process.env.CINEMA_DMM_API_ID||saved.dmmApiId,
+    dmmAffiliateId:process.env.CINEMA_DMM_AFFILIATE_ID||saved.dmmAffiliateId,
+   });
+   const {isJavImageHost}=await import(pathToFileURL(javWebFile).href) as {isJavImageHost:(host:string)=>boolean};
+   const {createTransport,transport}=await import(pathToFileURL(providersFile).href) as {
+    createTransport:(fn:(url:URL,options:RequestInit)=>Promise<Response>)=>(...args:unknown[])=>Promise<{status:number}>;
+    transport:(...args:unknown[])=>Promise<{status:number}>;
+   };
+   const {ScraperEngine}=await import(pathToFileURL(engineFile).href) as {
+    ScraperEngine:new(dir:string,creds:()=>Credentials,storageFn:()=>string,req:(...args:unknown[])=>Promise<{status:number}>)=>ScraperEngineInstance;
+   };
+   const networkSession=session.fromPartition('cinema-scraper-network',{cache:false});
+   networkSession.webRequest.onBeforeRequest((details,callback)=>{
+    const url=new URL(details.url);
+    callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||isJavImageHost(url.hostname))});
+   });
+   const applyNetwork=async(config:NetworkConfig)=>{
+    await networkSession.setProxy(config.mode==='custom'?{mode:'fixed_servers',proxyRules:config.proxy}:{mode:config.mode});
+    await networkSession.closeAllConnections();
+   };
+   await applyNetwork(network);
+   const sessionTransport=createTransport((url,options)=>networkSession.fetch(url.href,{...options,credentials:'omit'}));
+   requestFn=(...args:unknown[])=>network.mode==='direct'?transport(...args):sessionTransport(...args);
+   engine=new ScraperEngine(path.join(home,'scrape-data'),credentials,()=>storage,requestFn);
+   // Store applyNetwork on engine host closure via helper map? Keep local:
+   applyNetworkRef=applyNetwork;
+  })();
+  return initPromise;
+ };
+ let applyNetworkRef:(config:NetworkConfig)=>Promise<void>=async()=>{};
+
+ const snapshot=()=>{
+  if(!engine)throw new Error('刮削引擎尚未就绪');
+  return {...engine.snapshot(),network};
+ };
+
+ ipcMain.handle('cinema:scraper',async(event,input:unknown)=>{
+  if(event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame||event.senderFrame.url!==entry){
+   throw new Error('刮削操作来源无效');
+  }
+  await ensureReady();
+  if(!engine)throw new Error('刮削引擎尚未就绪');
+  if(input&&typeof input==='object'&&!Array.isArray(input)){
+   const req=input as Record<string,unknown>;
+   if(req.op==='provider-help'){
+    const url=req.provider==='tmdb'?'https://developer.themoviedb.org/docs/authentication-application':req.provider==='dmm'?'https://affiliate.dmm.com/api/':null;
+    if(!url)throw new Error('来源无效');
+    await shell.openExternal(url);
+    return snapshot();
+   }
+   if(req.op==='reveal-export'){
+    if(typeof req.id!=='string')throw new Error('导出 ID 无效');
+    shell.showItemInFolder(engine.exportPath(req.id));
+    return snapshot();
+   }
+   if(req.op==='configure'){
+    const keys=req.provider==='tmdb'?['tmdbToken']:req.provider==='dmm'?['dmmApiId','dmmAffiliateId']:[];
+    if(!keys.length)throw new Error('来源无效');
+    if(keys.some(key=>typeof req[key]!=='string'||(req[key] as string).length>4096||/[\r\n]/.test(req[key] as string))||typeof req.remember!=='boolean')throw new Error('凭证格式无效');
+    const next:Credentials={...saved};
+    for(const key of keys){
+     if(key==='tmdbToken')next.tmdbToken=(req.tmdbToken as string).trim();
+     if(key==='dmmApiId')next.dmmApiId=(req.dmmApiId as string).trim();
+     if(key==='dmmAffiliateId')next.dmmAffiliateId=(req.dmmAffiliateId as string).trim();
+    }
+    if(req.remember){
+     if(!safeStorage.isEncryptionAvailable())throw new Error('安全存储不可用，请取消记住凭证后仅在本次会话使用');
+     const temp=secretFile+'.tmp';
+     fs.writeFileSync(temp,safeStorage.encryptString(JSON.stringify(next)),{mode:0o600});
+     fs.renameSync(temp,secretFile);
+     storage='encrypted';
+    }else{
+     if(fs.existsSync(secretFile))fs.unlinkSync(secretFile);
+     storage=Object.values(next).some(Boolean)?'session':'empty';
+    }
+    saved=next;
+    return snapshot();
+   }
+   if(req.op==='network-settings'){
+    if(engine.snapshot().tasks.some(task=>['searching','downloading'].includes(task.state)))throw new Error('请先暂停或完成正在请求的任务，再更改网络设置');
+    const next=parseNetwork(input);
+    await applyNetworkRef(next);
+    const temp=networkFile+'.tmp';
+    fs.writeFileSync(temp,JSON.stringify(next),{mode:0o600});
+    fs.renameSync(temp,networkFile);
+    network=next;
+    return snapshot();
+   }
+   if(req.op==='network-test'){
+    if(typeof req.provider!=='string'||!Object.hasOwn(TEST_URLS,req.provider))throw new Error('不支持此网络检查来源');
+    const url=TEST_URLS[req.provider];
+    const start=Date.now();
+    const response=await requestFn(new URL(url),{method:'HEAD',signal:new AbortController().signal},4096);
+    return {networkTest:{provider:req.provider,status:response.status,elapsedMs:Date.now()-start,mode:network.mode}};
+   }
+  }
+  const result=await engine.invoke(input);
+  return 'records' in result?{...result,network}:result;
+ });
+
+ return ()=>{
+  ipcMain.removeHandler('cinema:scraper');
+  if(engine)void engine.close().catch(()=>{});
+ };
+}

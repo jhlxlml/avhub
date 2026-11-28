@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLivePlaylistItem,bindLiveCatalog,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,mergeLiveCatalog,parseLiveFileActions,playLive,readLive,removeLivePlaylistItem,removeLivePlaylistItems,renameLivePlaylist,reorderLivePlaylistItems,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,subscribeLivePlayback,type LiveFileActions,type LivePlaylist,type LiveRecycleRecord} from './LiveCatalog';
+import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,bindLiveCatalog,cancelLiveScan,chooseLiveFolder,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,removeLivePlaylistItem,removeLivePlaylistItems,renameLivePlaylist,reorderLivePlaylistItems,resumeLiveScan,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -15,6 +15,7 @@ export function useLiveStore(enabled:boolean){
  const [playlistMeta,setPlaylistMeta]=useState<LivePlaylist[]>([]);
  const [recycleRecords,setRecycleRecords]=useState<LiveRecycleRecord[]>([]);
  const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean}>>({});
+ const [scan,setScan]=useState<LiveScanStatus|null>(null);
  const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string}|null>(null);
  const playBusy=useRef(false);
 
@@ -36,11 +37,12 @@ export function useLiveStore(enabled:boolean){
   void (async()=>{
    try{
     await readLive('/api/health',controller.signal);
-    const [rootsRaw,mediaPage1,plRaw,recycleRaw]=await Promise.all([
+    const [rootsRaw,mediaPage1,plRaw,recycleRaw,scanRaw]=await Promise.all([
      readLive('/api/roots',controller.signal),
      readLive('/api/media?page=1&page_size=120&sort=added',controller.signal),
      readLive('/api/playlists',controller.signal),
      readLive('/api/recycle-records?page=1',controller.signal),
+     readLive('/api/scan',controller.signal).catch(()=>null),
     ]);
     const parsedRoots=liveRoots(rootsRaw);
     setRoots(parsedRoots);
@@ -49,12 +51,8 @@ export function useLiveStore(enabled:boolean){
      if(perms&&typeof perms==='object'&&!Array.isArray(perms))setRootPerms(perms as Record<string,{rename:boolean;recycle:boolean}>);
     }
     const first=livePage(mediaPage1);
-    const allRaw=[...first.items];
-    for(let p=2;p<=Math.min(first.pages,5);p++){
-     const next=livePage(await readLive(`/api/media?page=${p}&page_size=120&sort=added`,controller.signal));
-     allRaw.push(...next.items);
-    }
-    setItems(allRaw.map(adaptLiveMedia));
+    setItems(first.items.map(adaptLiveMedia));
+    if(scanRaw)setScan(liveScanStatus(scanRaw));
     const pls=livePlaylists(plRaw);
     setPlaylistMeta(pls);
     const plDetails=await Promise.all(pls.map(async pl=>{
@@ -74,7 +72,7 @@ export function useLiveStore(enabled:boolean){
  },[enabled,revision]);
 
  const syncItem=useCallback((updated:Media)=>{
-  setItems(prev=>prev.map(item=>item.id===updated.id?updated:item));
+  setItems(prev=>prev.some(item=>item.id===updated.id)?prev.map(item=>item.id===updated.id?updated:item):[...prev,updated]);
  },[]);
 
  const loadDetail=useCallback(async(mediaId:number,signal:AbortSignal)=>{
@@ -177,5 +175,55 @@ export function useLiveStore(enabled:boolean){
   return parseLiveFileActions(await readLive(`/api/media/${mediaId}/file-actions`,new AbortController().signal));
  },[]);
 
- return {ready,error,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,playback,setPlayback,reload,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions};
+ const activeScan=scan?.status==='running'||scan?.status==='paused';
+ useEffect(()=>{
+  if(!enabled||!activeScan)return;
+  const timer=setInterval(()=>{
+   const controller=new AbortController();
+   void readLive('/api/scan',controller.signal).then(raw=>{
+    const next=liveScanStatus(raw);
+    setScan(next);
+    if(next.status!=='running'&&next.status!=='paused')reload();
+   }).catch(()=>{});
+  },1200);
+  return ()=>clearInterval(timer);
+ },[enabled,activeScan,reload]);
+
+ const refreshScan=useCallback(async()=>{
+  const raw=await readLive('/api/scan',new AbortController().signal);
+  setScan(liveScanStatus(raw));
+ },[]);
+
+ const addRoot=useCallback(async()=>{
+  const selected=await chooseLiveFolder();
+  if(!selected)return null;
+  const created=await addLiveRoot(selected);
+  reload();
+  return created;
+ },[reload]);
+
+ const startScan=useCallback(async(rootId?:number)=>{
+  await startLiveScan(rootId);
+  await refreshScan();
+ },[refreshScan]);
+
+ const pauseScan=useCallback(async()=>{
+  await pauseLiveScan();
+  await refreshScan();
+ },[refreshScan]);
+
+ const resumeScan=useCallback(async()=>{
+  await resumeLiveScan();
+  await refreshScan();
+ },[refreshScan]);
+
+ const cancelScan=useCallback(async()=>{
+  await cancelLiveScan();
+  await refreshScan();
+  reload();
+ },[refreshScan,reload]);
+
+ const queryMedia=useCallback((params:LiveMediaQuery,signal:AbortSignal)=>queryLiveMedia(params,signal),[]);
+
+ return {ready,error,revision,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia};
 }
