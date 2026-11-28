@@ -9,7 +9,7 @@ import type {MediaActions} from './Library';
 const autoSyncedCovers=new Set<number>();
 const skippedAutoCovers=new Set<number>();
 export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onScrape,onEdit,onEpisode,onWatched,onRating,onBind,onFileAction,onClearHistory,onResetCover,onSyncCover,onLiveScrape,onPlayNext,readOnly=false,showLocalHeader=false}:{media:Media;privacy:boolean;actions:MediaActions;back:()=>void;onActor:(a:Actor)=>void;onBrowse:(q:string)=>void;onScrape:()=>void;onEdit:()=>void;onEpisode:(id:string,watched:boolean)=>void;onWatched?:(m:Media)=>void;onRating?:(m:Media,rating:number|null)=>void;onBind?:(m:Media)=>void;onFileAction?:(m:Media)=>void;onClearHistory?:(m:Media)=>void;onResetCover?:(m:Media)=>void;onSyncCover?:(m:Media,dataUrl:string)=>void;onLiveScrape?:(m:Media)=>void;onPlayNext?:(m:Media)=>void;readOnly?:boolean;showLocalHeader?:boolean}){
- const m=useLiveArtwork(rawMedia);
+ const m=useLiveArtwork(rawMedia,true);
  const [tab,setTab]=useState('overview'),[season,setSeason]=useState(m.mediaType==='series'||m.mediaType==='anime'?m.seasons[0]?.number??1:1),[part,setPart]=useState(0),[image,setImage]=useState(''),[fullOverview,setFullOverview]=useState(false);
  const live=m.dataOrigin==='live';
  const [isLandscapeArt,setIsLandscapeArt]=useState(live);
