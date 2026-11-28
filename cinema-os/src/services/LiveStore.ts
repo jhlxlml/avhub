@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,bindLiveCatalog,cancelLiveScan,chooseLiveFolder,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,removeLivePlaylistItem,removeLivePlaylistItems,renameLivePlaylist,reorderLivePlaylistItems,resumeLiveScan,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,bindLiveCatalog,cancelLiveScan,chooseLiveFolder,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,listLiveFolders,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,removeLivePlaylistItem,removeLivePlaylistItems,renameLivePlaylist,reorderLivePlaylistItems,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -224,6 +224,13 @@ export function useLiveStore(enabled:boolean){
  },[refreshScan,reload]);
 
  const queryMedia=useCallback((params:LiveMediaQuery,signal:AbortSignal)=>queryLiveMedia(params,signal),[]);
+ const listFolders=useCallback((rootId:number,folder:string,signal:AbortSignal)=>listLiveFolders(rootId,folder,signal),[]);
+ const setCover=useCallback(async(mediaId:number,dataUrl:string)=>{
+  const updated=await setLiveCover(mediaId,dataUrl);
+  syncItem(updated);
+  reload();
+  return updated;
+ },[syncItem,reload]);
 
- return {ready,error,revision,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia};
+ return {ready,error,revision,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }

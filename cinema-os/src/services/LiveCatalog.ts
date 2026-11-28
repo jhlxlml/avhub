@@ -157,7 +157,7 @@ export function liveScanStatus(value:unknown):LiveScanStatus{
  const row=object(value);
  return {status:text(row.status)||'idle',phase:text(row.phase),scanned:number(row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:number(row.errors),message:text(row.message),current_file:text(row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
 }
-export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';page:number;page_size:number;sort:string};
+export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
 export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  const search=new URLSearchParams({page:String(params.page),page_size:String(params.page_size),sort:params.sort});
  if(params.q)search.set('q',params.q);
@@ -168,9 +168,21 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  if(params.format_ext)search.set('format_ext',params.format_ext);
  if(params.duration_band)search.set('duration_band',params.duration_band);
  if(params.resolution)search.set('resolution',params.resolution);
+ if(params.root_id!==undefined){
+  search.set('root_id',String(params.root_id));
+  if(params.folder)search.set('folder',params.folder);
+  if(params.recursive===false)search.set('recursive','false');
+ }
  const parsed=livePage(await readLive(`/api/media?${search.toString()}`,signal));
  return {items:parsed.items.map(adaptLiveMedia),total:parsed.total,page:parsed.page,pages:parsed.pages};
 }
+export async function listLiveFolders(rootId:number,folder:string,signal:AbortSignal){
+ const search=new URLSearchParams({page:'1',page_size:'48'});
+ if(folder)search.set('folder',folder);
+ return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
+}
+export async function setLiveCover(mediaId:number,dataUrl:string){return adaptLiveMedia(await mutateLive('PUT',`/api/media/${mediaId}/cover`,{dataUrl}));}
+export async function resetLiveCover(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/cover`));}
 export function mergeLiveCatalog(media:Media,rawCatalog:unknown):Media{
  const cat=object(rawCatalog);
  const sourceIdentity=cat.source_identity==null?undefined:text(cat.source_identity);

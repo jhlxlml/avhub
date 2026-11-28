@@ -23,6 +23,11 @@ try{
  page.setDefaultTimeout(15000);
  const nav=async(name)=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
  await expect(page.locator('.hero')).toBeVisible({timeout:15000});
+ await expect(page.locator('.feature-artwork-error')).toHaveCount(0);
+ if(await page.locator('.feature-hero').count()){
+  await expect(page.locator('.feature-hero')).toHaveAttribute('style',/data:image\/jpeg;base64,/);
+  await expect(page.locator('.feature-thumbnail img').first()).toHaveAttribute('src',/^data:image\/jpeg;base64,/);
+ }
  assert.equal(await page.evaluate(()=>typeof window.avhubDesktop),'undefined');
  report.security=await app.evaluate(({BrowserWindow})=>{const preferences=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {contextIsolation:preferences.contextIsolation,nodeIntegration:preferences.nodeIntegration,sandbox:preferences.sandbox};});
  assert.deepEqual(report.security,{contextIsolation:true,nodeIntegration:false,sandbox:true});
@@ -44,7 +49,8 @@ try{
  await shot(page,'03-live-detail.png');await page.getByRole('button',{name:'返回浏览',exact:true}).click();
 
  await nav('我的片单');await expect(page.getByRole('button',{name:'新建片单',exact:true})).toBeVisible();
- await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();
+ await nav('刮削中心');await expect(page.getByRole('button',{name:'独立目录',exact:true})).toBeVisible();await expect(page.getByRole('navigation',{name:'主导航'})).toBeVisible();
+ await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();await expect(page.getByRole('button',{name:'添加媒体目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'扫描全部目录',exact:true})).toBeVisible();
  await nav('全部媒体');await page.getByRole('button',{name:'一键清除',exact:true}).click();
  await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setContentSize(608,400);});await shot(page,'04-live-compact.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 
@@ -60,7 +66,10 @@ try{
    window.cinemaReadOnly.mutate('DELETE','/api/media/1').then(()=>false,()=>true),
    window.cinemaReadOnly.mutate('PATCH','/api/media/1',{title:'blocked'}).then(()=>false,()=>true),
    window.cinemaReadOnly.mutate('POST','/api/file-operations/preview',{}).then(()=>false,()=>true),
+   window.cinemaReadOnly.mutate('PUT','/api/media/1/cover',{dataUrl:'https://example.com/x.jpg'}).then(()=>false,()=>true),
   ]);
+  const scanState=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/scan');
+  const folderPage=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/roots/1/folders?page=1&page_size=48');
   const before=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/media/1');
   await window.cinemaReadOnly.mutate('PUT','/api/media/1/favorite',{favorite:!before.favorite});
   await window.cinemaReadOnly.mutate('PATCH','/api/media/1',{rating:5});
@@ -76,9 +85,9 @@ try{
   const catBefore=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/media/1/catalog');
   await window.cinemaReadOnly.mutate('PUT','/api/media/1/catalog/bind',{media_type:'movie',year:2025,overview:'C7-3 bound overview'});
   const catAfter=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/media/1/catalog');
-  return {blocked:blocked.every(Boolean),toggled:after.favorite!==before.favorite,rated:after.rating===5,playlistId:pl.id,hasRecords:Array.isArray(records.items),denied,bound:!catBefore.bound&&catAfter.bound&&catAfter.year===2025};
+  return {blocked:blocked.every(Boolean),toggled:after.favorite!==before.favorite,rated:after.rating===5,playlistId:pl.id,hasRecords:Array.isArray(records.items),hasScan:scanState===null||typeof scanState.status==='string',hasFolders:Array.isArray(folderPage.items),denied,bound:!catBefore.bound&&catAfter.bound&&catAfter.year===2025};
  });
- assert.ok(mutated.blocked&&mutated.toggled&&mutated.rated&&mutated.playlistId>0&&mutated.hasRecords&&mutated.denied&&mutated.bound);
+ assert.ok(mutated.blocked&&mutated.toggled&&mutated.rated&&mutated.playlistId>0&&mutated.hasRecords&&mutated.hasScan&&mutated.hasFolders&&mutated.denied&&mutated.bound);
  assert.deepEqual(errors,[]);report.status='passed';
 }catch(error){report.status='failed';report.failure=String(error);try{report.bodyText=await app.windows()[0].locator('body').innerText({timeout:2000});}catch(e){report.bodyTextError=String(e);}throw error;}
 finally{

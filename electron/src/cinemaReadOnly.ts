@@ -29,6 +29,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   const body=(input as {body?:unknown}).body;
   const isObject=(v:unknown):v is Record<string,unknown>=>Boolean(v)&&typeof v==='object'&&!Array.isArray(v);
   let payload:string|undefined;
+  let binaryPayload:Buffer|undefined;
+  let contentType:string|undefined;
   if(method==='PUT'&&/^\/api\/media\/[1-9]\d*\/favorite$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.favorite!=='boolean'||Object.keys(body).length!==1)throw new Error('收藏参数无效');
    payload=JSON.stringify({favorite:body.favorite});
@@ -60,6 +62,15 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='PUT'&&/^\/api\/media\/[1-9]\d*\/catalog\/bind$/.test(url.pathname)&&url.search===''){
    if(!isObject(body))throw new Error('元数据绑定参数无效');
    payload=JSON.stringify(body);
+  }else if(method==='PUT'&&/^\/api\/media\/[1-9]\d*\/cover$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||typeof body.dataUrl!=='string'||Object.keys(body).length!==1)throw new Error('封面参数无效');
+   const match=/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(body.dataUrl);
+   if(!match)throw new Error('封面仅支持 JPEG/PNG 图片');
+   const bytes=Buffer.from(match[2],'base64');
+   if(!bytes.length||bytes.length>8*1024*1024)throw new Error('封面图片不能超过 8 MB');
+   contentType=match[1];binaryPayload=bytes;
+  }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/cover$/.test(url.pathname)&&url.search===''&&body===undefined){
+   payload=undefined;
   }else if(method==='POST'&&url.pathname==='/api/roots'&&url.search===''){
    if(!isObject(body)||typeof body.path!=='string'||!body.path.trim()||body.path.length>4096||Object.keys(body).length!==1)throw new Error('媒体目录路径无效');
    payload=JSON.stringify({path:body.path.trim()});
@@ -72,7 +83,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else{
    throw new Error('此写入接口不在白名单中');
   }
-  const response=await fetch(url,{method,headers:{'X-AVHub-Token':token,...(payload!==undefined?{'Content-Type':'application/json'}:{})},body:payload,redirect:'error',signal:AbortSignal.timeout(15000)});
+  const response=await fetch(url,{method,headers:{'X-AVHub-Token':token,...(binaryPayload?{'Content-Type':contentType!}:payload!==undefined?{'Content-Type':'application/json'}:{})},body:binaryPayload?new Uint8Array(binaryPayload):payload,redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!response.ok){
    let detail=`操作失败（${response.status}）`;
    try{const err=await response.json() as {detail?:unknown};if(typeof err.detail==='string'&&err.detail)detail=err.detail;}catch{}
