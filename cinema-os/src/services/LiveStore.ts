@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -14,7 +14,7 @@ export function useLiveStore(enabled:boolean,autoNext=false){
  const [homeFavorites,setHomeFavorites]=useState<Media[]>([]);
  const [homeHistory,setHomeHistory]=useState<Media[]>([]);
  const [actors,setActors]=useState<LiveActor[]>([]);
- const [facets,setFacets]=useState<LiveFacets>({formats:[],genres:[],makers:[],labels:[],actors:[]});
+ const [facets,setFacets]=useState<LiveFacets>({formats:[],genres:[],makers:[],labels:[],series:[],actors:[]});
  const [roots,setRoots]=useState<LiveRoot[]>([]);
  const [playlists,setPlaylists]=useState<Playlist[]>([]);
  const [playlistItems,setPlaylistItems]=useState<Media[]>([]);
@@ -24,12 +24,13 @@ export function useLiveStore(enabled:boolean,autoNext=false){
  const [scan,setScan]=useState<LiveScanStatus|null>(null);
  const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string}|null>(null);
  const playBusy=useRef(false);
+ const playQueueRef=useRef<Media[]>([]);
  const autoNextRef=useRef(autoNext);
  autoNextRef.current=autoNext;
 
  const reload=useCallback(()=>setRevision(v=>v+1),[]);
 
- const startPlay=useCallback(async(media:Media)=>{
+ const launchPlay=useCallback(async(media:Media)=>{
   const native=media.nativeData;if(!native||playBusy.current)return;
   playBusy.current=true;
   const start=!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
@@ -43,6 +44,17 @@ export function useLiveStore(enabled:boolean,autoNext=false){
   }finally{playBusy.current=false;}
  },[playback]);
 
+ const startPlay=useCallback(async(media:Media)=>{
+  playQueueRef.current=[];
+  await launchPlay(media);
+ },[launchPlay]);
+
+ const startPlayQueue=useCallback(async(queue:Media[])=>{
+  if(!queue.length)return;
+  playQueueRef.current=queue;
+  await launchPlay(queue[0]);
+ },[launchPlay]);
+
  useEffect(()=>{
   if(!enabled)return;
   return subscribeLivePlayback({
@@ -51,12 +63,23 @@ export function useLiveStore(enabled:boolean,autoNext=false){
    onClosed:payload=>{
     setPlayback(null);
     reload();
-    if(autoNextRef.current&&payload.ended===true&&typeof payload.mediaId==='number'&&Number.isSafeInteger(payload.mediaId)){
-     void getNextLiveEpisode(payload.mediaId,new AbortController().signal).then(next=>{if(next)void startPlay(next);}).catch(()=>{});
+    if(payload.ended===true&&typeof payload.mediaId==='number'&&Number.isSafeInteger(payload.mediaId)){
+     const queue=playQueueRef.current;
+     const idx=queue.findIndex(item=>item.nativeData?.mediaId===payload.mediaId);
+     if(idx>=0&&idx+1<queue.length){
+      void launchPlay(queue[idx+1]);
+      return;
+     }
+     playQueueRef.current=[];
+     if(autoNextRef.current){
+      void getNextLiveEpisode(payload.mediaId,new AbortController().signal).then(next=>{if(next)void launchPlay(next);}).catch(()=>{});
+     }
+    }else if(payload.ended!==true){
+     playQueueRef.current=[];
     }
    },
   });
- },[enabled,reload,startPlay]);
+ },[enabled,reload,launchPlay]);
 
  useEffect(()=>{
   if(!enabled)return;
@@ -72,7 +95,7 @@ export function useLiveStore(enabled:boolean,autoNext=false){
      readLive('/api/media?page=1&page_size=12&favorite=true&sort=added',controller.signal).catch(()=>null),
      readLive('/api/media?page=1&page_size=12&view=history&sort=recent',controller.signal).catch(()=>null),
      fetchLiveActors(controller.signal).catch(()=>[] as LiveActor[]),
-     fetchLiveFacets(controller.signal).catch(()=>({formats:[],genres:[],makers:[],labels:[],actors:[]})),
+     fetchLiveFacets(controller.signal).catch(()=>({formats:[],genres:[],makers:[],labels:[],series:[],actors:[]})),
      readLive('/api/playlists',controller.signal),
      readLive('/api/recycle-records?page=1',controller.signal),
      readLive('/api/scan',controller.signal).catch(()=>null),
@@ -300,7 +323,14 @@ export function useLiveStore(enabled:boolean,autoNext=false){
   if(!res.cancelled)reload();
   return res;
  },[reload]);
+ const addActorAlias=useCallback(async(actorId:number,alias:string)=>{
+  const res=await addLiveActorAlias(actorId,alias);
+  const aliases=Array.isArray(res.aliases)?res.aliases.filter((a):a is string=>typeof a==='string'):[];
+  setActors(prev=>prev.map(a=>a.id===`live:actor:${actorId}`?{...a,aliases}:a));
+  reload();
+  return aliases;
+ },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,playNext,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }

@@ -1741,7 +1741,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           kind: Literal['video','movie','episode'] | None = None,
           media_type: Literal['movie','series','anime','documentary','jav','other'] | None = None,
           metadata_status: Literal['matched','unmatched','conflict','failed'] | None = None,
-          genre: str = "", actor: str = "", maker: str = "", label: str = "", date_from: str = "",
+          genre: str = "", actor: str = "", maker: str = "", label: str = "", series: str = "", date_from: str = "",
           format_ext: str = "", watch_status: Literal['all','watched','unwatched'] = 'all',
           duration_band: Literal['short','medium','long'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
@@ -1774,6 +1774,8 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.maker=?)"; args.append(maker)
     if label:
         sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.label=?)"; args.append(label)
+    if series:
+        sql += " AND EXISTS (SELECT 1 FROM main.media_source_records sr WHERE sr.media_id=media.id AND json_extract(sr.fields_json,'$.seriesName')=?)"; args.append(series)
     if date_from:
         sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.release_date>=?)"; args.append(date_from)
     if view == "continue": sql += " AND progress>0 AND watched=0"
@@ -1823,7 +1825,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         # For a whole-library search, counting in physical row order avoids
         # random heap lookups through that index. Selective matches then sort a
         # small result set; broad matches retain indexed order and bounded LIMIT.
-        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not actor and not maker and not label and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution
+        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution
         count_sql = sql.replace('FROM media', 'FROM media NOT INDEXED', 1) if search_scan else sql
         matching_ids = None
         if search_scan:
@@ -2093,8 +2095,34 @@ def catalog_facets():
         genres = [r[0] for r in db.execute("SELECT DISTINCT j.value FROM media m, json_each(m.tags) j WHERE m.missing=0 AND j.value!='' ORDER BY j.value LIMIT 200").fetchall()]
         makers = [r[0] for r in db.execute("SELECT DISTINCT c.maker FROM media_catalog_meta c JOIN media m ON m.id=c.media_id WHERE m.missing=0 AND c.maker!='' ORDER BY c.maker LIMIT 200").fetchall()]
         labels = [r[0] for r in db.execute("SELECT DISTINCT c.label FROM media_catalog_meta c JOIN media m ON m.id=c.media_id WHERE m.missing=0 AND c.label!='' ORDER BY c.label LIMIT 200").fetchall()]
+        series = [r[0] for r in db.execute("SELECT DISTINCT json_extract(sr.fields_json,'$.seriesName') AS s FROM media_source_records sr JOIN media m ON m.id=sr.media_id WHERE m.missing=0 AND s IS NOT NULL AND s!='' ORDER BY s LIMIT 200").fetchall()]
         actors = [r[0] for r in db.execute("SELECT DISTINCT a.name FROM actors a JOIN media_actors ma ON ma.actor_id=a.id JOIN media m ON m.id=ma.media_id WHERE m.missing=0 ORDER BY a.name LIMIT 300").fetchall()]
-        return {'formats': formats, 'genres': genres, 'makers': makers, 'labels': labels, 'actors': actors}
+        return {'formats': formats, 'genres': genres, 'makers': makers, 'labels': labels, 'series': series, 'actors': actors}
+
+
+class ActorAliasInput(BaseModel):
+    alias: str = Field(..., min_length=1, max_length=60)
+
+
+@app.post('/api/catalog/actors/{actor_id}/aliases')
+def add_actor_alias(actor_id: int, body: ActorAliasInput):
+    clean = body.alias.strip()
+    if not clean:
+        raise HTTPException(400, '别名不能为空')
+    with connection() as db:
+        row = db.execute('SELECT id, name, aliases_json FROM actors WHERE id=?', (actor_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, '演员不存在')
+        try:
+            aliases = json.loads(row['aliases_json'] or '[]')
+        except Exception:
+            aliases = []
+        if not isinstance(aliases, list):
+            aliases = []
+        if clean != row['name'] and clean not in aliases:
+            aliases.append(clean)
+        db.execute('UPDATE actors SET aliases_json=?, updated_at=? WHERE id=?', (json.dumps(aliases, ensure_ascii=False), time.time(), actor_id))
+        return {'id': actor_id, 'aliases': aliases}
 
 
 @app.post('/api/library/batch')
@@ -2479,6 +2507,45 @@ def get_thumb(media_id: int, v: str | None = None, request: Request = None):
         headers=thumbnail_headers(thumbnail_cache_policy(v,row['updated_at']),info)
         if thumbnail_unchanged(request,headers):return Response(status_code=304,headers=headers)
         return artwork_readers.PinnedArtworkResponse(path, media_type='image/jpeg', headers=headers,stat_result=info)
+
+
+@app.get("/thumbs/{media_id}/hd")
+def get_thumb_hd(media_id: int, v: str | None = None, request: Request = None):
+    with read_connection() as db:
+        row = db.execute("SELECT path,duration,missing,custom_cover,updated_at FROM media WHERE id=?", (media_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, '视频不存在', headers={'Cache-Control':'no-store'})
+    if row['custom_cover']:
+        return get_thumb(media_id, v=v, request=request)
+    hd_path = THUMBS / f"{media_id}.hd.jpg"
+    if not valid_thumbnail(hd_path) and not row['missing'] and row['path'] and Path(row['path']).is_file():
+        duration = float(row['duration'] or 0)
+        seek = max(0, min(duration * .12, 60, max(0, duration - .05))) if duration > 0 else 0
+        try:
+            handle, name = tempfile.mkstemp(prefix=f'{media_id}-hd-', suffix='.jpg', dir=THUMBS)
+            os.close(handle)
+            temp = Path(name)
+            try:
+                cmd = [executable("ffmpeg"), "-v", "error", "-nostdin", "-y", "-ss", str(seek), "-i", str(row['path']), "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", str(temp)]
+                scan_process(cmd, 15, None)
+                if valid_thumbnail(temp):
+                    temp.replace(hd_path)
+            finally:
+                if temp.exists():
+                    temp.unlink(missing_ok=True)
+        except Exception:
+            pass
+    if valid_thumbnail(hd_path):
+        with artwork_readers.lock:
+            try:
+                info = hd_path.stat()
+            except OSError:
+                return get_thumb(media_id, v=v, request=request)
+            headers = thumbnail_headers(thumbnail_cache_policy(v, row['updated_at']), info)
+            if thumbnail_unchanged(request, headers):
+                return Response(status_code=304, headers=headers)
+            return artwork_readers.PinnedArtworkResponse(hd_path, media_type='image/jpeg', headers=headers, stat_result=info)
+    return get_thumb(media_id, v=v, request=request)
 
 @app.api_route("/media/{media_id}/file", methods=["GET", "HEAD"])
 def media_file(media_id: int):

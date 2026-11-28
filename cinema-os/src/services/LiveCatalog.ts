@@ -174,7 +174,7 @@ export function liveScanStatus(value:unknown):LiveScanStatus{
  const firstError=errorList.length&&errorList[0]&&typeof errorList[0]==='object'&&!Array.isArray(errorList[0])?text((errorList[0] as Record<string,unknown>).message):'';
  return {status:state,phase:text(row.phase)||state,scanned:number(row.processed??row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:errorCount,message:text(row.message)||firstError,current_file:text(row.current??row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
 }
-export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;actor?:string;maker?:string;label?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
+export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;actor?:string;maker?:string;label?:string;series?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
 export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  const search=new URLSearchParams({page:String(params.page),page_size:String(params.page_size),sort:params.sort});
  if(params.q)search.set('q',params.q);
@@ -186,6 +186,7 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  if(params.actor)search.set('actor',params.actor);
  if(params.maker)search.set('maker',params.maker);
  if(params.label)search.set('label',params.label);
+ if(params.series)search.set('series',params.series);
  if(params.date_from)search.set('date_from',params.date_from);
  if(params.favorite)search.set('favorite','true');
  if(params.watch_status&&params.watch_status!=='all')search.set('watch_status',params.watch_status);
@@ -201,7 +202,7 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  return {items:parsed.items.map(adaptLiveMedia),total:parsed.total,page:parsed.page,pages:parsed.pages};
 }
 export type LiveActor={id:string;name:string;category:'jav'|'general';aliases:string[];portrait:string;biography:string;sourceRecords:{provider:string;name:string}[];mediaCount:number};
-export type LiveFacets={formats:string[];genres:string[];makers:string[];labels:string[];actors:string[]};
+export type LiveFacets={formats:string[];genres:string[];makers:string[];labels:string[];series:string[];actors:string[]};
 export async function fetchLiveActors(signal:AbortSignal):Promise<LiveActor[]>{
  const raw=await readLive('/api/catalog/actors?limit=500',signal);
  if(!raw||typeof raw!=='object'||!Array.isArray((raw as {items?:unknown}).items))return [];
@@ -213,11 +214,14 @@ export async function fetchLiveActors(signal:AbortSignal):Promise<LiveActor[]>{
   return [{id:`live:actor:${String(r.id??name)}`,name,category:r.category==='jav'?'jav':'general',aliases:Array.isArray(r.aliases)?r.aliases.filter((a):a is string=>typeof a==='string'):[],portrait:typeof r.portrait==='string'?r.portrait:'',biography:typeof r.biography==='string'?r.biography:'',sourceRecords:[],mediaCount:typeof r.media_count==='number'?r.media_count:0}];
  });
 }
+export async function addLiveActorAlias(actorId:number,alias:string){
+ return object(await mutateLive('POST',`/api/catalog/actors/${actorId}/aliases`,{alias}));
+}
 export async function fetchLiveFacets(signal:AbortSignal):Promise<LiveFacets>{
  const raw=await readLive('/api/catalog/facets',signal);
  const arr=(v:unknown)=>Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];
  const obj=(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as Record<string,unknown>;
- return {formats:arr(obj.formats),genres:arr(obj.genres),makers:arr(obj.makers),labels:arr(obj.labels),actors:arr(obj.actors)};
+ return {formats:arr(obj.formats),genres:arr(obj.genres),makers:arr(obj.makers),labels:arr(obj.labels),series:arr(obj.series),actors:arr(obj.actors)};
 }
 export async function listLiveFolders(rootId:number,folder:string,signal:AbortSignal){
  const search=new URLSearchParams({page:'1',page_size:'48'});

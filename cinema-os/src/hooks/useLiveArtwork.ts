@@ -46,11 +46,12 @@ export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefine
   if(!url){setLoaded('');return;}
   setLoaded('');
   const controller=new AbortController();
-  void readLive(url,controller.signal).then(value=>{
+  const target=preferOriginal?url.replace(/(\?|$)/,'/hd$1'):url;
+  void readLive(target,controller.signal).then(value=>{
    if(typeof value==='string'&&value.startsWith('data:image/'))setLoaded(value);
   }).catch(()=>{});
   return ()=>controller.abort();
- },[media?.id,url]);
+ },[media?.id,url,preferOriginal]);
  if(!media)return media;
  const art=scraperArt||loaded;
  if(!art)return media;
