@@ -39,7 +39,7 @@ try{
  await page.getByRole('button',{name:'一键清除',exact:true}).click();await expect(page.locator('.library-meta')).toContainText('41');
  await nav('全部媒体');await page.getByRole('textbox',{name:'媒体搜索'}).fill('作品 001');await expect(page.locator('.media-card')).toHaveCount(1);await page.locator('.card-title').click();
  await expect(page.locator('.detail-hero h1')).toHaveText('作品 001');await expect(page.locator('.detail-summary-meta')).toContainText('我的评分：4/5');await expect(page.locator('.detail-summary-meta')).toContainText('90 分钟');
- await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'收藏',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'原生播放',exact:true})).toHaveCount(1);
  await page.getByRole('button',{name:'媒体文件',exact:true}).click();await expect(page.locator('.detail-tab-section')).toContainText('Owned 001.mkv');await expect(page.locator('.detail-tab-section')).not.toContainText('快照');
  await shot(page,'02-live-detail.png');await page.getByRole('button',{name:'返回浏览',exact:true}).click();
  await nav('全部媒体');await page.getByRole('button',{name:'一键清除',exact:true}).click();await page.getByRole('combobox',{name:'根目录',exact:true}).selectOption('1');await page.getByRole('button',{name:'目录',exact:true}).click();await page.getByRole('button',{name:/nested/}).click();await expect(page.locator('.media-card')).toHaveCount(3);await page.getByRole('checkbox',{name:'包含子目录'}).uncheck();await expect(page.locator('.library-meta')).toContainText('3');await page.getByRole('button',{name:'目录',exact:true}).click();await expect(page.locator('.live-directory')).toHaveCount(0);
@@ -64,8 +64,35 @@ try{
  await page.getByRole('textbox',{name:'媒体搜索'}).fill('作品 002');await expect(page.locator('.media-card')).toHaveCount(1);
  await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setContentSize(608,400);});await shot(page,'04-live-compact.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  requests.push(...await app.evaluate(()=>globalThis.cinemaTestReads));assert.ok(requests.every(request=>request.method==='GET'&&new URL(request.url).hostname==='127.0.0.1'));
+ // Verify C7-2 personal-state & playlist mutations + bridge allowlist, then restore fixture state.
+ const mutated=await page.evaluate(async()=>{
+  const blocked=await Promise.all([
+   window.cinemaReadOnly.mutate('DELETE','/api/media/1').then(()=>false,()=>true),
+   window.cinemaReadOnly.mutate('PATCH','/api/media/1',{title:'blocked'}).then(()=>false,()=>true),
+   window.cinemaReadOnly.mutate('POST','/api/file-operations/preview',{}).then(()=>false,()=>true),
+  ]);
+  const before=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/media/1');
+  await window.cinemaReadOnly.mutate('PUT','/api/media/1/favorite',{favorite:!before.favorite});
+  await window.cinemaReadOnly.mutate('PATCH','/api/media/1',{rating:5});
+  const pl=await window.cinemaReadOnly.mutate('POST','/api/playlists',{name:'C7-2 临时片单',media_id:1});
+  const after=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/media/1');
+  await window.cinemaReadOnly.mutate('DELETE',`/api/playlists/${pl.id}`);
+  await window.cinemaReadOnly.mutate('PUT','/api/media/1/favorite',{favorite:Boolean(before.favorite)});
+  await window.cinemaReadOnly.mutate('PATCH','/api/media/1',{rating:before.rating??null});
+  return {blocked:blocked.every(Boolean),toggled:after.favorite!==before.favorite,rated:after.rating===5,playlistId:pl.id};
+ });
+ assert.ok(mutated.blocked&&mutated.toggled&&mutated.rated&&mutated.playlistId>0);
+ const fileCheck=await page.evaluate(async()=>{
+  const records=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/recycle-records?page=1');
+  const denied=await window.cinemaReadOnly.fileOp({action:'recycle',id:1}).then(()=>false,()=>true);
+  const catBefore=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/media/1/catalog');
+  await window.cinemaReadOnly.mutate('PUT','/api/media/1/catalog/bind',{media_type:'movie',year:2025,overview:'C7-3 bound overview'});
+  const catAfter=await window.cinemaReadOnly.read(crypto.randomUUID(),'/api/media/1/catalog');
+  return {hasRecords:Array.isArray(records.items),denied,bound:!catBefore.bound&&catAfter.bound&&catAfter.year===2025};
+ });
+ assert.ok(fileCheck.hasRecords&&fileCheck.denied&&fileCheck.bound);
  assert.deepEqual(errors,[]);report.status='passed';
-}catch(error){report.status='failed';report.failure=String(error);throw error;}
+}catch(error){report.status='failed';report.failure=String(error);try{report.bodyText=await app.windows()[0].locator('body').innerText({timeout:2000});}catch(e){report.bodyTextError=String(e);}throw error;}
 finally{
  const closed=app.waitForEvent('close',{timeout:20000});await app.evaluate(({app})=>{setTimeout(()=>app.quit(),0);});await closed;
  const checked=spawnSync(process.env.AVHUB_PYTHON||'python',['-c',"import sqlite3,json,sys; db=sqlite3.connect(sys.argv[1]); db.row_factory=sqlite3.Row; print(json.dumps([dict(row) for row in db.execute('SELECT id,path,title,kind,series_id,favorite,rating,progress,watched,last_played FROM media ORDER BY id')]))",path.join(data,'library.db')],{cwd:root,env,windowsHide:true,encoding:'utf8'});

@@ -263,6 +263,9 @@ function recycleError(error:unknown):string {
 }
 ipcMain.handle('avhub:file-operation',async(event,input:unknown)=>{
   trustedWindow(event);
+  return executeFileOperation(input);
+});
+async function executeFileOperation(input:unknown){
   const cancellation=input as {action?:unknown;requestId?:unknown}|null;
   if(cancellation?.action==='cancel-preview'){
     if(typeof cancellation.requestId!=='string'||!/^[a-f0-9]{32}$/.test(cancellation.requestId))throw new Error('预检请求标识无效');
@@ -332,7 +335,7 @@ ipcMain.handle('avhub:file-operation',async(event,input:unknown)=>{
     const completed=await call(`/api/file-operations/${operation.id}/result`,{success:true});
     return {...completed,operation_id:operation.id};
   } finally {if(filePreviewRequest===preview)filePreviewRequest=null;fileActionBusy=false;}
-});
+}
 
 ipcMain.handle('avhub:screenshot-action',async(event,id:unknown,action:unknown)=>{
   trustedWindow(event);
@@ -516,7 +519,7 @@ async function waitForBackend(child: ChildProcess): Promise<void> {
 
 function createWindow(): BrowserWindow {
   const url = `http://127.0.0.1:${backendPort}`;
-  if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken);
+  if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input));
   const allowedOrigin = new URL(url).origin;
   const initial=initialLibraryWindow(screen.getPrimaryDisplay().workArea);
   const window = new BrowserWindow({

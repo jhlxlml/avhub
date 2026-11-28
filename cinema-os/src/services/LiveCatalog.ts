@@ -1,7 +1,21 @@
 import type {Media} from '../types/catalog';
 
 declare global {
- interface Window {cinemaReadOnly?:{read:(id:string,path:string)=>Promise<unknown>;cancel:(id:string)=>Promise<void>}}
+ interface Window {
+  cinemaReadOnly?:{
+   read:(id:string,path:string)=>Promise<unknown>;
+   mutate?:(method:string,path:string,body?:unknown)=>Promise<unknown>;
+   fileOp?:(input:unknown)=>Promise<unknown>;
+   cancel:(id:string)=>Promise<void>;
+   playbackStatus?:()=>Promise<unknown>;
+   play?:(mediaId:number,start?:number,paused?:boolean)=>Promise<unknown>;
+   showPlayback?:(session:string)=>Promise<unknown>;
+   closePlayback?:(session:string)=>Promise<unknown>;
+   onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
+   onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
+   onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
+  };
+ }
 }
 
 // Validation belongs here, where untyped service responses enter the UI.
@@ -74,4 +88,89 @@ export function liveSort(sort:string,direction:string){
  if(sort==='added'||sort==='recent')return direction==='asc'?`${sort}_asc`:sort;
  if(sort==='name')return direction==='asc'?'name':'name_desc';
  return `${sort}_${direction}`;
+}
+
+export async function playLive(mediaId:number,start=0,paused=false){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.play)throw new Error('原生播放桥接尚未就绪');
+ const result=object(await bridge.play(mediaId,start,paused));
+ return {session:text(result.session)};
+}
+export async function showLivePlayback(session:string){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.showPlayback)return;
+ await bridge.showPlayback(session);
+}
+export async function closeLivePlayback(session:string){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.closePlayback)return;
+ await bridge.closePlayback(session);
+}
+export type LivePlaylist={id:number;name:string;count:number;revision:number;created_at:number};
+export async function mutateLive(method:string,path:string,body?:unknown){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.mutate)throw new Error('个人状态写入桥接尚未就绪');
+ return bridge.mutate(method,path,body);
+}
+export function livePlaylists(value:unknown):LivePlaylist[]{
+ return array(value).map(item=>{const row=object(item);return {id:id(row.id),name:text(row.name),count:number(row.count),revision:number(row.revision),created_at:number(row.created_at)};});
+}
+export function livePlaylistDetail(value:unknown){
+ const row=object(value);
+ return {...livePage(value),id:id(row.id),name:text(row.name),revision:number(row.revision),count:number(row.count)};
+}
+export async function setLiveFavorite(mediaId:number,favorite:boolean){return adaptLiveMedia(await mutateLive('PUT',`/api/media/${mediaId}/favorite`,{favorite}));}
+export async function setLiveWatched(mediaId:number,watched:boolean){return adaptLiveMedia(await mutateLive('PUT',`/api/media/${mediaId}/watched`,{watched}));}
+export async function setLiveRating(mediaId:number,rating:number|null){return adaptLiveMedia(await mutateLive('PATCH',`/api/media/${mediaId}`,{rating}));}
+export async function createLivePlaylist(name:string,mediaId?:number){return object(await mutateLive('POST','/api/playlists',{name,...(mediaId!==undefined?{media_id:mediaId}:{})}));}
+export async function renameLivePlaylist(playlistId:number,name:string){return object(await mutateLive('PATCH',`/api/playlists/${playlistId}?compact=true`,{name}));}
+export async function deleteLivePlaylist(playlistId:number){return object(await mutateLive('DELETE',`/api/playlists/${playlistId}`));}
+export async function addLivePlaylistItem(playlistId:number,mediaId:number){return object(await mutateLive('POST',`/api/playlists/${playlistId}/items/${mediaId}?compact=true`));}
+export async function removeLivePlaylistItem(playlistId:number,mediaId:number,expectedRevision:number){return object(await mutateLive('DELETE',`/api/playlists/${playlistId}/items/${mediaId}?compact=true&expected_revision=${expectedRevision}`));}
+export type LiveRecycleRecord={id:string;title:string;source:string;status:string;can_restore:boolean};
+export function liveRecycleRecords(value:unknown){
+ const row=object(value);
+ return {...livePage(value),items:array(row.items).map(item=>{const rec=object(item);return {id:text(rec.id),title:text(rec.title),source:text(rec.source),status:text(rec.status),can_restore:Boolean(rec.can_restore)};})};
+}
+export async function fileOpLive(input:Record<string,unknown>){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.fileOp)throw new Error('文件操作桥接尚未就绪');
+ return object(await bridge.fileOp(input));
+}
+export function mergeLiveCatalog(media:Media,rawCatalog:unknown):Media{
+ const cat=object(rawCatalog);
+ const sourceIdentity=cat.source_identity==null?undefined:text(cat.source_identity);
+ const actors=array(cat.actors??[]).map(item=>{const a=object(item);return {id:text(a.id)||`actor:${text(a.name)}`,name:text(a.name),aliases:array(a.aliases??[]).map(text),category:(a.category==='jav'?'jav':'general') as 'jav'|'general',portrait:text(a.portrait),biography:text(a.biography),sourceRecords:[]};});
+ const sourceRecords=array(cat.source_records??[]).map(item=>{const r=object(item);return {provider:text(r.provider),externalId:text(r.externalId),updatedAt:text(r.updatedAt),fields:Object.fromEntries(Object.entries(object(r.fields??{})).map(([k,v])=>[k,text(v)])),raw:Object.fromEntries(Object.entries(object(r.raw??{})).map(([k,v])=>[k,text(v)]))};});
+ const fieldSources=Object.fromEntries(Object.entries(object(cat.field_sources??{})).map(([k,v])=>[k,text(v)]));
+ const manualEdits=Object.fromEntries(Object.entries(object(cat.manual_edits??{})).map(([k,v])=>[k,text(v)]));
+ if(!cat.bound)return {...media,nativeData:media.nativeData?{...media.nativeData,sourceIdentity}:media.nativeData,sourceRecords,fieldSources,manualEdits,cast:actors};
+ const mediaType=(['movie','series','anime','documentary','jav','other'].includes(text(cat.media_type))?text(cat.media_type):media.mediaType) as Media['mediaType'];
+ const metadataStatus=(['matched','unmatched','conflict','failed'].includes(text(cat.metadata_status))?text(cat.metadata_status):media.metadataStatus) as Media['metadataStatus'];
+ const base={...media,nativeData:media.nativeData?{...media.nativeData,sourceIdentity}:media.nativeData,metadataStatus,originalTitle:text(cat.original_title)||media.originalTitle,localizedTitle:text(cat.localized_title)||media.localizedTitle,year:number(cat.year)||media.year,overview:text(cat.overview)||media.overview,director:text(cat.director)||media.director,cast:actors,sourceRecords,fieldSources,manualEdits};
+ if(mediaType==='jav'){
+  return {...base,mediaType:'jav',number:text(cat.number),normalizedNumber:text(cat.normalized_number),contentId:text(cat.content_id),maker:text(cat.maker),label:text(cat.label),seriesName:'',actresses:actors,actorAliases:{},releaseDate:text(cat.release_date),studio:text(cat.studio),screenshots:[],subtitleInfo:[],partNumber:1,parts:[],trailer:null,nfo:'',cover:''};
+ }
+ if(mediaType==='series'||mediaType==='anime'){
+  return {...base,mediaType,englishTitle:text(cat.original_title),seasons:[]};
+ }
+ return {...base,mediaType};
+}
+export async function bindLiveCatalog(mediaId:number,payload:Record<string,unknown>){
+ return object(await mutateLive('PUT',`/api/media/${mediaId}/catalog/bind`,payload));
+}
+export type LiveFileActions={rename:boolean;recycle:boolean;reason:string;name:string;rename_reason:string;recycle_reason:string};
+export function parseLiveFileActions(value:unknown):LiveFileActions{
+ const row=object(value);
+ return {rename:Boolean(row.rename),recycle:Boolean(row.recycle),reason:text(row.reason),name:text(row.name),rename_reason:text(row.rename_reason),recycle_reason:text(row.recycle_reason)};
+}
+export function subscribeLivePlayback(handlers:{onState?:(value:Record<string,unknown>)=>void;onEvent?:(value:Record<string,unknown>)=>void;onClosed?:(value:Record<string,unknown>)=>void}){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge)return ()=>{};
+ const unsubscribers=[
+  bridge.onPlaybackState?.(value=>{if(value&&typeof value==='object'&&!Array.isArray(value))handlers.onState?.(value as Record<string,unknown>);}),
+  bridge.onPlaybackEvent?.(value=>{if(value&&typeof value==='object'&&!Array.isArray(value))handlers.onEvent?.(value as Record<string,unknown>);}),
+  bridge.onPlaybackClosed?.(value=>{if(value&&typeof value==='object'&&!Array.isArray(value))handlers.onClosed?.(value as Record<string,unknown>);}),
+ ].filter((fn):fn is ()=>void=>typeof fn==='function');
+ return ()=>unsubscribers.forEach(fn=>fn());
 }

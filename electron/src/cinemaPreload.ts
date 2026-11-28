@@ -1,6 +1,21 @@
 import {contextBridge,ipcRenderer} from 'electron';
 
+const subscribe=(channel:string,listener:(value:unknown)=>void)=>{
+ const wrapped=(_event:Electron.IpcRendererEvent,value:unknown)=>listener(value);
+ ipcRenderer.on(channel,wrapped);
+ return ()=>ipcRenderer.removeListener(channel,wrapped);
+};
+
 contextBridge.exposeInMainWorld('cinemaReadOnly',{
  read:(id:string,path:string):Promise<unknown>=>ipcRenderer.invoke('cinema:read',{id,path}),
+ mutate:(method:string,path:string,body?:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:mutate',{method,path,body}),
+ fileOp:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:file-op',input),
  cancel:(id:string):Promise<void>=>ipcRenderer.invoke('cinema:cancel',id),
+ playbackStatus:():Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'status'}),
+ play:(mediaId:number,start=0,paused=false):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused}),
+ showPlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'show',session}),
+ closePlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'close',session}),
+ onPlaybackState:(listener:(value:unknown)=>void)=>subscribe('avhub:native-state',listener),
+ onPlaybackEvent:(listener:(value:unknown)=>void)=>subscribe('avhub:native-event',listener),
+ onPlaybackClosed:(listener:(value:unknown)=>void)=>subscribe('avhub:native-closed',listener),
 });

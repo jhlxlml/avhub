@@ -3,27 +3,97 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
+type PlaybackBridge=(action:'status'|'open'|'close'|'show',input?:unknown)=>Promise<unknown>;
+type FileOpBridge=(input:unknown)=>Promise<unknown>;
+
 // A separate capability from avhubDesktop: no arbitrary URL, headers, method,
 // native command or source path crosses this bridge.
-export function cinemaReadOnlyWindow(root:string,origin:string,token:string){
+export function cinemaReadOnlyWindow(root:string,origin:string,token:string,playback?:PlaybackBridge,fileOp?:FileOpBridge){
  const entry=pathToFileURL(path.join(root,'cinema-os/dist/index.html')).href;
  const expected=JSON.parse(readFileSync(path.join(root,'app/build-info.json'),'utf8')) as {api_protocol:number;build_id:string};
  const window=new BrowserWindow({title:'AVHub · Cinema OS · 只读媒体库',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'cinema-read-only'}});
- const requests=new Map<string,AbortController>();
+ const requests=new Map<string,{controller:AbortController;cancelled:boolean}>();
  const trusted=(event:Electron.IpcMainInvokeEvent)=>{
   if(event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame||event.senderFrame.url!==entry)throw new Error('只读窗口来源无效');
  };
- ipcMain.handle('cinema:cancel',(event,id:unknown)=>{trusted(event);if(typeof id==='string')requests.get(id)?.abort();});
+ ipcMain.handle('cinema:cancel',(event,id:unknown)=>{trusted(event);const item=typeof id==='string'?requests.get(id):undefined;if(item){item.cancelled=true;item.controller.abort();}});
+ ipcMain.handle('cinema:mutate',async(event,input:unknown)=>{
+  trusted(event);
+  if(!input||typeof input!=='object'||!('method' in input)||typeof input.method!=='string'||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('写入请求无效');
+  const method=input.method.toUpperCase();
+  const url=new URL(input.path,origin);
+  if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password)throw new Error('此写入接口不在白名单中');
+  const body=(input as {body?:unknown}).body;
+  const isObject=(v:unknown):v is Record<string,unknown>=>Boolean(v)&&typeof v==='object'&&!Array.isArray(v);
+  let payload:string|undefined;
+  if(method==='PUT'&&/^\/api\/media\/[1-9]\d*\/favorite$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||typeof body.favorite!=='boolean'||Object.keys(body).length!==1)throw new Error('收藏参数无效');
+   payload=JSON.stringify({favorite:body.favorite});
+  }else if(method==='PUT'&&/^\/api\/media\/[1-9]\d*\/watched$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||typeof body.watched!=='boolean'||Object.keys(body).length!==1)throw new Error('观看状态参数无效');
+   payload=JSON.stringify({watched:body.watched});
+  }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/watched$/.test(url.pathname)&&url.search===''&&body===undefined){
+   payload=undefined;
+  }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||Object.keys(body).length!==1||!('rating' in body)||(body.rating!==null&&(typeof body.rating!=='number'||!Number.isInteger(body.rating)||body.rating<0||body.rating>5)))throw new Error('评分参数无效');
+   payload=JSON.stringify({rating:body.rating});
+  }else if(method==='POST'&&url.pathname==='/api/playlists'&&url.search===''){
+   if(!isObject(body)||typeof body.name!=='string'||!body.name.trim()||body.name.length>80)throw new Error('播放列表名称无效');
+   if(body.media_id!==undefined&&(typeof body.media_id!=='number'||!Number.isSafeInteger(body.media_id)||body.media_id<1))throw new Error('播放列表视频参数无效');
+   payload=JSON.stringify({name:body.name.trim(),...(body.media_id!==undefined?{media_id:body.media_id}:{})});
+  }else if(method==='PATCH'&&/^\/api\/playlists\/[1-9]\d*$/.test(url.pathname)&&Array.from(url.searchParams.keys()).every(k=>k==='compact')){
+   if(!isObject(body)||typeof body.name!=='string'||!body.name.trim()||body.name.length>80||Object.keys(body).length!==1)throw new Error('播放列表名称无效');
+   payload=JSON.stringify({name:body.name.trim()});
+  }else if(method==='DELETE'&&/^\/api\/playlists\/[1-9]\d*$/.test(url.pathname)&&url.search===''&&body===undefined){
+   payload=undefined;
+  }else if((method==='POST'||method==='DELETE')&&/^\/api\/playlists\/[1-9]\d*\/items\/[1-9]\d*$/.test(url.pathname)&&Array.from(url.searchParams.keys()).every(k=>['compact','expected_revision'].includes(k))&&body===undefined){
+   payload=undefined;
+  }else if(method==='PUT'&&/^\/api\/media\/[1-9]\d*\/catalog\/bind$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body))throw new Error('元数据绑定参数无效');
+   payload=JSON.stringify(body);
+  }else{
+   throw new Error('此写入接口不在白名单中');
+  }
+  const response=await fetch(url,{method,headers:{'X-AVHub-Token':token,...(payload!==undefined?{'Content-Type':'application/json'}:{})},body:payload,redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!response.ok){
+   let detail=`操作失败（${response.status}）`;
+   try{const err=await response.json() as {detail?:unknown};if(typeof err.detail==='string'&&err.detail)detail=err.detail;}catch{}
+   throw new Error(detail);
+  }
+  return response.json();
+ });
+ ipcMain.handle('cinema:file-op',async(event,input:unknown)=>{
+  trusted(event);
+  if(!fileOp)throw new Error('文件操作桥接尚未就绪');
+  return fileOp(input);
+ });
+ ipcMain.handle('cinema:playback',async(event,input:unknown)=>{
+  trusted(event);
+  if(!playback)throw new Error('原生播放桥接尚未就绪');
+  if(!input||typeof input!=='object'||!('action' in input)||typeof input.action!=='string')throw new Error('原生播放请求无效');
+  if(input.action==='status')return playback('status');
+  if(input.action==='open'){
+   const body=input as {mediaId?:unknown;start?:unknown;paused?:unknown};
+   if(!Number.isSafeInteger(body.mediaId)||Number(body.mediaId)<1||typeof body.start!=='number'||!Number.isFinite(body.start)||body.start<0||body.start>1e8||(body.paused!==undefined&&typeof body.paused!=='boolean'))throw new Error('原生播放参数无效');
+   return playback('open',{mediaId:body.mediaId,start:body.start,paused:body.paused===true});
+  }
+  if(input.action==='show'||input.action==='close'){
+   const session=(input as {session?:unknown}).session;
+   if(typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw new Error('原生播放会话无效');
+   return playback(input.action,session);
+  }
+  throw new Error('不支持的原生播放操作');
+ });
  ipcMain.handle('cinema:read',async(event,input:unknown)=>{
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/thumbs\/[1-9]\d*$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');
   if(requests.has(input.id))throw new Error('重复的读取请求');
-  const controller=new AbortController();requests.set(input.id,controller);
+  const controller=new AbortController(),entryState={controller,cancelled:false};requests.set(input.id,entryState);
   const timer=setTimeout(()=>controller.abort(),15000);
   try{
    const response=await fetch(url,{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:controller.signal});
@@ -39,6 +109,9 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string){
    const value:unknown=JSON.parse(bytes.toString('utf8'));
    if(url.pathname==='/api/health'&&(!value||typeof value!=='object'||!('api_protocol' in value)||value.api_protocol!==expected.api_protocol||!('build_id' in value)||value.build_id!==expected.build_id))throw new Error('本地服务版本不匹配，请重新构建并启动');
    return value;
+  }catch(error){
+   if(entryState.cancelled&&(controller.signal.aborted||(error instanceof Error&&error.name==='AbortError')))return undefined;
+   throw error;
   }finally{clearTimeout(timer);requests.delete(input.id);}
  });
  window.webContents.session.setPermissionCheckHandler(()=>false);
@@ -48,7 +121,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string){
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(controller=>controller.abort());requests.clear();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:cancel');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }

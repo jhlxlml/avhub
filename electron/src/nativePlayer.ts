@@ -13,9 +13,10 @@ import {ownedRendererExited} from './processLiveness';
 import {IndependentPlayer} from './independentPlayer';
 import {captureNativeFrame} from './nativeCapture';
 import {NativeRuntime} from './nativeRuntime';
+import {prepareNativeShaderCache} from './nativeShaderCache';
 
 type Dependencies={origin:()=>string;token:()=>string;runtime:()=>string;runtimeManifest?:()=>string|undefined;data:()=>string;main:()=>BrowserWindow|null;icon:()=>Electron.NativeImage;log:(text:string)=>void;mode:(value:{purePlayback?:boolean;alwaysOnTop?:boolean;videoAspectRatio?:number})=>unknown;windowAction:(value:string)=>unknown;settled:()=>Promise<void>;windowState:()=>{purePlayback:boolean;alwaysOnTop:boolean;maximized:boolean;fullScreen:boolean}};
-type Active={client:MpvClient;host:BaseWindow;overlay:BrowserWindow;mediaId:number;title:string;owner:string;closing:boolean;saveError:string;heartbeat:ReturnType<typeof setInterval>;persist:Promise<unknown>;pure:boolean;normal:Electron.Rectangle|null;normalMaximized:boolean;expanded:Electron.Rectangle|null;screenshotBusy:boolean;audioRevision:number;speedRevision:number;savedAudio:number;savedSpeed:number;publishTimer?:ReturnType<typeof setTimeout>;disposeWindows?:()=>void;subtitleAppearance:SubtitleAppearance;styleRevision:number;savedStyle:number;subtitlePicking:boolean;geometryGuardUntil:number;operations:Set<Promise<unknown>>};
+type Active={client:MpvClient;host:BaseWindow;overlay:BrowserWindow;mediaId:number;title:string;owner:string;shaderCache?:string;closing:boolean;saveError:string;heartbeat:ReturnType<typeof setInterval>;persist:Promise<unknown>;pure:boolean;normal:Electron.Rectangle|null;normalMaximized:boolean;expanded:Electron.Rectangle|null;screenshotBusy:boolean;audioRevision:number;speedRevision:number;savedAudio:number;savedSpeed:number;publishTimer?:ReturnType<typeof setTimeout>;disposeWindows?:()=>void;subtitleAppearance:SubtitleAppearance;styleRevision:number;savedStyle:number;subtitlePicking:boolean;geometryGuardUntil:number;operations:Set<Promise<unknown>>};
 const finite=(value:unknown,min:number,max:number)=>typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;
 
 /** mpv owns decoding only. AVHub owns windows, controls, source IDs, progress,
@@ -140,31 +141,38 @@ export class NativePlayer {
   }
   private async handleInvoke(event:IpcMainInvokeEvent,action:unknown,input:unknown){
     this.trusted(event);
+    return this.handleTrustedAction(BrowserWindow.fromWebContents(event.sender),action,input);
+  }
+  /** Main-process-only entrypoint for secondary trusted windows (e.g. Cinema OS). */
+  invokeTrusted(action:'status'|'open'|'close'|'show',input?:unknown){
+    return this.handleTrustedAction(this.deps.main(),action,input);
+  }
+  private async handleTrustedAction(sender:BrowserWindow|null,action:unknown,input:unknown){
     if(action==='status')return this.status();
     if(action==='appearance'){
-      if(BrowserWindow.fromWebContents(event.sender)!==this.deps.main())throw new Error('仅媒体库窗口可同步原生配色');
+      if(sender!==this.deps.main())throw new Error('仅媒体库窗口可同步原生配色');
       return this.independent.updateAppearance(input);
     }
     if(this.independent.hasSession&&action!=='open'){
-      if(BrowserWindow.fromWebContents(event.sender)!==this.deps.main())throw new Error('独立播放器仅接受媒体库操作');
+      if(sender!==this.deps.main())throw new Error('独立播放器仅接受媒体库操作');
       if(action==='recover'&&this.pendingOpen)throw new Error('原生播放正在启动，请稍后重试');
       return this.independent.invoke(action,input);
     }
     if(action==='recover'){
-      if(BrowserWindow.fromWebContents(event.sender)!==this.deps.main())throw new Error('仅媒体库窗口可以重试启动清理');
+      if(sender!==this.deps.main())throw new Error('仅媒体库窗口可以重试启动清理');
       if(this.pendingOpen||this.opening)throw new Error('原生播放正在启动，请稍后重试');
       if(this.active&&this.active!==this.failedStartup)throw new Error('当前原生会话仍在使用，请正常关闭播放器');
       try{await this.close(true);}catch(cleanup){throw startupFailure(this.failedStartupError??new Error('原生会话清理未完成'),cleanup);}return {ok:true};
     }
     if(action==='open'){
-      if(BrowserWindow.fromWebContents(event.sender)!==this.deps.main())throw new Error('仅媒体库窗口可以启动视频');
+      if(sender!==this.deps.main())throw new Error('仅媒体库窗口可以启动视频');
       const value=input as {mediaId?:unknown;start?:unknown;viewport?:unknown;paused?:unknown};
       if(!value||!Number.isSafeInteger(value.mediaId)||Number(value.mediaId)<=0||!finite(value.start,0,1e8)||value.paused!==undefined&&typeof value.paused!=='boolean')throw new Error('原生播放参数无效');
       if(this.pendingOpen||this.shuttingDown)throw new Error('原生播放器正在启动或关闭');
       if(this.active&&this.active!==this.failedStartup)throw new Error('请先关闭当前原生播放器');
       const rect=value.viewport===undefined?undefined:nativeViewport(value.viewport);
       const pending=(async()=>{
-        const runtime=await this.status(true);
+        const runtime=await this.status();
         if(!runtime.available)throw new Error(`${runtime.reason}；${app.isPackaged?'请使用包含完整 MPV 运行库的桌面包，或选择现有播放器，无需运行开发脚本':'可运行 npm run prepare:mpv 后重新检测'}`);
         // Retrying a failed startup must retry its retained cleanup first,
         // even if the user has since changed the preferred window mode.
@@ -180,16 +188,16 @@ export class NativePlayer {
     if(action==='snapshot')return this.view(active);
     if(action==='mouse-seek'){
       const request=input as {session?:unknown;direction?:unknown};
-      if(BrowserWindow.fromWebContents(event.sender)!==this.deps.main()||!this.embedded.has(active)||active.closing||!request||request.session!==active.client.session||!['back','forward'].includes(String(request.direction)))throw new Error('原生鼠标快捷键无效');
+      if(sender!==this.deps.main()||!this.embedded.has(active)||active.closing||!request||request.session!==active.client.session||!['back','forward'].includes(String(request.direction)))throw new Error('原生鼠标快捷键无效');
       active.overlay.webContents.send('avhub:mouse-seek',request.direction);return {ok:true};
     }
     if(action==='shortcut'){
       const request=input as {session?:unknown;code?:unknown;shiftKey?:unknown;repeat?:unknown};
-      if(BrowserWindow.fromWebContents(event.sender)!==this.deps.main()||!this.embedded.has(active)||active.closing||!request||request.session!==active.client.session||typeof request.code!=='string'||!['Space','KeyK','KeyJ','KeyL','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyM','KeyR','KeyC','KeyF','KeyW','KeyN','KeyP','Escape'].includes(request.code)||typeof request.shiftKey!=='boolean'||typeof request.repeat!=='boolean')throw new Error('原生播放快捷键无效');
+      if(sender!==this.deps.main()||!this.embedded.has(active)||active.closing||!request||request.session!==active.client.session||typeof request.code!=='string'||!['Space','KeyK','KeyJ','KeyL','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyM','KeyR','KeyC','KeyF','KeyW','KeyN','KeyP','Escape'].includes(request.code)||typeof request.shiftKey!=='boolean'||typeof request.repeat!=='boolean')throw new Error('原生播放快捷键无效');
       active.overlay.webContents.send('avhub:native-shortcut',{code:request.code,shiftKey:request.shiftKey,repeat:request.repeat});return {ok:true};
     }
     if(action==='layout'){
-      if(BrowserWindow.fromWebContents(event.sender)!==this.deps.main()||!input||typeof input!=='object'||(input as any).session!==active.client.session||!this.embedded.has(active)||active.closing)throw new Error('原生播放区域会话无效');
+      if(sender!==this.deps.main()||!input||typeof input!=='object'||(input as any).session!==active.client.session||!this.embedded.has(active)||active.closing)throw new Error('原生播放区域会话无效');
       this.embedded.set(active,nativeViewport((input as any).viewport));await this.embed(active);return {ok:true};
     }
     if(action==='show'){
@@ -213,7 +221,7 @@ export class NativePlayer {
       if(input!==active.client.session)throw new Error('原生播放会话已过期');
       await this.save(active,true);return {ok:true};
     }
-    this.trusted(event,true);
+    if(sender!==active.overlay)throw new Error('原生播放操作来源无效');
     if(!input||typeof input!=='object'||(input as {session?:unknown}).session!==active.client.session)throw new Error('原生播放会话已过期');
     const {value,inputAt}=input as {value?:unknown;inputAt?:unknown};
     const seekInputAt=finite(inputAt,Date.now()-30000,Date.now()+100)?Number(inputAt):null;
@@ -406,10 +414,12 @@ export class NativePlayer {
       // These independent reads must not serialize source reservation, window
       // setup and playback. Failed acquisition is still tombstoned in catch;
       // no process is retained and no old source read lease is reused.
-      const [source,prefs,memory]=await Promise.all([
+      const [source,prefs,memory,item,shaderCache]=await Promise.all([
         this.api(`/api/media/${mediaId}/native-read`,'POST',{owner}),
         this.api('/api/preferences'),
         this.api(`/api/media/${mediaId}/playback-state`) as Promise<MediaPlaybackState>,
+        this.api(`/api/media/${mediaId}`),
+        prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('native-shader-cache-unavailable');return undefined;}),
       ]);
       mark('metadataMs');
       const work=screen.getDisplayMatching(this.deps.main()!.getBounds()).workArea;
@@ -492,7 +502,7 @@ export class NativePlayer {
         if(client.snapshot.phase==='ready')ended=false;
         if(client.snapshot.phase==='ended'&&client.endReason==='natural'&&!ended){ended=true;this.deps.main()?.webContents.send('avhub:native-event',{session:client.session,kind:'ended'});}
       }},()=>{if(active)void this.close().catch(error=>this.deps.log(`native-close-failed ${error.message}`));});
-      active={client,host,overlay,mediaId,title:String(source.title),owner,closing:false,saveError:'',heartbeat:setInterval(()=>{if(active)this.heartbeat(active);},3000),persist:Promise.resolve(),pure:false,normal:null,normalMaximized:false,expanded:null,screenshotBusy:false,audioRevision:0,speedRevision:0,savedAudio:0,savedSpeed:0,subtitleAppearance:defaultSubtitleAppearance,styleRevision:0,savedStyle:0,subtitlePicking:false,geometryGuardUntil:Date.now()+300,operations:new Set(),disposeWindows:()=>{clearTimeout(embeddedTimer);embeddedMain?.removeListener('move',followMain);embeddedMain?.removeListener('resize',followMain);embeddedMain?.removeListener('restore',followMain);embeddedMain?.removeListener('minimize',hideEmbedded);embeddedMain?.removeListener('always-on-top-changed',pinEmbedded);embeddedMain?.removeListener('focus',focusEmbedded);screen.removeListener('display-metrics-changed',displayChanged);screen.removeListener('display-removed',displayChanged);}};
+      active={client,host,overlay,mediaId,title:String(source.title),owner,shaderCache,closing:false,saveError:'',heartbeat:setInterval(()=>{if(active)this.heartbeat(active);},3000),persist:Promise.resolve(),pure:false,normal:null,normalMaximized:false,expanded:null,screenshotBusy:false,audioRevision:0,speedRevision:0,savedAudio:0,savedSpeed:0,subtitleAppearance:defaultSubtitleAppearance,styleRevision:0,savedStyle:0,subtitlePicking:false,geometryGuardUntil:Date.now()+300,operations:new Set(),disposeWindows:()=>{clearTimeout(embeddedTimer);embeddedMain?.removeListener('move',followMain);embeddedMain?.removeListener('resize',followMain);embeddedMain?.removeListener('restore',followMain);embeddedMain?.removeListener('minimize',hideEmbedded);embeddedMain?.removeListener('always-on-top-changed',pinEmbedded);embeddedMain?.removeListener('focus',focusEmbedded);screen.removeListener('display-metrics-changed',displayChanged);screen.removeListener('display-removed',displayChanged);}};
       this.active=active;
       this.startupTimings.set(active,timings);mark('windowsMs');
       if(viewport)this.embedded.set(active,viewport);
@@ -520,14 +530,13 @@ export class NativePlayer {
         if(id!==undefined)await client.command(['set_property',kind==='audio'?'aid':'sid',id]);
       }
       if(memory.subtitle&& !memory.subtitle.startsWith('embedded:')){
-        const item=await this.api(`/api/media/${mediaId}`);
         if(item.external_subtitles?.some((s:any)=>s.path===memory.subtitle))await client.command(['sub-add',memory.subtitle,'select']);
       }
       await client.command(['set_property','sub-delay',memory.delay]);
       };
       const hasMemory=memory.audio!==null||memory.subtitle!==null||memory.delay!==0;
       const engineBegan=performance.now();
-      const engineReady=client.start(this.deps.runtime(),String(source.path),hwnd,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,'--sub-ass-override=no',...subtitleOptions(active.subtitleAppearance).map(([key,value])=>`--${key}=${value}`)],hasMemory?restoreMemory:undefined,undefined,undefined,!paused).then(()=>{timings.engineMs=performance.now()-engineBegan;});
+      const engineReady=client.start(this.deps.runtime(),String(source.path),hwnd,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(active.subtitleAppearance).map(([key,value])=>`--${key}=${value}`)],hasMemory?restoreMemory:undefined,undefined,undefined,!paused).then(()=>{timings.engineMs=performance.now()-engineBegan;});
       // Await both settlements before cleanup so a late startup branch cannot
       // touch a destroyed host or leave an unobserved rejection behind.
       const initialized=await Promise.allSettled([controlsReady,engineReady]);
@@ -636,6 +645,7 @@ export class NativePlayer {
       await Promise.allSettled([...active.operations]);
       await this.save(active,true).catch(error=>{if(!discard)throw error;});
       await active.client.stop(); // Never release the read fence before exit.
+      if(active.shaderCache)await prepareNativeShaderCache(this.deps.data(),'closed').catch(()=>{this.deps.log('native-shader-cache-cleanup-unavailable');});
       // A readiness probe may still be in flight during startup cancellation.
       // Settle it before releasing its owner and recycling native HWNDs.
       await this.surfaceTasks.get(active)?.catch(()=>{});

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from . import startup_trace
+from . import catalog_schema
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
 import hmac
@@ -258,6 +259,7 @@ def bootstrap() -> None:
         file_operations.install(db)
         media_identity.install(db)
         install_scan_jobs(db)
+        catalog_schema.install(db, DATA)
         playlist_columns = {row[1] for row in db.execute('PRAGMA table_info(playlists)')}
         if 'revision' not in playlist_columns:
             db.execute('ALTER TABLE playlists ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
@@ -1978,6 +1980,21 @@ def edit_media(media_id: int, body: EditInput):
     if not body.model_fields_set:return one_media(media_id)
     with connection() as db:edit_metadata(db,[media_id],body)
     return one_media(media_id)
+
+@app.get('/api/schema/migrations')
+def schema_migrations():
+    with read_connection() as db:
+        return {'migrations': catalog_schema.migrations(db)}
+
+@app.get('/api/media/{media_id}/catalog')
+def media_catalog(media_id: int):
+    with read_connection() as db:
+        return catalog_schema.get_catalog(db, media_id)
+
+@app.put('/api/media/{media_id}/catalog/bind')
+def bind_media_catalog(media_id: int, body: catalog_schema.CatalogBindInput):
+    with connection() as db:
+        return catalog_schema.bind_catalog(db, media_id, body)
 
 
 @app.post('/api/library/batch')
