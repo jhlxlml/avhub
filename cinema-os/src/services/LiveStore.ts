@@ -1,11 +1,11 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fileOpLive,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
 export type LiveRoot={id:number;path:string;available:boolean|null};
 
-export function useLiveStore(enabled:boolean){
+export function useLiveStore(enabled:boolean,autoNext=false){
  const [ready,setReady]=useState(false);
  const [error,setError]=useState('');
  const [revision,setRevision]=useState(0);
@@ -18,17 +18,39 @@ export function useLiveStore(enabled:boolean){
  const [scan,setScan]=useState<LiveScanStatus|null>(null);
  const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string}|null>(null);
  const playBusy=useRef(false);
+ const autoNextRef=useRef(autoNext);
+ autoNextRef.current=autoNext;
 
  const reload=useCallback(()=>setRevision(v=>v+1),[]);
+
+ const startPlay=useCallback(async(media:Media)=>{
+  const native=media.nativeData;if(!native||playBusy.current)return;
+  playBusy.current=true;
+  const start=!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
+  try{
+   if(playback?.session&&!playback.error)await closeLivePlayback(playback.session).catch(()=>{});
+   setPlayback({mediaId:native.mediaId,title:media.title,phase:'starting'});
+   const res=await playLive(native.mediaId,start,false);
+   setPlayback(current=>current?.mediaId===native.mediaId?{...current,session:res.session||current.session,phase:'ready'}:current);
+  }catch(err){
+   setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});
+  }finally{playBusy.current=false;}
+ },[playback]);
 
  useEffect(()=>{
   if(!enabled)return;
   return subscribeLivePlayback({
    onState:state=>{const err=typeof state.error==='string'&&state.error?state.error:undefined;setPlayback(current=>current&&(!state.session||!current.session||state.session===current.session)?{...current,session:typeof state.session==='string'?state.session:current.session,phase:typeof state.phase==='string'?state.phase:current.phase,error:err}:current);},
    onEvent:event=>{const detail=event.detail;if(event.kind==='error'&&typeof detail==='string')setPlayback(current=>current?{...current,phase:'error',error:detail}:null);},
-   onClosed:()=>{setPlayback(null);reload();},
+   onClosed:payload=>{
+    setPlayback(null);
+    reload();
+    if(autoNextRef.current&&payload.ended===true&&typeof payload.mediaId==='number'&&Number.isSafeInteger(payload.mediaId)){
+     void getNextLiveEpisode(payload.mediaId,new AbortController().signal).then(next=>{if(next)void startPlay(next);}).catch(()=>{});
+    }
+   },
   });
- },[enabled,reload]);
+ },[enabled,reload,startPlay]);
 
  useEffect(()=>{
   if(!enabled)return;
@@ -81,20 +103,6 @@ export function useLiveStore(enabled:boolean){
   syncItem(merged);
   return merged;
  },[syncItem]);
-
- const startPlay=useCallback(async(media:Media)=>{
-  const native=media.nativeData;if(!native||playBusy.current)return;
-  playBusy.current=true;
-  const start=!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
-  try{
-   if(playback?.session&&!playback.error)await closeLivePlayback(playback.session).catch(()=>{});
-   setPlayback({mediaId:native.mediaId,title:media.title,phase:'starting'});
-   const res=await playLive(native.mediaId,start,false);
-   setPlayback(current=>current?.mediaId===native.mediaId?{...current,session:res.session||current.session,phase:'ready'}:current);
-  }catch(err){
-   setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});
-  }finally{playBusy.current=false;}
- },[playback]);
 
  const closePlay=useCallback(async()=>{
   if(!playback?.session)return;
@@ -262,6 +270,14 @@ export function useLiveStore(enabled:boolean){
  },[reload]);
  const listSeries=useCallback((q:string,page:number,signal:AbortSignal)=>listLiveSeries(q,page,signal),[]);
  const loadSeriesDetail=useCallback((seriesId:number,season:string|null,page:number,signal:AbortSignal)=>loadLiveSeriesDetail(seriesId,season,page,signal),[]);
+ const playNext=useCallback(async(mediaId:number)=>{
+  const next=await getNextLiveEpisode(mediaId,new AbortController().signal);
+  if(!next)return false;
+  await startPlay(next);
+  return true;
+ },[startPlay]);
+ const exportBackup=useCallback((full=false)=>exportLiveBackup(full),[]);
+ const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- return {ready,error,revision,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,playNext,exportBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }

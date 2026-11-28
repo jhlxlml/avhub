@@ -7,6 +7,7 @@ declare global {
    mutate?:(method:string,path:string,body?:unknown)=>Promise<unknown>;
    fileOp?:(input:unknown)=>Promise<unknown>;
    chooseFolder?:()=>Promise<unknown>;
+   exportBackup?:(full?:boolean)=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
    play?:(mediaId:number,start?:number,paused?:boolean)=>Promise<unknown>;
@@ -203,6 +204,16 @@ export async function loadLiveSeriesDetail(seriesId:number,season:string|null,pa
  const detail=liveEpisodes(await readLive(`/api/series/${seriesId}?${search.toString()}`,signal));
  return {...detail,items:detail.items.map(adaptLiveMedia)};
 }
+export async function getNextLiveEpisode(mediaId:number,signal:AbortSignal){
+ const row=object(await readLive(`/api/media/${mediaId}/next`,signal));
+ return row.next?adaptLiveMedia(row.next):null;
+}
+export async function exportLiveBackup(full=false){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.exportBackup)throw new Error('备份导出桥接尚未就绪');
+ return object(await bridge.exportBackup(full));
+}
+export async function checkLiveUpdates(){return object(await mutateLive('POST','/api/updates/check'));}
 export function mergeLiveCatalog(media:Media,rawCatalog:unknown):Media{
  const cat=object(rawCatalog);
  const sourceIdentity=cat.source_identity==null?undefined:text(cat.source_identity);

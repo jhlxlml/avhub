@@ -1,5 +1,6 @@
-import {BrowserWindow,ipcMain} from 'electron';
+import {BrowserWindow,dialog,ipcMain} from 'electron';
 import {readFileSync} from 'node:fs';
+import {rename,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {attachCinemaScraper} from './cinemaScraperBridge';
@@ -91,6 +92,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=undefined;
   }else if(method==='POST'&&/^\/api\/scan\/(resume|pause|cancel)$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
+  }else if(method==='POST'&&url.pathname==='/api/updates/check'&&url.search===''&&body===undefined){
+   payload=undefined;
   }else{
    throw new Error('此写入接口不在白名单中');
   }
@@ -111,6 +114,23 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!chooseFolder)throw new Error('目录选择桥接尚未就绪');
   return chooseFolder(window);
+ });
+ ipcMain.handle('cinema:export-backup',async(event,full:unknown)=>{
+  trusted(event);
+  const fullArchive=full===true;
+  const save=await dialog.showSaveDialog(window,{
+   title:'导出 AVHub 正式库备份',
+   defaultPath:fullArchive?'avhub-backup.zip':'avhub-backup.db',
+   filters:fullArchive?[{name:'AVHub 完整备份 (ZIP)',extensions:['zip']}]:[{name:'SQLite 数据库备份 (.db)',extensions:['db']}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const response=await fetch(new URL(fullArchive?'/api/backup?full=true':'/api/backup',origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(120000)});
+  if(!response.ok)throw new Error(`导出备份失败（${response.status}）`);
+  const bytes=Buffer.from(await response.arrayBuffer());
+  const temp=`${save.filePath}.tmp-${Date.now()}`;
+  await writeFile(temp,bytes);
+  await rename(temp,save.filePath);
+  return {ok:true,path:save.filePath};
  });
  ipcMain.handle('cinema:playback',async(event,input:unknown)=>{
   trusted(event);
@@ -166,7 +186,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }
