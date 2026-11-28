@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLivePlaylistItem,bindLiveCatalog,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,mergeLiveCatalog,parseLiveFileActions,playLive,readLive,removeLivePlaylistItem,renameLivePlaylist,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,subscribeLivePlayback,type LiveFileActions,type LivePlaylist,type LiveRecycleRecord} from './LiveCatalog';
+import {adaptLiveMedia,addLivePlaylistItem,bindLiveCatalog,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,fileOpLive,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,mergeLiveCatalog,parseLiveFileActions,playLive,readLive,removeLivePlaylistItem,removeLivePlaylistItems,renameLivePlaylist,reorderLivePlaylistItems,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,subscribeLivePlayback,type LiveFileActions,type LivePlaylist,type LiveRecycleRecord} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -157,6 +157,17 @@ export function useLiveStore(enabled:boolean){
   reload();
  },[playlistMeta,reload]);
 
+ const removePlaylistItems=useCallback(async(playlistId:number,mediaIds:number[])=>{
+  const meta=playlistMeta.find(p=>p.id===playlistId);
+  await removeLivePlaylistItems(playlistId,mediaIds,meta?.revision??0);
+  reload();
+ },[playlistMeta,reload]);
+
+ const reorderPlaylist=useCallback(async(playlistId:number,mediaIds:number[])=>{
+  await reorderLivePlaylistItems(playlistId,mediaIds);
+  reload();
+ },[reload]);
+
  const setPermission=useCallback(async(rootId:number,rename:boolean,recycle:boolean)=>{
   await fileOpLive({action:'permissions',id:rootId,rename,recycle});
   setRootPerms(prev=>({...prev,[String(rootId)]:{rename,recycle}}));
@@ -166,5 +177,5 @@ export function useLiveStore(enabled:boolean){
   return parseLiveFileActions(await readLive(`/api/media/${mediaId}/file-actions`,new AbortController().signal));
  },[]);
 
- return {ready,error,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,playback,setPlayback,reload,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,setPermission,getFileActions};
+ return {ready,error,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,playback,setPlayback,reload,loadDetail,startPlay,closePlay,showPlay,toggleFavorite,toggleWatched,updateRating,bindCatalog,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions};
 }

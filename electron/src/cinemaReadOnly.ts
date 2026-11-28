@@ -48,6 +48,12 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=undefined;
   }else if((method==='POST'||method==='DELETE')&&/^\/api\/playlists\/[1-9]\d*\/items\/[1-9]\d*$/.test(url.pathname)&&Array.from(url.searchParams.keys()).every(k=>['compact','expected_revision'].includes(k))&&body===undefined){
    payload=undefined;
+  }else if(method==='PUT'&&/^\/api\/playlists\/[1-9]\d*\/items$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||!Array.isArray(body.media_ids)||body.media_ids.some(id=>typeof id!=='number'||!Number.isSafeInteger(id)||id<1))throw new Error('播放列表排序参数无效');
+   payload=JSON.stringify({media_ids:body.media_ids});
+  }else if(method==='POST'&&/^\/api\/playlists\/[1-9]\d*\/items\/batch$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||body.action!=='remove'||!Array.isArray(body.media_ids)||!body.media_ids.length||body.media_ids.length>500||body.media_ids.some(id=>typeof id!=='number'||!Number.isSafeInteger(id)||id<1)||typeof body.expected_revision!=='number'||!Number.isSafeInteger(body.expected_revision)||body.expected_revision<0)throw new Error('播放列表批量参数无效');
+   payload=JSON.stringify({action:'remove',media_ids:body.media_ids,expected_revision:body.expected_revision});
   }else if(method==='PUT'&&/^\/api\/media\/[1-9]\d*\/catalog\/bind$/.test(url.pathname)&&url.search===''){
    if(!isObject(body))throw new Error('元数据绑定参数无效');
    payload=JSON.stringify(body);

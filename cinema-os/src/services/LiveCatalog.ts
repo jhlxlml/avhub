@@ -127,6 +127,8 @@ export async function renameLivePlaylist(playlistId:number,name:string){return o
 export async function deleteLivePlaylist(playlistId:number){return object(await mutateLive('DELETE',`/api/playlists/${playlistId}`));}
 export async function addLivePlaylistItem(playlistId:number,mediaId:number){return object(await mutateLive('POST',`/api/playlists/${playlistId}/items/${mediaId}?compact=true`));}
 export async function removeLivePlaylistItem(playlistId:number,mediaId:number,expectedRevision:number){return object(await mutateLive('DELETE',`/api/playlists/${playlistId}/items/${mediaId}?compact=true&expected_revision=${expectedRevision}`));}
+export async function removeLivePlaylistItems(playlistId:number,mediaIds:number[],expectedRevision:number){return object(await mutateLive('POST',`/api/playlists/${playlistId}/items/batch`,{action:'remove',media_ids:mediaIds,expected_revision:expectedRevision}));}
+export async function reorderLivePlaylistItems(playlistId:number,mediaIds:number[]){return object(await mutateLive('PUT',`/api/playlists/${playlistId}/items`,{media_ids:mediaIds}));}
 export type LiveRecycleRecord={id:string;title:string;source:string;status:string;can_restore:boolean};
 export function liveRecycleRecords(value:unknown){
  const row=object(value);
