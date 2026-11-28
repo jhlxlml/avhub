@@ -1176,18 +1176,29 @@ progress::-webkit-progress-value {
   margin-top: 15px;
   display: flex;
   flex-direction: column;
+  gap: 4px;
 }
 
-.search-results img {
-  width: 43px;
-  height: 53px;
+.search-results img,.search-results .row-art {
+  width: 72px;
+  height: 46px;
   object-fit: cover;
   border-radius: 5px;
+  flex-shrink: 0;
+  background: var(--field);
 }
 
 .search-results>button>span {
   flex: 1;
+  min-width: 0;
   font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.modal-body>.muted {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: var(--dim);
 }
 
 .search-results small {
@@ -2480,6 +2491,7 @@ kbd {
 }
 
 .modal {
+  margin: auto;
   border: 0;
   border-radius: var(--radius-lg);
   width: min(560px,calc(100vw - 40px));
@@ -2538,7 +2550,12 @@ kbd {
 }
 
 .search-results>button {
-  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
   border: 0;
   border-radius: var(--radius-sm);
 }
