@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  fileOp:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:file-op',input),
  chooseFolder:():Promise<unknown>=>ipcRenderer.invoke('cinema:choose-folder'),
  exportBackup:(full=false):Promise<unknown>=>ipcRenderer.invoke('cinema:export-backup',full),
+ restoreBackup:():Promise<unknown>=>ipcRenderer.invoke('cinema:restore-backup'),
  cancel:(id:string):Promise<void>=>ipcRenderer.invoke('cinema:cancel',id),
  playbackStatus:():Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'status'}),
  play:(mediaId:number,start=0,paused=false):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused}),

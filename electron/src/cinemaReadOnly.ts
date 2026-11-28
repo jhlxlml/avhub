@@ -1,6 +1,6 @@
 import {BrowserWindow,dialog,ipcMain} from 'electron';
 import {readFileSync} from 'node:fs';
-import {rename,writeFile} from 'node:fs/promises';
+import {readFile,rename,stat,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {attachCinemaScraper} from './cinemaScraperBridge';
@@ -132,6 +132,26 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath};
  });
+ ipcMain.handle('cinema:restore-backup',async event=>{
+  trusted(event);
+  const picked=await dialog.showOpenDialog(window,{
+   title:'选择要恢复的 AVHub 备份文件',
+   properties:['openFile'],
+   filters:[{name:'AVHub 备份 (.db / .zip)',extensions:['db','zip']}],
+  });
+  if(picked.canceled||!picked.filePaths.length)return {cancelled:true};
+  const filePath=picked.filePaths[0];
+  const info=await stat(filePath);
+  if(info.size>2*1024*1024*1024)throw new Error('备份文件不能超过 2 GB');
+  const bytes=await readFile(filePath);
+  const response=await fetch(new URL('/api/backup/restore',origin),{method:'POST',headers:{'X-AVHub-Token':token,'Content-Type':'application/octet-stream'},body:new Uint8Array(bytes),redirect:'error',signal:AbortSignal.timeout(120000)});
+  if(!response.ok){
+   let detail=`恢复备份失败（${response.status}）`;
+   try{const err=await response.json() as {detail?:unknown};if(typeof err.detail==='string'&&err.detail)detail=err.detail;}catch{}
+   throw new Error(detail);
+  }
+  return response.json();
+ });
  ipcMain.handle('cinema:playback',async(event,input:unknown)=>{
   trusted(event);
   if(!playback)throw new Error('原生播放桥接尚未就绪');
@@ -186,7 +206,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }

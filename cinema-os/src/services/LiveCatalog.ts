@@ -8,6 +8,7 @@ declare global {
    fileOp?:(input:unknown)=>Promise<unknown>;
    chooseFolder?:()=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
+   restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
    play?:(mediaId:number,start?:number,paused?:boolean)=>Promise<unknown>;
@@ -212,6 +213,11 @@ export async function exportLiveBackup(full=false){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.exportBackup)throw new Error('备份导出桥接尚未就绪');
  return object(await bridge.exportBackup(full));
+}
+export async function restoreLiveBackup(){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.restoreBackup)throw new Error('备份恢复桥接尚未就绪');
+ return object(await bridge.restoreBackup());
 }
 export async function checkLiveUpdates(){return object(await mutateLive('POST','/api/updates/check'));}
 export function mergeLiveCatalog(media:Media,rawCatalog:unknown):Media{
