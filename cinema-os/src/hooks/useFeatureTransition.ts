@@ -10,6 +10,11 @@ export function useFeatureTransition(media:Media|undefined,rotation:HomeRotation
  useEffect(()=>{const query=matchMedia('(prefers-reduced-motion: reduce)');const update=()=>setSystemReduced(query.matches);query.addEventListener('change',update);return()=>query.removeEventListener('change',update);},[]);
  useEffect(()=>{
   if(!media){current.current=undefined;setShown(undefined);setOutgoing(undefined);setPhase('idle');return;}
+  if(media.dataOrigin==='live'&&!media.backdrop){
+   current.current=media;setShown(media);setOutgoing(undefined);
+   setPhase(media.nativeData?.thumbnailUrl?'loading':'idle');
+   return;
+  }
   if(current.current?.id===media.id&&current.current.backdrop===media.backdrop){
    current.current=media;setShown(media);
    if(!fade){setOutgoing(undefined);setPhase('idle');}else setPhase(value=>value==='loading'||value==='error'?'idle':value);
@@ -20,7 +25,7 @@ export function useFeatureTransition(media:Media|undefined,rotation:HomeRotation
   void image.decode().then(()=>{
    if(cancelled)return;
    const previous=current.current;current.current=media;setShown(media);
-   setOutgoing(fade&&previous?previous.backdrop:undefined);setPhase(fade&&previous?'fading':'idle');onCommit(media.id);
+   setOutgoing(fade&&previous?.backdrop?previous.backdrop:undefined);setPhase(fade&&previous?.backdrop?'fading':'idle');onCommit(media.id);
   },()=>{if(!cancelled)setPhase('error');});
   return()=>{cancelled=true;};
  },[media,fade,rotation.transitionMs,attempt,onCommit]);
