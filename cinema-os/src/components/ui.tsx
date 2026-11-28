@@ -25,13 +25,21 @@ export function Modal({title,children,onClose,wide=false}:{title:string;children
 export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,landscape=false,readOnly=false}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:()=>void;landscape?:boolean;readOnly?:boolean}){
  const media=useLiveArtwork(rawMedia);
  const hidden=privacy&&media.mediaType==='jav';
+ const live=media.dataOrigin==='live';
+ const liveBadge=(()=>{
+  if(!live)return media.dataOrigin==='snapshot'?'只读快照':media.mediaType==='jav'?'JAV · 合成':media.technical.resolution.startsWith('3840')?'4K · 合成':'PREVIEW';
+  const parts=media.technical.resolution.split('×').map(s=>Number(s.trim()));
+  const shortEdge=parts.length===2&&parts.every(Number.isFinite)?Math.min(parts[0],parts[1]):0;
+  const q=shortEdge>=2160?'4K':shortEdge>=1440?'2K':shortEdge>=1080?'1080p':shortEdge>=720?'720p':media.technical.container;
+  return `${media.watched?'已看 · ':''}${q||'视频'}`;
+ })();
  return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''}`} data-media-id={media.id}>
   <div className="poster"><button className="poster-link" onClick={onOpen} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
    {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
-   <div className="poster-type">{media.dataOrigin==='live'?'本地索引':media.dataOrigin==='snapshot'?'只读快照':media.mediaType==='jav'?'JAV · 合成':media.technical.resolution.startsWith('3840')?'4K · 合成':'PREVIEW'}</div><span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span><span className="poster-arrow"><ArrowUpRight size={20}/></span>
+   <div className="poster-type">{liveBadge}</div>{!live&&<span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span>}<span className="poster-arrow"><ArrowUpRight size={20}/></span>
   </button>{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onChange={onSelect}/>}
-  {(!readOnly||media.dataOrigin==='live')&&<div className="card-tools"><Button aria-label={media.dataOrigin==='live'||readOnly?'原生播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
+  {(!readOnly||live)&&<div className="card-tools"><Button aria-label={live||readOnly?'原生播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
   {media.progress>0&&<div className="watch-line"><i style={{width:`${media.progress}%`}}/></div>}</div>
-  <button className="card-title" onClick={onOpen}>{hidden?'已隐藏作品':media.mediaType==='jav'?(media.number||media.title):media.title}</button><div className="card-meta"><span>{hidden?'隐私模式':media.mediaType==='jav'?media.title:media.dataOrigin==='live'?`${media.nativeData?.kind==='episode'?'单集':media.mediaType==='movie'?'电影':'其他视频'}${media.nativeData?.episode!=null?' · 第 '+media.nativeData.episode+' 集':''}`:`${media.year||'年份未提供'} · ${media.genres[0]||'未分类'}`}</span><span>{media.nativeData?.userRating!=null?<>我的 {media.nativeData.userRating}/5</>:media.rating!==null?<><Star size={11}/>{media.rating.toFixed(1)}</>:'未评分'}</span></div>{media.mediaType==='jav'&&<div className="card-provenance">{media.parts.length} 段聚合 <span>·</span> {media.sourceRecords.length} 个{media.dataOrigin==='snapshot'?'资料来源':'合成来源'}</div>}
+  <button className="card-title" onClick={onOpen}>{hidden?'已隐藏作品':media.mediaType==='jav'?(media.number||media.title):media.title}</button><div className="card-meta"><span>{hidden?'隐私模式':media.mediaType==='jav'?media.title:live?`${media.duration?`${media.duration} 分钟`:media.technical.container}${media.nativeData?.episode!=null?' · 第 '+media.nativeData.episode+' 集':''}`:`${media.year||'年份未提供'} · ${media.genres[0]||'未分类'}`}</span><span>{media.nativeData?.userRating!=null?<>我的 {media.nativeData.userRating}/5</>:media.rating!==null?<><Star size={11}/>{media.rating.toFixed(1)}</>:live&&media.watched?'已看完':'未评分'}</span></div>{media.mediaType==='jav'&&(!live||media.sourceRecords.length>0||media.parts.length>1)&&<div className="card-provenance">{media.parts.length} 段聚合 <span>·</span> {media.sourceRecords.length} 个{media.dataOrigin==='snapshot'?'资料来源':live?'来源':'合成来源'}</div>}
  </article>;
 }

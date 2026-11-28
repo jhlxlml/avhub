@@ -12,6 +12,7 @@ export function useLiveStore(enabled:boolean,autoNext=false){
  const [items,setItems]=useState<Media[]>([]);
  const [roots,setRoots]=useState<LiveRoot[]>([]);
  const [playlists,setPlaylists]=useState<Playlist[]>([]);
+ const [playlistItems,setPlaylistItems]=useState<Media[]>([]);
  const [playlistMeta,setPlaylistMeta]=useState<LivePlaylist[]>([]);
  const [recycleRecords,setRecycleRecords]=useState<LiveRecycleRecord[]>([]);
  const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean}>>({});
@@ -80,10 +81,12 @@ export function useLiveStore(enabled:boolean,autoNext=false){
     const plDetails=await Promise.all(pls.map(async pl=>{
      try{
       const d=livePlaylistDetail(await readLive(`/api/playlists/${pl.id}?page=1&page_size=100`,controller.signal));
-      return {id:String(pl.id),name:pl.name,ids:d.items.map(adaptLiveMedia).map(m=>m.id)};
-     }catch{return {id:String(pl.id),name:pl.name,ids:[]};}
+      const adapted=d.items.map(adaptLiveMedia);
+      return {playlist:{id:String(pl.id),name:pl.name,ids:adapted.map(m=>m.id)},media:adapted};
+     }catch{return {playlist:{id:String(pl.id),name:pl.name,ids:[]},media:[] as Media[]};}
     }));
-    setPlaylists(plDetails);
+    setPlaylists(plDetails.map(entry=>entry.playlist));
+    setPlaylistItems(Array.from(new Map(plDetails.flatMap(entry=>entry.media).map(m=>[m.id,m])).values()));
     setRecycleRecords(liveRecycleRecords(recycleRaw).items);
     setReady(true);
    }catch(err){
@@ -284,5 +287,5 @@ export function useLiveStore(enabled:boolean,autoNext=false){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- return {ready,error,revision,items,roots,rootPerms,playlists,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,playNext,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,closePlay,showPlay,playNext,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }

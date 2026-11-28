@@ -1739,6 +1739,8 @@ def check_updates():
 @app.get("/api/media")
 def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: bool = False,
           kind: Literal['video','movie','episode'] | None = None,
+          media_type: Literal['movie','series','anime','documentary','jav','other'] | None = None,
+          metadata_status: Literal['matched','unmatched','conflict','failed'] | None = None,
           format_ext: str = "", watch_status: Literal['all','watched','unwatched'] = 'all',
           duration_band: Literal['short','medium','long'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
@@ -1753,6 +1755,16 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
     if view == "movies": sql += " AND kind='movie'"
     if view == "series": sql += " AND kind='episode'"
     if kind: sql += " AND kind=?"; args.append(kind)
+    if media_type:
+        if media_type == 'other':
+            sql += " AND ((EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.media_type='other')) OR (NOT EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id) AND kind='video'))"
+        else:
+            sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.media_type=?)"; args.append(media_type)
+    if metadata_status:
+        if metadata_status == 'unmatched':
+            sql += " AND (NOT EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id) OR EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.metadata_status='unmatched'))"
+        else:
+            sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.metadata_status=?)"; args.append(metadata_status)
     if view == "continue": sql += " AND progress>0 AND watched=0"
     if view == "history": sql += " AND last_played>0"
     if format_ext:
@@ -1792,7 +1804,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         # For a whole-library search, counting in physical row order avoids
         # random heap lookups through that index. Selective matches then sort a
         # small result set; broad matches retain indexed order and bounded LIMIT.
-        search_scan = bool(q) and view == 'all' and root_id is None and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution
+        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution
         count_sql = sql.replace('FROM media', 'FROM media NOT INDEXED', 1) if search_scan else sql
         matching_ids = None
         if search_scan:
@@ -1820,7 +1832,29 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
                 [*matching_ids, page_size, (page-1)*page_size])
         else:
             rows = db.execute(sql + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?', [*args,page_size,(page-1)*page_size])
-        return {'items':[row_dict(x) for x in rows], 'total':total, 'page':page, 'page_size':page_size, 'pages':pages}
+        items = [row_dict(x) for x in rows]
+        if items:
+            ph = ','.join('?' for _ in items)
+            meta_rows = {
+                r['media_id']: dict(r)
+                for r in db.execute(
+                    f"SELECT media_id,media_type,metadata_status,number,normalized_number,maker,studio,release_date,localized_title,year FROM main.media_catalog_meta WHERE media_id IN ({ph})",
+                    [item['id'] for item in items],
+                )
+            }
+            for item in items:
+                meta = meta_rows.get(item['id'])
+                if meta:
+                    item['catalog_media_type'] = meta['media_type']
+                    item['catalog_metadata_status'] = meta['metadata_status']
+                    item['catalog_number'] = meta['number']
+                    item['catalog_normalized_number'] = meta['normalized_number']
+                    item['catalog_maker'] = meta['maker']
+                    item['catalog_studio'] = meta['studio']
+                    item['catalog_release_date'] = meta['release_date']
+                    item['catalog_localized_title'] = meta['localized_title']
+                    item['catalog_year'] = meta['year']
+        return {'items': items, 'total':total, 'page':page, 'page_size':page_size, 'pages':pages}
 
 
 @app.get('/api/roots/{root_id}/folders')

@@ -67,13 +67,23 @@ export function adaptLiveMedia(value:unknown):Media{
  const path=text(row.path),filename=text(row.name)||path.split(/[\\/]/).at(-1)||'未命名文件';
  const kind=text(row.kind)||'video';
  if(!['video','movie','episode'].includes(kind))throw new Error('本地媒体类型尚不受支持');
- const mediaType=kind==='movie'?'movie':'other';
+ const catType=text(row.catalog_media_type);
+ const mediaType=(['movie','series','anime','documentary','jav','other'].includes(catType)?catType:kind==='movie'?'movie':'other') as Media['mediaType'];
+ const catStatus=text(row.catalog_metadata_status);
+ const metadataStatus=(['matched','unmatched','conflict','failed'].includes(catStatus)?catStatus:'unmatched') as Media['metadataStatus'];
  const tags=array(row.tags??[]).map(text),width=number(row.width),height=number(row.height),size=number(row.size);
  const audio=array(row.audio_tracks??[]).map(track=>text(object(track).codec)).filter(Boolean);
  const color=object(row.video_color??{});
  const colorDescription=[text(color.hdr),text(color.pix_fmt),number(color.bit_depth)?`${number(color.bit_depth)} bit`:'',text(color.transfer),text(color.primaries),text(color.matrix),text(color.range)].filter(Boolean).join(' / ')||'未提供';
  const seriesId=row.series_id===null||row.series_id===undefined?null:id(row.series_id);
- return {id:`live:media:${mediaId}`,dataOrigin:'live',nativeData:{mediaId,kind,season:row.season==null?null:number(row.season),episode:row.episode==null?null:number(row.episode),seriesId,durationSeconds,progressSeconds,userRating,thumbnailUrl,hasCustomCover:Boolean(row.custom_cover)},mediaType,title:text(row.title)||filename,originalTitle:'',localizedTitle:'',year:0,overview:'',duration:Math.round(durationSeconds/60*10)/10,genres:tags,rating:null,ratingSource:'未提供来源评分',poster:'',backdrop:'',landscape:'',gallery:[],cast:[],director:'',provider:'AVHub 本地索引',externalIds:{avhub:String(mediaId)},metadataStatus:'unmatched',sourceRecords:[],manualEdits:{},fieldSources:{},metadataUpdatedAt:number(row.updated_at)?new Date(number(row.updated_at)*1000).toLocaleString():'未提供',favorite:flag(row.favorite),progress:durationSeconds>0?Math.min(100,progressSeconds/durationSeconds*100):0,watched:flag(row.watched),lastPlayed:number(row.last_played)*1000,added:number(row.created_at)*1000,fileModifiedAt:row.modified==null?undefined:number(row.modified)*1000,fileSizeBytes:size,folder:path.slice(0,Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))),filename,fileState:flag(row.missing)?'missing':'online',technical:{container:text(row.ext).replace(/^\./,'').toUpperCase()||'未提供',video:text(row.video_codec)||'未提供',audio:audio.join(' / ')||'未提供',color:colorDescription,resolution:width&&height?`${width} × ${height}`:'未提供',size:size?`${(size/1024/1024).toFixed(1)} MB`:'未提供'}};
+ const base={id:`live:media:${mediaId}`,dataOrigin:'live' as const,nativeData:{mediaId,kind,season:row.season==null?null:number(row.season),episode:row.episode==null?null:number(row.episode),seriesId,durationSeconds,progressSeconds,userRating,thumbnailUrl,hasCustomCover:Boolean(row.custom_cover)},title:text(row.title)||filename,originalTitle:'',localizedTitle:text(row.catalog_localized_title),year:number(row.catalog_year),overview:'',duration:Math.round(durationSeconds/60*10)/10,genres:tags,rating:null,ratingSource:'未提供来源评分',poster:'',backdrop:'',landscape:'',gallery:[],cast:[],director:'',provider:'AVHub 本地索引',externalIds:{avhub:String(mediaId)},metadataStatus,sourceRecords:[],manualEdits:{},fieldSources:{},metadataUpdatedAt:number(row.updated_at)?new Date(number(row.updated_at)*1000).toLocaleString():'未提供',favorite:flag(row.favorite),progress:durationSeconds>0?Math.min(100,progressSeconds/durationSeconds*100):0,watched:flag(row.watched),lastPlayed:number(row.last_played)*1000,added:number(row.created_at)*1000,fileModifiedAt:row.modified==null?undefined:number(row.modified)*1000,fileSizeBytes:size,folder:path.slice(0,Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))),filename,fileState:flag(row.missing)?'missing' as const:'online' as const,technical:{container:text(row.ext).replace(/^\./,'').toUpperCase()||'未提供',video:text(row.video_codec)||'未提供',audio:audio.join(' / ')||'未提供',color:colorDescription,resolution:width&&height?`${width} × ${height}`:'未提供',size:size?`${(size/1024/1024).toFixed(1)} MB`:'未提供'}};
+ if(mediaType==='jav'){
+  return {...base,mediaType:'jav',number:text(row.catalog_number),normalizedNumber:text(row.catalog_normalized_number),contentId:'',maker:text(row.catalog_maker),label:'',seriesName:'',actresses:[],actorAliases:{},releaseDate:text(row.catalog_release_date),studio:text(row.catalog_studio),screenshots:[],subtitleInfo:[],partNumber:1,parts:[],trailer:null,nfo:'',cover:''};
+ }
+ if(mediaType==='series'||mediaType==='anime'){
+  return {...base,mediaType,englishTitle:'',seasons:[]};
+ }
+ return {...base,mediaType};
 }
 
 export function livePage(value:unknown){
@@ -163,12 +173,14 @@ export function liveScanStatus(value:unknown):LiveScanStatus{
  const firstError=errorList.length&&errorList[0]&&typeof errorList[0]==='object'&&!Array.isArray(errorList[0])?text((errorList[0] as Record<string,unknown>).message):'';
  return {status:state,phase:text(row.phase)||state,scanned:number(row.processed??row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:errorCount,message:text(row.message)||firstError,current_file:text(row.current??row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
 }
-export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
+export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
 export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  const search=new URLSearchParams({page:String(params.page),page_size:String(params.page_size),sort:params.sort});
  if(params.q)search.set('q',params.q);
  if(params.view)search.set('view',params.view);
  if(params.kind)search.set('kind',params.kind);
+ if(params.media_type)search.set('media_type',params.media_type);
+ if(params.metadata_status)search.set('metadata_status',params.metadata_status);
  if(params.favorite)search.set('favorite','true');
  if(params.watch_status&&params.watch_status!=='all')search.set('watch_status',params.watch_status);
  if(params.format_ext)search.set('format_ext',params.format_ext);

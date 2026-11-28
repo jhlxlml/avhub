@@ -44,7 +44,10 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   if(!liveQuery)return;
   const controller=new AbortController();
   const mappedSort=['added','recent','modified','name','duration','resolution','size'].includes(sort)?liveSort(sort,direction):'added';
-  const kindValue=category==='movie'||mediaKind==='movie'?'movie':category==='series'||mediaKind==='series'?'episode':category==='other'||mediaKind==='other'?'video':undefined;
+  const effectiveType=collection?mediaKind:category;
+  const kindValue=effectiveType==='movie'?'movie':effectiveType==='series'?'episode':undefined;
+  const mediaTypeValue=(['jav','anime','documentary','other'] as const).find(t=>t===effectiveType);
+  const metadataStatusValue=(['matched','unmatched','conflict','failed'] as const).find(s=>s===(category==='unmatched'?'unmatched':status));
   const viewValue=category==='continue'?'continue':category==='history'?'history':undefined;
   const resValue=(['8K','4K','QHD','FHD','HD','SD'] as const).find(r=>r===resolution);
   const durValue=(['short','medium','long'] as const).find(d=>d===durationBand);
@@ -54,6 +57,8 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    ...(query.trim()?{q:query.trim()}:{}),
    ...(viewValue?{view:viewValue}:{}),
    ...(kindValue?{kind:kindValue}:{}),
+   ...(mediaTypeValue?{media_type:mediaTypeValue}:{}),
+   ...(metadataStatusValue?{metadata_status:metadataStatusValue}:{}),
    ...(category==='favorites'?{favorite:true}:{}),
    ...(watchValue?{watch_status:watchValue}:{}),
    ...(format?{format_ext:format}:{}),
@@ -62,7 +67,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    ...(rootId!==undefined?{root_id:rootId,folder,recursive}:{}),
   },controller.signal).then(res=>setLiveResult(res)).catch(()=>{});
   return ()=>controller.abort();
- },[liveQuery,liveRevision,category,query,mediaKind,resolution,watch,format,durationBand,sort,direction,page,rootId,folder,recursive]);
+ },[liveQuery,liveRevision,category,query,mediaKind,status,resolution,watch,format,durationBand,sort,direction,page,rootId,folder,recursive]);
  const filtered=useMemo(()=>liveQuery?[]:orderCollection(items.filter(m=>(category==='all'||category==='recent'||category==='unmatched'&&m.metadataStatus!=='matched'||category==='favorites'&&m.favorite||category==='continue'&&m.progress>0&&!m.watched||category==='history'&&m.lastPlayed>0||m.mediaType===category)&&(!collection||!mediaKind||m.mediaType===mediaKind)&&(!query||[m.title,m.originalTitle,m.mediaType==='jav'?`${m.number} ${m.maker} ${m.seriesName}`:'',...m.cast.map(a=>a.name)].some(s=>s.toLowerCase().includes(query.toLowerCase())))&&(!genre||m.genres.includes(genre))&&(!watch||(watch==='watched'?m.watched:!m.watched))&&(!status||m.metadataStatus===status)&&(!folder||m.folder===folder||recursive&&m.folder.startsWith(folder+'/'))&&(!format||m.technical.container.toLowerCase()===format)&&(!durationBand||(durationBand==='short'?m.duration>0&&m.duration<=30:durationBand==='medium'?m.duration>30&&m.duration<=90:m.duration>90))&&(!actor||m.cast.some(a=>a.name===actor))&&(!maker||m.mediaType==='jav'&&m.maker===maker)&&(!label||m.mediaType==='jav'&&m.label===label)&&(!series||m.mediaType==='jav'&&m.seriesName===series)&&(!date||m.mediaType==='jav'&&m.releaseDate>=date)),sort,direction,resolution),[liveQuery,items,category,mediaKind,query,genre,watch,status,actor,maker,label,series,date,sort,direction,resolution,folder,format,durationBand,recursive]);
  const totalCount=liveQuery?(liveResult?.total??items.length):filtered.length;
  const pages=liveQuery?Math.max(1,liveResult?.pages??1):Math.max(1,Math.ceil(filtered.length/48)),current=Math.min(page,pages),visible=liveQuery?(liveResult?.items??[]):filtered.slice((current-1)*48,current*48),javItems=items.filter(m=>m.mediaType==='jav');
