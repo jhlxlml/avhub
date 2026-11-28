@@ -35,6 +35,11 @@ try{
 
  await nav('全部媒体');
  await expect(page.locator('.media-card')).toHaveCount(48);
+ await expect(page.locator('.media-card.landscape').first()).toBeVisible();
+ await page.getByRole('button',{name:'切换横竖封面',exact:true}).click();
+ await expect(page.locator('.media-card.landscape')).toHaveCount(0);
+ await page.getByRole('button',{name:'切换横竖封面',exact:true}).click();
+ await expect(page.locator('.media-card.landscape').first()).toBeVisible();
  await expect(page.locator('.result-bar')).toContainText('125');
  await page.getByRole('button',{name:'下一页',exact:true}).click();await expect(page.locator('.media-card')).toHaveCount(48);await expect(page.locator('.pagination')).toContainText('2 / 3');
  await page.getByRole('button',{name:'下一页',exact:true}).click();await expect(page.locator('.media-card')).toHaveCount(29);

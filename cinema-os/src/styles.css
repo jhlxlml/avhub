@@ -2008,6 +2008,10 @@ kbd {
   display: grid;
 }
 
+.poster-grid.landscape-grid {
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,calc(var(--card-size,185px) * 1.45)),1fr));
+}
+
 .media-card {
   min-width: 0;
 }
@@ -2172,6 +2176,19 @@ kbd {
   aspect-ratio: 2/3;
   overflow: hidden;
   flex-shrink: 0;
+}
+
+.detail-poster.landscape {
+  width: 300px;
+  aspect-ratio: 16/9;
+}
+
+@media(max-width:800px) {
+  .detail-poster.landscape { width: 220px; }
+}
+
+@media(max-width:640px) {
+  .detail-poster.landscape { width: 100%; max-width: 280px; }
 }
 
 .detail-poster>span {
