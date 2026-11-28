@@ -43,7 +43,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  useEffect(()=>{
   if(!liveQuery)return;
   const controller=new AbortController();
-  const mappedSort=['added','recent','modified','name','duration','resolution','size'].includes(sort)?liveSort(sort,direction):'added';
+  const mappedSort=['added','recent','modified','name','duration','resolution','size','number','releaseDate','maker'].includes(sort)?liveSort(sort,direction):'added';
   const effectiveType=collection?mediaKind:category;
   const kindValue=effectiveType==='movie'?'movie':effectiveType==='series'?'episode':undefined;
   const mediaTypeValue=(['jav','anime','documentary','other'] as const).find(t=>t===effectiveType);

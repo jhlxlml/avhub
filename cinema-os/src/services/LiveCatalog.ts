@@ -100,6 +100,7 @@ export const liveSorts=[['added','添加时间'],['recent','最近播放'],['mod
 export function liveSort(sort:string,direction:string){
  if(sort==='added'||sort==='recent')return direction==='asc'?`${sort}_asc`:sort;
  if(sort==='name')return direction==='asc'?'name':'name_desc';
+ if(sort==='releaseDate')return `release_date_${direction}`;
  return `${sort}_${direction}`;
 }
 

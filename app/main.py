@@ -1747,12 +1747,12 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
           root_id: int | None = None, folder: str = '', recursive: bool = True, limit: int = Query(300, ge=1, le=1000),
           page: int | None = Query(None, ge=1), page_size: int = Query(48, ge=1, le=120),
-          sort: Literal['recent','recent_asc','added','added_asc','modified_desc','modified_asc','name','name_desc','duration_desc','duration_asc','resolution_desc','resolution_asc','size_desc','size_asc'] = 'recent'):
+          sort: Literal['recent','recent_asc','added','added_asc','modified_desc','modified_asc','name','name_desc','duration_desc','duration_asc','resolution_desc','resolution_asc','size_desc','size_asc','number_asc','number_desc','release_date_asc','release_date_desc','maker_asc','maker_desc'] = 'recent'):
     sql = "SELECT * FROM media WHERE missing=0"; args: list[Any] = []
     if q:
         literal_query = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        sql += " AND (title LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')"
-        args += [f"%{literal_query}%"] * 3
+        sql += " AND (title LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM main.media_catalog_meta c WHERE c.media_id=media.id AND (c.number LIKE ? ESCAPE '\\' OR c.normalized_number LIKE ? ESCAPE '\\' OR c.localized_title LIKE ? ESCAPE '\\')))"
+        args += [f"%{literal_query}%"] * 6
     if view == "movies": sql += " AND kind='movie'"
     if view == "series": sql += " AND kind='episode'"
     if kind: sql += " AND kind=?"; args.append(kind)
@@ -1804,7 +1804,15 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         sql += f' AND ({media_order.SHORT_EDGE})>=?'; args.append(low)
         if high is not None:
             sql += f' AND ({media_order.SHORT_EDGE})<?'; args.append(high)
-    order = media_order.ORDERS[sort]
+    catalog_orders = {
+        'number_asc': "COALESCE((SELECT NULLIF(c.normalized_number,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.normalized_number FROM main.media_catalog_meta c WHERE c.media_id=media.id) ASC, id ASC",
+        'number_desc': "COALESCE((SELECT NULLIF(c.normalized_number,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.normalized_number FROM main.media_catalog_meta c WHERE c.media_id=media.id) DESC, id ASC",
+        'release_date_asc': "COALESCE((SELECT NULLIF(c.release_date,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.release_date FROM main.media_catalog_meta c WHERE c.media_id=media.id) ASC, id ASC",
+        'release_date_desc': "COALESCE((SELECT NULLIF(c.release_date,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.release_date FROM main.media_catalog_meta c WHERE c.media_id=media.id) DESC, id ASC",
+        'maker_asc': "COALESCE((SELECT NULLIF(c.maker,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.maker FROM main.media_catalog_meta c WHERE c.media_id=media.id) COLLATE NOCASE ASC, id ASC",
+        'maker_desc': "COALESCE((SELECT NULLIF(c.maker,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.maker FROM main.media_catalog_meta c WHERE c.media_id=media.id) COLLATE NOCASE DESC, id ASC",
+    }
+    order = catalog_orders.get(sort) or media_order.ORDERS[sort]
     # Keep the legacy list endpoint compatible; new clients always supply page.
     if not isinstance(page, int):
         with read_connection() as db:

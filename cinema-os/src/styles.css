@@ -3483,6 +3483,7 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
 .scraper-batch-input .actions { justify-content:space-between;flex-wrap:wrap;margin-top:10px; }
 .scraper-records,.scraper-source-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:20px;margin:24px 0; }
 .scraper-record { display:flex;align-items:flex-start;gap:18px;text-align:left;padding:24px; }
+.scraper-record img { width:72px;height:102px;object-fit:cover;border-radius:10px;flex-shrink:0; }
 .scraper-record>div { min-width:0; }
 .scraper-record h3,.scraper-record p { overflow-wrap:anywhere; }
 .scraper-record-heading { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:24px;margin-bottom:26px; }
