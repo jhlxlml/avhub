@@ -2,6 +2,8 @@ import {useEffect,useState} from 'react';
 import {ArrowLeft,Play,Heart,Plus,RefreshCw,Pencil,Check,ArrowUpRight,Star,UserRound,ZoomIn,ChevronLeft,ChevronRight} from 'lucide-react';
 import {Badge,Button,SectionTitle,Notice,MoreMenu,Empty,Modal} from '../components/ui';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
+import {recognizeQuery} from '../../engine/query.mjs';
+import type {RecordItem,Snapshot} from '../../engine/contracts.mjs';
 import type {Actor,Media} from '../types/catalog';
 import type {MediaActions} from './Library';
 export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onScrape,onEdit,onEpisode,onWatched,onRating,onBind,onFileAction,onClearHistory,onResetCover,onLiveScrape,onPlayNext,readOnly=false,showLocalHeader=false}:{media:Media;privacy:boolean;actions:MediaActions;back:()=>void;onActor:(a:Actor)=>void;onBrowse:(q:string)=>void;onScrape:()=>void;onEdit:()=>void;onEpisode:(id:string,watched:boolean)=>void;onWatched?:(m:Media)=>void;onRating?:(m:Media,rating:number|null)=>void;onBind?:(m:Media)=>void;onFileAction?:(m:Media)=>void;onClearHistory?:(m:Media)=>void;onResetCover?:(m:Media)=>void;onLiveScrape?:(m:Media)=>void;onPlayNext?:(m:Media)=>void;readOnly?:boolean;showLocalHeader?:boolean}){
@@ -9,14 +11,45 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onS
  const [tab,setTab]=useState('overview'),[season,setSeason]=useState(m.mediaType==='series'||m.mediaType==='anime'?m.seasons[0]?.number??1:1),[part,setPart]=useState(0),[image,setImage]=useState(''),[fullOverview,setFullOverview]=useState(false);
  const live=m.dataOrigin==='live';
  const [isLandscapeArt,setIsLandscapeArt]=useState(live);
+ const [scraperGallery,setScraperGallery]=useState<{src:string;label:string;cover:boolean}[]>([]);
  useEffect(()=>{setIsLandscapeArt(live);},[m.id,m.poster,live]);
+ useEffect(()=>{
+  setScraperGallery([]);
+  if(!live||!window.cinemaScraper)return;
+  let cancelled=false;
+  const rawCode=m.mediaType==='jav'&&m.number?m.number:m.title;
+  const rec=recognizeQuery(rawCode,'jav');
+  const targetNorm=rec.normalizedNumber.toUpperCase();
+  const targetTitle=m.title.trim().toLowerCase();
+  void window.cinemaScraper.command({op:'snapshot'}).then(async value=>{
+   if(cancelled)return;
+   const snap=value as Snapshot;
+   const matched=snap.records?.find((r:RecordItem)=>{
+    const num=typeof r.fields.number==='string'?r.fields.number.replace(/[^A-Za-z0-9]/g,'').toUpperCase():'';
+    const norm=typeof r.fields.normalizedNumber==='string'?r.fields.normalizedNumber.toUpperCase():num;
+    if(targetNorm&&norm&&norm===targetNorm)return true;
+    const title=typeof r.fields.title==='string'?r.fields.title.trim().toLowerCase():'';
+    return Boolean(title&&targetTitle&&(title===targetTitle||targetTitle.includes(title)));
+   });
+   if(!matched?.assets?.length)return;
+   const loaded=(await Promise.all(matched.assets.map(async asset=>{
+    const img=await window.cinemaScraper!.command({op:'image',id:matched.id,assetId:asset.id}).catch(()=>null) as {dataUrl?:unknown}|null;
+    if(!img||typeof img.dataUrl!=='string'||!img.dataUrl.startsWith('data:image/'))return null;
+    const label=asset.variant==='original'?'完整封面':asset.variant==='thumbnail'?'来源缩略图':asset.role==='poster'?'海报':asset.role==='backdrop'?'横幅':'剧照';
+    return {src:img.dataUrl,label,cover:asset.role==='poster'||asset.role==='backdrop'||asset.variant==='original'};
+   }))).filter((item):item is {src:string;label:string;cover:boolean}=>Boolean(item));
+   if(!cancelled)setScraperGallery(loaded);
+  }).catch(()=>{});
+  return ()=>{cancelled=true;};
+ },[live,m.id,m.title,m.mediaType]);
  const jav=m.mediaType==='jav',episodic=m.mediaType==='series'||m.mediaType==='anime',hidden=jav&&privacy;
  const fields=jav?[['番号',m.number],['中文标题',m.localizedTitle],['原名',m.originalTitle],['发行日期',m.releaseDate],['导演',m.director],['片商',m.maker],['厂牌',m.label],['系列',m.seriesName],['工作室',m.studio],['内容 ID',m.contentId],['演员别名',Object.entries(m.actorAliases).map(([k,v])=>`${k}: ${v.join(' / ')}`).join('；')],['字幕',m.subtitleInfo.join(' / ')],['预告片',m.trailer||'未提供'],['分段',m.parts.length?`${m.parts.length} 段 · 当前 Part ${part+1}`:'未提供']]:[['原名',m.originalTitle],['中文名称',m.localizedTitle],['导演',m.director],['发行年份',m.year?String(m.year):'未提供'],['评分来源',m.ratingSource]];
  const primaryFields=fields.filter(([name])=>jav?['发行日期','片商','系列','字幕'].includes(name):name==='导演');
  const extraFields=fields.filter(field=>!primaryFields.includes(field));
- const cover=jav?m.cover:'';
+ const cover=jav?(m.cover||(live?m.poster:'')):(live?m.poster:'');
  const stills=Array.from(new Set([...m.gallery,...(jav?m.screenshots:[])])).filter(src=>src&&src!==cover);
- const galleryImages=[...(cover?[{src:cover,label:'完整封面',cover:true}]:[]),...stills.map((src,index)=>({src,label:'剧照 '+String(index+1).padStart(2,'0'),cover:false}))];
+ const baseGallery=[...(cover?[{src:cover,label:'完整封面',cover:true}]:[]),...stills.map((src,index)=>({src,label:'剧照 '+String(index+1).padStart(2,'0'),cover:false}))];
+ const galleryImages=scraperGallery.length?[...scraperGallery,...baseGallery.filter(b=>!scraperGallery.some(s=>s.src===b.src))]:baseGallery;
  const selectedImage=galleryImages.find(item=>item.src===image),imageIndex=galleryImages.findIndex(item=>item.src===image);
  const fieldLabels:Record<string,string>={title:'标题',overview:'简介',originalTitle:'原名',localizedTitle:'中文名称',year:'年份',rating:'评分',director:'导演',releaseDate:'发行日期',number:'番号',normalizedNumber:'标准番号',contentId:'内容 ID',maker:'片商',label:'厂牌',seriesName:'系列',studio:'工作室',subtitleInfo:'字幕',genres:'类型标签'};
  const originFields=Array.from(new Set([...Object.keys(m.fieldSources),...Object.keys(m.manualEdits)]));
