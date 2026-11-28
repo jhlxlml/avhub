@@ -130,12 +130,22 @@ export class RenderPlayer {
   client.on('diagnostic',(value:ReturnType<typeof renderHostTermination>)=>this.deps.log('render-host-exit '+JSON.stringify(value)));
   a={session:randomBytes(16).toString('hex'),owner:randomBytes(16).toString('hex'),mediaId:input.mediaId,generation:input.generation,surface,web:main.webContents,client,title:'',props:{},revision:0,closing:false,error:'',saveError:'',opened:performance.now(),firstFrameDeadline:0,firstFrame:null,pendingSeek:null,seekTarget:null,lastSnapshot:0,seekStarted:0,lastSeek:null,lastFrame:0,intent:input.autoplay,ended:false,memory:null,dirtyMemory:false,prefs:{},dirty:0,saved:0,rotation:0,transform:{zoom:0,x:0,y:0}};this.active=a;
   try{
-   const source=await this.api(`/api/media/${a.mediaId}/native-read`,'POST',{owner:a.owner,engine:'render-d3d11'});a.sourceColor=source.color;a.title=source.title;
-   const prefs=await this.api('/api/preferences');a.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';a.memory=await this.api(`/api/media/${a.mediaId}/playback-state`);a.prefs={audio:prefs.values?.audio??{volume:1,muted:false},playbackSpeed:prefs.values?.playbackSpeed??1,subtitleAppearance:prefs.values?.subtitleAppearance??defaultSubtitleAppearance};
-   const shaderCache=await prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('render-shader-cache-unavailable');return undefined;});
+   const [source,prefs,memory,shaderCache]=await Promise.all([
+    this.api(`/api/media/${a.mediaId}/native-read`,'POST',{owner:a.owner,engine:'render-d3d11'}),
+    this.api('/api/preferences'),
+    this.api(`/api/media/${a.mediaId}/playback-state`),
+    prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('render-shader-cache-unavailable');return undefined;}),
+   ]);
+   a.sourceColor=source.color;a.title=source.title;
+   a.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';a.memory=memory;a.prefs={audio:prefs.values?.audio??{volume:1,muted:false},playbackSpeed:prefs.values?.playbackSpeed??1,subtitleAppearance:prefs.values?.subtitleAppearance??defaultSubtitleAppearance};
    a.shaderCache=shaderCache;const hwnd=main.getNativeWindowHandle();await client.open({shaderCache,path:source.path,startSec:input.startSec,autoplay:false,windowHandle:(hwnd.length===8?hwnd.readBigUInt64LE():BigInt(hwnd.readUInt32LE())).toString()});
 
-   await client.control('volume',a.prefs.audio.volume);await client.control('mute',a.prefs.audio.muted);await client.control('rate',a.prefs.playbackSpeed);await client.setSubtitleStyle(subtitleStyle(a.prefs.subtitleAppearance));
+   await Promise.all([
+    client.control('volume',a.prefs.audio.volume),
+    client.control('mute',a.prefs.audio.muted),
+    client.control('rate',a.prefs.playbackSpeed),
+    client.setSubtitleStyle(subtitleStyle(a.prefs.subtitleAppearance)),
+   ]);
    const deadline=Date.now()+30000;let s:NativeRenderSnapshot;do{s=await client.snapshot();if(s.error)throw new Error(s.error);if(s.loaded)break;const frame=s.frame;if(frame.waiting)await client.acknowledge(frame.serial);await new Promise(r=>setTimeout(r,15));}while(Date.now()<deadline);if(!s.loaded)throw new Error('原生媒体未能在期限内载入');a.props=s.properties;
    if(a.memory){for(const kind of ['audio','sub'] as const){const id=nativeTrackChoice(a.props['track-list']??[],kind,kind==='audio'?a.memory.audio:a.memory.subtitle);if(id!==undefined)await client.control('track',{type:kind==='audio'?'audio':'subtitle',id:id==='no'?null:id});}await client.control('subtitle-delay',a.memory.delay);if(a.memory.subtitle&&!a.memory.subtitle.startsWith('embedded:')){const item=await this.api(`/api/media/${a.mediaId}`);if(item.external_subtitles?.some((s:any)=>s.path===a.memory!.subtitle))await client.addAuthorizedSubtitle(a.memory.subtitle);}}
    a.bridge=new RenderTextureBridge(a.web,client.pid,a.session,this.deps.root);const stopClock=()=>a.bridge?.setClockActive(false);main.on('hide',stopClock);main.on('minimize',stopClock);a.releaseWindowClock=()=>{main.removeListener('hide',stopClock);main.removeListener('minimize',stopClock);};client.on('failure',(error:Error)=>{if(!a.closing){const timeout=error.message.startsWith('原生控制超时：'),operation=timeout?error.message.slice('原生控制超时：'.length):null;this.deps.log('render-player-failure '+JSON.stringify({kind:timeout?'command-timeout':'host-failure',operation,generation:a.generation,pendingSeek:a.pendingSeek!==null,hadFrame:a.firstFrame!==null}));a.bridge?.setClockActive(false);a.error=timeout?(operation==='seek'?'跳播命令响应超时，请重试原生播放或切换现有播放器':'原生播放控制响应超时，请重试或切换现有播放器'):'原生播放进程异常，请重试或切换现有播放器';this.publish(a);}});

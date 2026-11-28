@@ -91,6 +91,7 @@ export class MpvClient {
   private expectedNativeExit=false;
   private stopping:Promise<void>|null=null;
   private exited:Promise<void>=Promise.resolve();
+  private fileLoadedWaiter:{resolve:()=>void;reject:(error:Error)=>void}|null=null;
   startupStage='process';
   constructor(private publish:(value:MpvSnapshot)=>void,private onExit:()=>void,private onMessage?:(args:unknown[])=>void){}
   get processId(){return this.child?.pid??null;}
@@ -119,10 +120,10 @@ export class MpvClient {
       });
       this.child!.once('exit',(code,signal)=>{this.transport.exited=true;this.transport.exitCode=code;this.transport.exitSignal=signal;this.preservePlayback();this.closed=true;this.clearRequests();this.socket?.destroy();clearTimeout(this.seekTimer);if(!this.stopping&&(code!==0||signal))this.fail('原生播放进程异常退出');else if(this.snapshot.phase!=='error')this.snapshot.phase='closed';this.emit();this.onExit();resolve();});
     });
-    this.startupStage='ipc';const deadline=Date.now()+10000;
+    this.startupStage='ipc';const deadline=Date.now()+10000;let connectAttempts=0;
     while(!this.closed&&Date.now()<deadline){
       try{this.socket=await new Promise<Socket>((resolve,reject)=>{const socket=connect(pipe);socket.once('error',reject);socket.once('connect',()=>{socket.removeListener('error',reject);resolve(socket);});});break;}
-      catch {await delay(50);}
+      catch {await delay(++connectAttempts<10?10:25);}
     }
     if(!this.socket){const failure=new Error(this.snapshot.error||'连接 MPV 超时，未切换或转码原视频');try{await this.stop();}catch(cleanup){throw startupFailure(failure,cleanup);}throw failure;}
     this.socket.setEncoding('utf8');
@@ -146,9 +147,8 @@ export class MpvClient {
     // never at metadata/command receipt or the mere presence of a video size.
     this.startupStage='load';await this.command(['loadfile',source,'replace']);
     if(beforePlay){
-      this.startupStage='tracks';const deadline=Date.now()+30000;
-      while(!this.fileLoaded&&!this.closed&&this.snapshot.phase!=='error'&&Date.now()<deadline)await delay(25);
-      if(!this.fileLoaded||this.closed)throw new Error(this.snapshot.error||'原生轨道尚未就绪，未套用播放记忆');
+      this.startupStage='tracks';
+      await this.waitForFileLoaded(30000);
       await beforePlay();
     }
     if(autoplay){this.startupStage='unpause';await this.command(['set_property','pause',false]);}
@@ -220,6 +220,7 @@ export class MpvClient {
     if(value.event==='seek'&&this.seekActive){this.seekEventAt=performance.now();this.restartAt=null;}
     if(value.event==='file-loaded'){
       this.fileLoaded=true;
+      if(this.fileLoadedWaiter){const waiter=this.fileLoadedWaiter;this.fileLoadedWaiter=null;waiter.resolve();}
       if(this.startupStage==='started'&&this.latestSeek!==null&&!this.seekActive)this.sendSeek();
     }
     if(value.event==='property-change'&&value.name){
@@ -466,12 +467,26 @@ export class MpvClient {
       else if(this.restartWhileChecking){this.restartWhileChecking=false;if(!this.closed&&this.seekActive)void this.completeSeek();}
     }
   }
-  private fail(message:string,code:NativeFailureCode|null=null){clearTimeout(this.readyTimer);if(code)this.startupExpired=false;this.snapshot.phase='error';this.snapshot.error=message;this.snapshot.failureCode=code;this.emit();}
+  private waitForFileLoaded(timeoutMs:number){
+    if(this.fileLoaded&&!this.closed&&this.snapshot.phase!=='error')return Promise.resolve();
+    if(this.closed||this.snapshot.phase==='error')return Promise.reject(new Error(this.snapshot.error||'原生轨道尚未就绪，未套用播放记忆'));
+    return new Promise<void>((resolve,reject)=>{
+      const timer=setTimeout(()=>{
+        if(this.fileLoadedWaiter?.resolve===onResolve)this.fileLoadedWaiter=null;
+        reject(new Error(this.snapshot.error||'原生轨道尚未就绪，未套用播放记忆'));
+      },timeoutMs);
+      const onResolve=()=>{clearTimeout(timer);resolve();};
+      const onReject=(error:Error)=>{clearTimeout(timer);reject(error);};
+      this.fileLoadedWaiter={resolve:onResolve,reject:onReject};
+    });
+  }
+  private fail(message:string,code:NativeFailureCode|null=null){clearTimeout(this.readyTimer);if(code)this.startupExpired=false;this.snapshot.phase='error';this.snapshot.error=message;this.snapshot.failureCode=code;if(this.fileLoadedWaiter){const waiter=this.fileLoadedWaiter;this.fileLoadedWaiter=null;waiter.reject(new Error(message));}this.emit();}
   private clearRequests(){for(const request of this.requests.values()){clearTimeout(request.timer);request.reject(new Error('播放器已断开'));}this.requests.clear();}
   stop():Promise<void>{
     if(this.stopping)return this.stopping;
     this.stopping=(async()=>{
       clearTimeout(this.seekTimer);clearTimeout(this.readyTimer);this.latestSeek=null;this.seekActive=false;this.snapshot.pendingSeek=null;this.snapshot.seekMode=null;
+      if(this.fileLoadedWaiter){const waiter=this.fileLoadedWaiter;this.fileLoadedWaiter=null;waiter.reject(new Error(this.snapshot.error||'原生轨道尚未就绪，未套用播放记忆'));}
       const exited=()=>this.closed||Boolean(this.child&&(this.child.exitCode!==null||this.child.signalCode!==null));
       if(this.child&&!exited()){void this.command(['quit']).catch(()=>{});await Promise.race([this.exited,delay(2000)]);if(!exited()){this.child.kill();await Promise.race([this.exited,delay(4000)]);}if(!exited())throw new Error('原生播放器仍未退出，保留文件占用保护');}
       if(this.child&&(this.child.exitCode!==null||this.child.signalCode!==null)){this.transport.exited=true;this.transport.exitCode=this.child.exitCode;this.transport.exitSignal=this.child.signalCode;}

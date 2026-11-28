@@ -9,8 +9,9 @@ import {captureNativeFrame} from './nativeCapture';
 import {nativeTrackChoice,rememberedTrack,type MediaPlaybackState} from './nativeTrackMemory';
 import {defaultSubtitleAppearance,subtitleOptions,subtitleStyle} from './nativeSubtitle';
 import {startupFailure} from './nativeFailure';
-type Deps={data:()=>string;runtime:()=>string;origin:()=>string;token:()=>string;log:(text:string)=>void;api:(route:string,method?:string,body?:unknown)=>Promise<any>;send:(channel:string,value:unknown)=>void};
-type Session={client:MpvClient;mediaId:number;title:string;owner:string;directory?:string;closing:boolean;stopped:boolean;cleanupError:string;failed:boolean;failure?:unknown;ended:boolean;ready:boolean;timer:ReturnType<typeof setInterval>;publishTimer?:ReturnType<typeof setTimeout>;persist:Promise<unknown>;pending?:Promise<unknown>;capture?:Promise<unknown>;memory:MediaPlaybackState;externalSubtitles:string[];memoryRetired:boolean;lastMemory:string;lastAudio:string;saveError:string;revision:number;started:number;theme?:NativeColors;themeSent?:string;themePending?:Promise<void>};
+import {prepareNativeShaderCache} from './nativeShaderCache';
+type Deps={data:()=>string;runtime:()=>string;origin:()=>string;token:()=>string;log:(text:string)=>void;api:(route:string,method?:string,body?:unknown)=>Promise<any>;send:(channel:string,value?:unknown)=>void};
+type Session={client:MpvClient;mediaId:number;title:string;owner:string;shaderCache?:string;directory?:string;closing:boolean;stopped:boolean;cleanupError:string;failed:boolean;failure?:unknown;ended:boolean;ready:boolean;timer:ReturnType<typeof setInterval>;publishTimer?:ReturnType<typeof setTimeout>;persist:Promise<unknown>;pending?:Promise<unknown>;capture?:Promise<unknown>;memory:MediaPlaybackState;externalSubtitles:string[];memoryRetired:boolean;lastMemory:string;lastAudio:string;saveError:string;revision:number;started:number;theme?:NativeColors;themeSent?:string;themePending?:Promise<void>};
 type Activity={owner:string;media_id:number;present:boolean;playing:boolean;preparing:boolean};
 /** A true MPV-owned window: no Electron video host or controls renderer. */
 export class IndependentPlayer{
@@ -41,7 +42,7 @@ export class IndependentPlayer{
     if(this.active)throw new Error('请先关闭当前独立播放器');this.cancelled=false;
     const owner=randomBytes(16).toString('hex');let s:Session|undefined;
     try{
-      const [source,prefs,memory,item]=await Promise.all([this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner}),this.deps.api('/api/preferences'),this.deps.api(`/api/media/${mediaId}/playback-state`),this.deps.api(`/api/media/${mediaId}`)]);
+      const [source,prefs,memory,item,shaderCache]=await Promise.all([this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner}),this.deps.api('/api/preferences'),this.deps.api(`/api/media/${mediaId}/playback-state`),this.deps.api(`/api/media/${mediaId}`),prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('native-shader-cache-unavailable');return undefined;})]);
       if(this.cancelled)throw new Error('独立播放启动已取消');
       const client=new MpvClient(()=>{if(s)this.publish(s);},()=>{if(s&&this.active===s&&!s.closing)void this.close().catch(error=>this.event(s!,'error',String(error.message)));},args=>{
         if(!s||this.active!==s||s.closing||args.length!==2||args[0]!=='avhub')return;
@@ -49,7 +50,7 @@ export class IndependentPlayer{
         else if(args[1]==='next'||args[1]==='previous')this.event(s,String(args[1]));
       });
       client.snapshot.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';
-      s={client,mediaId,title:String(source.title),owner,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles:(item.external_subtitles??[]).map((v:any)=>String(v.path)),memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
+      s={client,mediaId,title:String(source.title),owner,shaderCache,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles:(item.external_subtitles??[]).map((v:any)=>String(v.path)),memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
       this.active=s;
       await this.activity(s,true);
       const parent=path.join(this.deps.data(),'native-inputs');await mkdir(parent,{recursive:true});
@@ -68,7 +69,7 @@ export class IndependentPlayer{
         await client.command(['set_property','sub-delay',memory.delay]);
       };
       const audio=prefs.values?.audio||{volume:1,muted:false},style=subtitleStyle(prefs.values?.subtitleAppearance??defaultSubtitleAppearance);
-      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,'--sub-ass-override=no',...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0?restore:undefined,input,controller,!paused);
+      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0?restore:undefined,input,controller,!paused);
       // OSD cannot render until the native output exists. Keep the source startup
       // budget while MPV is starting, then allow 2s for the actual controller.
       const uiStarted=performance.now(),uiDeadline=uiStarted+30000;let uiReady=false,outputReadyDeadline:number|undefined;
@@ -77,7 +78,7 @@ export class IndependentPlayer{
         if(client.snapshot.phase!=='starting')outputReadyDeadline??=performance.now()+2000;
         try{uiReady=await client.command(['get_property','user-data/avhub-ui/version'])===1;}catch{}
         if(uiReady)break;if(s.closing||this.cancelled)throw new Error('独立播放启动已取消');
-        await new Promise(resolve=>setTimeout(resolve,25));
+        await new Promise(resolve=>setTimeout(resolve,10));
       }while(performance.now()<uiDeadline&&(outputReadyDeadline===undefined||performance.now()<outputReadyDeadline));
       this.deps.log(`native-controls-startup ready=${uiReady} elapsed_ms=${Math.round(performance.now()-uiStarted)} phase=${client.snapshot.phase}`);
       if(!uiReady)throw new Error(client.snapshot.error||'独立播放控制栏初始化失败，请重试或切回内嵌模式');
@@ -214,6 +215,7 @@ export class IndependentPlayer{
       if(discard)await s.persist.catch(()=>{});
       else await this.save(s,true).catch(error=>{unsaved=error;});
       await s.client.stop();s.stopped=true;
+      if(s.shaderCache)await prepareNativeShaderCache(this.deps.data(),'closed').catch(()=>{this.deps.log('native-shader-cache-cleanup-unavailable');});
       try{
         await this.activity(s,false);await this.deps.api(`/api/native-read/${s.owner}`,'DELETE');
       }catch(error){s.cleanupError='播放窗口已关闭，文件占用保护尚未清理，请重试';throw error;}
