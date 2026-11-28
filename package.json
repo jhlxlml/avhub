@@ -61,6 +61,7 @@
     "cinema:desktop": "node cinema-os/dev-electron/start.mjs",
     "cinema:library": "npm run cinema:build && npm run build && npm run build:electron && node cinema-os/dev-electron/live.mjs",
     "cinema:test:live": "node --test cinema-os/tests/live-contract.test.mjs && npm run cinema:build && npm run build && npm run build:electron && node cinema-os/tests/live-desktop.mjs",
+    "cinema:test:live:playback": "npm run cinema:build && npm run build && npm run build:electron && node cinema-os/tests/live-playback-desktop.mjs",
     "cinema:test:completion": "npm run cinema:build && node cinema-os/tests/completion-desktop.mjs",
     "cinema:test:desktop": "npm run cinema:build && node cinema-os/tests/desktop.mjs",
     "cinema:test:scraper:proxy": "npm run cinema:build:scraper && npm run cinema:build && node cinema-os/tests/scraper-proxy-live.mjs",
