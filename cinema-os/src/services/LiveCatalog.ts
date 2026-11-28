@@ -188,6 +188,21 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
  return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
 }
 export async function setLiveCover(mediaId:number,dataUrl:string){return adaptLiveMedia(await mutateLive('PUT',`/api/media/${mediaId}/cover`,{dataUrl}));}
+export async function toUploadableCoverDataUrl(dataUrl:string):Promise<string|null>{
+ if(/^data:image\/(jpeg|png);base64,/.test(dataUrl))return dataUrl;
+ if(!dataUrl.startsWith('data:image/'))return null;
+ const img=new Image();
+ img.src=dataUrl;
+ await img.decode().catch(()=>null);
+ if(!img.naturalWidth||!img.naturalHeight)return null;
+ const canvas=document.createElement('canvas');
+ canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)return null;
+ ctx.drawImage(img,0,0);
+ const converted=canvas.toDataURL('image/jpeg',0.92);
+ return /^data:image\/jpeg;base64,/.test(converted)?converted:null;
+}
 export async function resetLiveCover(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/cover`));}
 export async function clearLiveHistory(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/history`));}
 export async function removeLiveRoot(rootId:number){return object(await mutateLive('DELETE',`/api/roots/${rootId}`));}
