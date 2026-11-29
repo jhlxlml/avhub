@@ -1,5 +1,5 @@
 import {useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttributes} from 'react';
-import {X,ArrowUpRight,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
+import {X,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Media} from '../types/catalog';
 export function Button({children,className='',title,...props}:ButtonHTMLAttributes<HTMLButtonElement>){return <button className={`button ${className}`} title={title??props['aria-label']} {...props}>{children}</button>;}
@@ -65,7 +65,6 @@ export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPla
    {!live&&<span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span>}
    {remainLabel&&<span className="poster-remaining">{remainLabel}</span>}
    {durationClock&&<span className="poster-duration">{durationClock}</span>}
-   <span className="poster-arrow"><ArrowUpRight size={20}/></span>
   </button>{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onChange={onSelect}/>}
   {(!readOnly||live)&&!selectMode&&<div className="card-tools"><Button aria-label={live||readOnly?'原生播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
   {media.progress>0&&<div className="watch-line"><i style={{width:`${media.progress}%`}}/></div>}</div>

@@ -2202,29 +2202,60 @@ kbd {
 }
 
 .card-tools {
-  top: 12px;
-  right: 11px;
-  gap: 6px;
+  left: 8px;
+  bottom: 8px;
+  top: auto;
+  right: auto;
+  gap: 5px;
+  z-index: 3;
   position: absolute;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   opacity: 0;
-  transform: translateX(5px);
-  transition: opacity var(--motion-fast),transform var(--motion-fast);
+  transform: translateY(4px);
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
 }
 
 .card-tools .button {
   border: 0;
-  width: 29px;
-  min-height: 29px;
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
   border-radius: 50%;
-  padding: 6px;
-  background: var(--screen-overlay);
-  color: var(--screen-text);
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  background: rgba(16, 20, 24, 0.78);
+  backdrop-filter: blur(8px);
+  color: #fff;
+}
+
+.card-tools .button:hover {
+  background: rgba(16, 20, 24, 0.94);
+  transform: scale(1.06);
 }
 
 .media-card:has(.card-select) .card-tools {
-  top: 38px;
+  top: auto;
+}
+
+.media-card:hover .card-tools,
+.media-card:focus-within .card-tools {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.poster-duration,
+.poster-remaining {
+  transition: opacity var(--motion-fast);
+}
+
+.media-card:hover .poster-duration,
+.media-card:focus-within .poster-duration,
+.media-card:hover .poster-remaining,
+.media-card:focus-within .poster-remaining {
+  opacity: 0;
 }
 
 .card-select {
