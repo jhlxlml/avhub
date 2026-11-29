@@ -123,16 +123,18 @@ export async function syncScrapedCoverToLive(record:RecordItem,mediaId:number,se
  }
 }
 
-export async function syncScrapedActorPortraits(record:RecordItem,boundCatalog:unknown){
- if(!window.cinemaScraper||!Array.isArray(record.fields.cast)||!boundCatalog||typeof boundCatalog!=='object'||Array.isArray(boundCatalog))return;
+export async function syncScrapedActorPortraits(record:RecordItem,boundCatalog:unknown):Promise<number>{
+ if(!window.cinemaScraper||!Array.isArray(record.fields.cast)||!boundCatalog||typeof boundCatalog!=='object'||Array.isArray(boundCatalog))return 0;
  const rawActors=(boundCatalog as {actors?:unknown}).actors;
- if(!Array.isArray(rawActors)||!rawActors.length)return;
+ if(!Array.isArray(rawActors)||!rawActors.length)return 0;
  const byName=new Map<string,{id:number;portrait:string}>();
  for(const entry of rawActors){
   if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
   const a=entry as Record<string,unknown>;
-  const id=typeof a.id==='number'?a.id:0,name=typeof a.name==='string'?a.name.trim():'';
-  if(id>0&&name)byName.set(name.toLowerCase(),{id,portrait:typeof a.portrait==='string'?a.portrait:''});
+  const rawId=a.id;
+  const id=typeof rawId==='number'?rawId:typeof rawId==='string'?Number(rawId.replace(/^(?:live:)?actor:/,'')):0;
+  const name=typeof a.name==='string'?a.name.trim():'';
+  if(Number.isSafeInteger(id)&&id>0&&name)byName.set(name.toLowerCase(),{id,portrait:typeof a.portrait==='string'?a.portrait:''});
  }
  let synced=0;
  for(const item of record.fields.cast){
@@ -152,6 +154,7 @@ export async function syncScrapedActorPortraits(record:RecordItem,boundCatalog:u
    synced++;
   }
  }
+ return synced;
 }
 
 export async function syncScrapedGalleryToLive(record:RecordItem,mediaId:number){

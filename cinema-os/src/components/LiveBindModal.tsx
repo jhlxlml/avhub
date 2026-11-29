@@ -4,7 +4,7 @@ import type {Media} from '../types/catalog';
 import {buildBindCatalogPayload,extractRecordGenres,syncScrapedActorPortraits,syncScrapedCoverToLive,syncScrapedGalleryToLive,type BindFormState} from '../services/scraperBind';
 import {Button,Modal,Notice} from './ui';
 
-export function LiveBindModal({liveMode,target,onChangeTarget,record,form,setForm,search,setSearch,candidates,liveItems,autoMatched,coverAsset,applyCover,setApplyCover,onBindCatalog,onAddGenres,onSetCover,onClose,notify}:{
+export function LiveBindModal({liveMode,target,onChangeTarget,record,form,setForm,search,setSearch,candidates,liveItems,autoMatched,coverAsset,applyCover,setApplyCover,onBindCatalog,onAddGenres,onSetCover,onReload,onClose,notify}:{
  liveMode:boolean;
  target:Media;
  onChangeTarget:(m:Media)=>void;
@@ -22,6 +22,7 @@ export function LiveBindModal({liveMode,target,onChangeTarget,record,form,setFor
  onBindCatalog:(target:Media,payload:Record<string,unknown>)=>Promise<unknown>;
  onAddGenres:(mediaId:number,genres:string[])=>Promise<unknown>;
  onSetCover:(mediaId:number,dataUrl:string)=>Promise<unknown>;
+ onReload?:()=>void;
  onClose:()=>void;
  notify:(msg:string)=>void;
 }){
@@ -43,7 +44,8 @@ export function LiveBindModal({liveMode,target,onChangeTarget,record,form,setFor
     await syncScrapedGalleryToLive(record,mediaId);
    }
    if(record&&bound){
-    await syncScrapedActorPortraits(record,bound);
+    const synced=await syncScrapedActorPortraits(record,bound);
+    if(synced>0)onReload?.();
    }
    onClose();
    notify('元数据绑定成功。');

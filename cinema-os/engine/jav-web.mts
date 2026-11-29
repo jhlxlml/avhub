@@ -10,7 +10,7 @@ import {parseFc2Detail,isFc2NotFoundPage} from './mdcz-fc2.mjs';
 
 type WebProvider='javbus'|'javdb'|'avbase'|'mgstage'|'fc2';
 const origins={javbus:'https://www.javbus.com',javdb:'https://javdb.com',avbase:'https://www.avbase.net',mgstage:'https://www.mgstage.com',fc2:'https://adult.contents.fc2.com'};
-export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com','pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com'];
+export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com','pics.dmm.co.jp','awsimgsrc.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','www.avbase.net','cdn.avbase.net','img.avbase.net','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com'];
 // FC2's page-provided originals use numbered storage hosts, not its thumbnail
 // hosts. Keep the hostname family exact; no arbitrary subdomains or suffixes.
 export const isJavImageHost=(hostname:string)=>javImageHosts.includes(hostname)||/^storage\d{5,6}\.contents\.fc2\.com$/.test(hostname);
