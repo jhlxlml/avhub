@@ -19,7 +19,7 @@
   --screen-side-scrim: linear-gradient(90deg,#101719cc,#10171933 65%,transparent),linear-gradient(0deg,var(--bg),transparent 22%);
   --screen-wide-scrim: linear-gradient(90deg,#101719cc,#10171955 45%,#10171905 85%),linear-gradient(0deg,var(--bg),transparent 52%);
   --screen-poster-scrim: linear-gradient(0deg,#0b161b99,transparent 67%);
-  --screen-feature-scrim: linear-gradient(90deg,#091117ed 0%,#09111799 38%,#0911171a 78%),linear-gradient(0deg,#091117d9,transparent 62%);
+  --screen-feature-scrim: linear-gradient(90deg,#091117cc 0%,#09111755 34%,transparent 68%),linear-gradient(0deg,#091117b8,transparent 48%);
   --screen-detail-scrim: linear-gradient(90deg,#0d151aeb 0%,#0d151ab8 45%,#0d151a26 100%),linear-gradient(0deg,#0d151abb,transparent 70%);
   --font-family: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
   --font-body: 14px/1.6 var(--font-family);

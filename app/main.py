@@ -2517,7 +2517,7 @@ def get_thumb_hd(media_id: int, v: str | None = None, request: Request = None):
         raise HTTPException(404, '视频不存在', headers={'Cache-Control':'no-store'})
     if row['custom_cover']:
         return get_thumb(media_id, v=v, request=request)
-    hd_path = THUMBS / f"{media_id}.hd.jpg"
+    hd_path = THUMBS / f"{media_id}.hd2.jpg"
     if not valid_thumbnail(hd_path) and not row['missing'] and row['path'] and Path(row['path']).is_file():
         duration = float(row['duration'] or 0)
         seek = max(0, min(duration * .12, 60, max(0, duration - .05))) if duration > 0 else 0
@@ -2526,7 +2526,7 @@ def get_thumb_hd(media_id: int, v: str | None = None, request: Request = None):
             os.close(handle)
             temp = Path(name)
             try:
-                cmd = [executable("ffmpeg"), "-v", "error", "-nostdin", "-y", "-ss", str(seek), "-i", str(row['path']), "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", str(temp)]
+                cmd = [executable("ffmpeg"), "-v", "error", "-nostdin", "-y", "-ss", str(seek), "-i", str(row['path']), "-frames:v", "1", "-vf", "scale='min(1920,iw)':-2", "-q:v", "2", str(temp)]
                 scan_process(cmd, 15, None)
                 if valid_thumbnail(temp):
                     temp.replace(hd_path)
