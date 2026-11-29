@@ -4870,12 +4870,15 @@ button.tag-chip.tag-chip-link:hover {
   background: var(--accent);
 }
 
-/* Collapsed sidebar group dividers & instant glass tooltips */
-.nav-collapsed .sidebar {
-  overflow: visible;
+/* Collapsed sidebar compact rhythm & group dividers */
+.nav-collapsed .brand {
+  margin-bottom: 16px;
 }
-.nav-collapsed .sidebar > nav {
-  overflow: visible;
+.nav-collapsed .sidebar nav button,
+.nav-collapsed .sidebar-bottom > button {
+  min-height: 32px;
+  padding: 6px 0;
+  margin: 1px 0;
 }
 .nav-collapsed .nav-caption-btn,
 .nav-collapsed .nav-number,
@@ -4884,10 +4887,10 @@ button.tag-chip.tag-chip-link:hover {
 }
 .nav-collapsed .nav-group {
   position: relative;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 .nav-collapsed .nav-group + .nav-group {
-  padding-top: 10px;
+  padding-top: 7px;
 }
 .nav-collapsed .nav-group + .nav-group::before {
   content: '';
@@ -4898,24 +4901,4 @@ button.tag-chip.tag-chip-link:hover {
   width: 20px;
   height: 1px;
   background: color-mix(in srgb, var(--line) 85%, transparent);
-}
-.nav-collapsed .sidebar button[data-tip]:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 5px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--text);
-  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--line);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
-  pointer-events: none;
-  z-index: 60;
 }
