@@ -30,21 +30,35 @@ export function LiveFileActionModal({target,getFileActions,onRenamed,onRecycled,
   return ()=>{cancelled=true;};
  },[target.id]);
 
+ const extMatch=/(\.[^.]+)$/.exec(target.filename);
+ const ext=extMatch?extMatch[1]:'';
+ const suggestedStem=(()=>{
+  const num=target.mediaType==='jav'&&target.number?target.number.trim():'';
+  const title=(target.localizedTitle||target.title||'').trim();
+  const combined=num&&title&&!title.toUpperCase().includes(num.toUpperCase())?`${num} ${title}`:title||num;
+  return combined.replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
+ })();
+ const doRename=async()=>{
+  const id=target.nativeData?.mediaId;if(!id||!info?.rename||!stem.trim())return;
+  try{
+   await fileOpLive({action:'rename',id,stem:stem.trim()});
+   onClose();
+   onRenamed();
+   notify('文件已重命名。');
+  }catch(err){notify(err instanceof Error?err.message:'重命名失败');}
+ };
+
  return <Modal title={`整理文件 · ${target.filename}`} onClose={onClose}>
   {!info?<Notice>正在检查目录权限与文件占用…</Notice>:<div className="stack">
    {info.reason&&<Notice>{info.reason}</Notice>}
-   <div className="actions">
-    <input aria-label="新文件名（不含扩展名）" value={stem} onChange={e=>setStem(e.target.value)} disabled={!info.rename}/>
-    <Button disabled={!info.rename||!stem.trim()} onClick={async()=>{
-     const id=target.nativeData?.mediaId;if(!id)return;
-     try{
-      await fileOpLive({action:'rename',id,stem:stem.trim()});
-      onClose();
-      onRenamed();
-      notify('文件已重命名。');
-     }catch(err){notify(err instanceof Error?err.message:'重命名失败');}
-    }}>重命名文件</Button>
-   </div>
+   <form className="stack" onSubmit={e=>{e.preventDefault();void doRename();}}>
+    <div className="rename-input-row">
+     <input aria-label="新文件名（不含扩展名）" value={stem} onChange={e=>setStem(e.target.value)} disabled={!info.rename}/>
+     {ext&&<span className="rename-ext-pill" title="保留原扩展名">{ext}</span>}
+     <Button className="primary" type="submit" disabled={!info.rename||!stem.trim()}>重命名文件</Button>
+    </div>
+    {info.rename&&suggestedStem&&suggestedStem!==stem&&<div className="actions"><Button type="button" onClick={()=>setStem(suggestedStem)}>使用元数据建议名：{suggestedStem.slice(0,36)}{suggestedStem.length>36?'…':''}</Button></div>}
+   </form>
    <div className="actions">
     {!confirmRecycle?<Button className="danger" disabled={!info.recycle} onClick={()=>setConfirmRecycle(true)}>移入系统回收站</Button>:<>
      <Button className="danger" onClick={async()=>{

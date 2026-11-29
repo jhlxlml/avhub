@@ -254,9 +254,9 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       <Button onClick={()=>void onRemoveRoot(r.id).then(()=>notify('已从媒体库移除目录（原文件未删除）。')).catch(err=>notify(err instanceof Error?err.message:'移除目录失败'))}>移除目录</Button>
      </div>
      <div className="actions">
-      <label className="checkbox-line"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许重命名</label>
-      <label className="checkbox-line"><input type="checkbox" checked={p.recycle} onChange={e=>void onSetPermission(r.id,p.rename,e.target.checked,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许移入系统回收站</label>
-      <label className="checkbox-line"><input type="checkbox" checked={p.permanentDelete} onChange={e=>void onSetPermission(r.id,p.rename,p.recycle,e.target.checked).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许永久删除</label>
+      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许重命名</label>
+      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.recycle} onChange={e=>void onSetPermission(r.id,p.rename,e.target.checked,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许移入系统回收站</label>
+      <label className="checkbox-line perm-toggle is-danger"><input type="checkbox" checked={p.permanentDelete} onChange={e=>void onSetPermission(r.id,p.rename,p.recycle,e.target.checked).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许永久删除</label>
      </div>
     </article>;
    })}

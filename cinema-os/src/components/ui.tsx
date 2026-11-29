@@ -47,7 +47,7 @@ function resolutionTag(resolution:string){
  if(shortEdge>0)return 'SD';
  return '';
 }
-export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:()=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
+export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:(shiftKey?:boolean)=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
  const media=useLiveArtwork(rawMedia);
  const hidden=privacy&&media.mediaType==='jav';
  const live=media.dataOrigin==='live';
@@ -71,14 +71,14 @@ export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPla
   ];
   openContextMenu(e,items);
  }}>
-  <div className="poster"><button className="poster-link" onClick={selectMode&&onSelect?onSelect:onOpen} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
+  <div className="poster"><button className="poster-link" onClick={e=>{if(selectMode&&onSelect)onSelect(e.shiftKey);else onOpen();}} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
    {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
    {liveBadge&&<div className="poster-type">{liveBadge}</div>}
    {live&&media.watched&&<span className="poster-watched" title="已看完"><Check size={11} strokeWidth={2.6}/>已看</span>}
    {!live&&<span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span>}
    {remainLabel&&<span className="poster-remaining">{remainLabel}</span>}
    {durationClock&&<span className="poster-duration">{durationClock}</span>}
-  </button>{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onChange={onSelect}/>}
+  </button>{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onClick={e=>{if(e.shiftKey){e.preventDefault();onSelect(true);}}} onChange={()=>onSelect(false)}/>}
   {(!readOnly||live)&&!selectMode&&<div className="card-tools"><Button aria-label={live||readOnly?'原生播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
   {media.progress>0&&<div className="watch-line"><i style={{width:`${media.progress}%`}}/></div>}</div>
   {live?<div className="card-footer-live">

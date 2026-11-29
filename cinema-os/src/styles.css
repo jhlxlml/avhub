@@ -4602,3 +4602,188 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Round 4 UI/UX Polish */
+.search-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.search-clear-btn:hover {
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+  color: var(--text);
+}
+
+.toast.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: color-mix(in srgb, #ef4444 16%, var(--surface-raised));
+  color: #fca5a5;
+}
+
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+dialog.modal[open] {
+  animation: modal-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-reduced="true"] dialog.modal[open] {
+  animation: none;
+}
+
+.detail-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.copy-fact-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  word-break: break-all;
+}
+.copy-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.copy-inline-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.tag-chip-link {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.tag-chip-link:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+button.tag-chip.tag-chip-link {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border: 1px solid var(--line);
+}
+button.tag-chip.tag-chip-link:hover {
+  text-decoration: none;
+  border-color: var(--accent);
+}
+
+.sources-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .sources-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+.network-batch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.network-batch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  font-size: 12px;
+}
+
+.modal-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+@media (max-width: 640px) {
+  .modal-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rename-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rename-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+.rename-ext-pill {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.perm-toggle input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 18%, var(--surface));
+  border: 1px solid var(--line);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.perm-toggle input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.perm-toggle input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.perm-toggle.is-danger input[type="checkbox"]:checked {
+  background: #ef4444;
+  border-color: #ef4444;
+}
+.perm-toggle input[type="checkbox"]:checked::after {
+  transform: translateX(15px);
+}
