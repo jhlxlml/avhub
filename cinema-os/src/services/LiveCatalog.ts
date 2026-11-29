@@ -7,6 +7,9 @@ declare global {
    mutate?:(method:string,path:string,body?:unknown)=>Promise<unknown>;
    fileOp?:(input:unknown)=>Promise<unknown>;
    chooseFolder?:()=>Promise<unknown>;
+   mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
+   appCommand?:(command:'data-folder'|'project-page')=>Promise<unknown>;
+   dataLocation?:()=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
@@ -312,4 +315,37 @@ export function subscribeLivePlayback(handlers:{onState?:(value:Record<string,un
   bridge.onPlaybackClosed?.(value=>{if(value&&typeof value==='object'&&!Array.isArray(value))handlers.onClosed?.(value as Record<string,unknown>);}),
  ].filter((fn):fn is ()=>void=>typeof fn==='function');
  return ()=>unsubscribers.forEach(fn=>fn());
+}
+export async function runLiveMediaAction(mediaId:number,action:'reveal'|'open'){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.mediaAction)throw new Error('文件定位桥接尚未就绪');
+ return object(await bridge.mediaAction(mediaId,action));
+}
+export async function runLiveAppCommand(command:'data-folder'|'project-page'){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.appCommand)throw new Error('应用操作桥接尚未就绪');
+ return object(await bridge.appCommand(command));
+}
+export async function getLiveDataLocation(){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.dataLocation)return null;
+ const row=object(await bridge.dataLocation());
+ return {current:text(row.current),default:text(row.default),next:text(row.next),locked:Boolean(row.locked)};
+}
+export async function getLiveStorage(signal:AbortSignal){return object(await readLive('/api/storage',signal));}
+export async function cleanupLiveStorage(body?:Record<string,unknown>){return object(await mutateLive('POST','/api/storage/cleanup',body));}
+export async function getLiveThumbnailStatus(signal:AbortSignal){return object(await readLive('/api/thumbnails',signal));}
+export async function toggleLiveThumbnails(paused:boolean){return object(await mutateLive('POST',paused?'/api/thumbnails/resume':'/api/thumbnails/pause'));}
+export async function getLiveFailedThumbnails(signal:AbortSignal){return object(await readLive('/api/thumbnails/failed?page=1&page_size=24',signal));}
+export async function retryLiveThumbnail(mediaId:number,frameTime?:number){return object(await mutateLive('POST',`/api/media/${mediaId}/thumbnail/retry`,frameTime!==undefined?{frame_time:frameTime}:{}));}
+export async function getLiveDiagnostics(signal:AbortSignal){return object(await readLive('/api/diagnostics',signal));}
+export async function getLivePreferences(signal:AbortSignal){return object(await readLive('/api/preferences',signal));}
+export async function saveLivePreferences(patch:Record<string,unknown>){return object(await mutateLive('PUT','/api/preferences',patch));}
+export async function getLiveRootStatuses(ids:number[],signal:AbortSignal){
+ if(!ids.length)return {} as Record<number,boolean>;
+ const raw=array(await readLive(`/api/roots/status?ids=${ids.join(',')}`,signal));
+ return Object.fromEntries(raw.map(item=>{const r=object(item);return [id(r.id),r.available===true];})) as Record<number,boolean>;
+}
+export async function getLiveFileStates(state:'missing'|'offline',signal:AbortSignal){
+ return object(await readLive(`/api/file-states?page=1&state=${state}`,signal));
 }

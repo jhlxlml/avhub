@@ -49,7 +49,7 @@ try{
 
  await page.getByRole('textbox',{name:'媒体搜索'}).fill('作品 001');await expect(page.locator('.media-card')).toHaveCount(1);await page.locator('.card-title').click();
  await expect(page.locator('.detail-hero h1')).toHaveText('作品 001');await expect(page.locator('.detail-summary-meta')).toContainText('我的评分：4/5');await expect(page.locator('.detail-summary-meta')).toContainText('90 分钟');
- await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);await expect(page.locator('.detail-main-actions').getByRole('button',{name:'原生播放',exact:true})).toHaveCount(1);await expect(page.getByRole('button',{name:'去刮削中心',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'恢复默认封面',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'模拟播放',exact:true})).toHaveCount(0);await expect(page.locator('.detail-main-actions').getByRole('button',{name:'原生播放',exact:true})).toHaveCount(1);await expect(page.getByRole('button',{name:'去刮削中心',exact:true})).toBeVisible();await page.locator('.detail-main-actions').getByRole('button',{name:'作品更多操作',exact:true}).click();await expect(page.getByRole('button',{name:'恢复默认封面',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'在资源管理器中显示',exact:true})).toBeVisible();await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'媒体文件',exact:true}).click();await expect(page.locator('.detail-tab-section')).toContainText('Owned 001.mkv');await expect(page.locator('.detail-tab-section')).not.toContainText('快照');
  await shot(page,'03-live-detail.png');await page.getByRole('button',{name:'返回浏览',exact:true}).click();
 

@@ -8,10 +8,15 @@ import {attachCinemaScraper} from './cinemaScraperBridge';
 type PlaybackBridge=(action:'status'|'open'|'close'|'show',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow)=>Promise<{cancelled?:boolean;path?:string}>;
+type DesktopActionsBridge={
+ mediaAction:(mediaId:number,action:'reveal'|'open')=>Promise<{ok:boolean}>;
+ appCommand:(command:'data-folder'|'project-page')=>Promise<{ok:boolean}>;
+ dataLocation:()=>Promise<{current:string;default:string;next:string;locked:boolean}>;
+};
 
 // A separate capability from avhubDesktop: no arbitrary URL, headers, method,
 // native command or source path crosses this bridge.
-export function cinemaReadOnlyWindow(root:string,origin:string,token:string,playback?:PlaybackBridge,fileOp?:FileOpBridge,chooseFolder?:FolderBridge){
+export function cinemaReadOnlyWindow(root:string,origin:string,token:string,playback?:PlaybackBridge,fileOp?:FileOpBridge,chooseFolder?:FolderBridge,desktopActions?:DesktopActionsBridge){
  const entry=pathToFileURL(path.join(root,'cinema-os/dist/index.html')).href;
  const expected=JSON.parse(readFileSync(path.join(root,'app/build-info.json'),'utf8')) as {api_protocol:number;build_id:string};
  const window=new BrowserWindow({title:'AVHub · Cinema OS · 只读媒体库',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'cinema-read-only'}});
@@ -95,6 +100,17 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&/^\/api\/catalog\/actors\/[1-9]\d*\/aliases$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.alias!=='string'||!body.alias.trim()||body.alias.trim().length>60||Object.keys(body).length!==1)throw new Error('演员别名参数无效');
    payload=JSON.stringify({alias:body.alias.trim()});
+  }else if(method==='POST'&&url.pathname==='/api/storage/cleanup'&&url.search===''){
+   payload=isObject(body)?JSON.stringify(body):undefined;
+  }else if(method==='POST'&&url.pathname==='/api/storage/missing-artwork/cleanup'&&url.search===''){
+   payload=isObject(body)?JSON.stringify(body):undefined;
+  }else if(method==='PUT'&&url.pathname==='/api/preferences'&&url.search===''){
+   if(!isObject(body))throw new Error('偏好设置参数无效');
+   payload=JSON.stringify(body);
+  }else if(method==='POST'&&/^\/api\/thumbnails\/(pause|resume)$/.test(url.pathname)&&url.search===''&&body===undefined){
+   payload=undefined;
+  }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/thumbnail\/retry$/.test(url.pathname)&&url.search===''){
+   payload=isObject(body)?JSON.stringify(body):JSON.stringify({});
   }else if(method==='POST'&&url.pathname==='/api/updates/check'&&url.search===''&&body===undefined){
    payload=undefined;
   }else{
@@ -117,6 +133,25 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!chooseFolder)throw new Error('目录选择桥接尚未就绪');
   return chooseFolder(window);
+ });
+ ipcMain.handle('cinema:media-action',async(event,input:unknown)=>{
+  trusted(event);
+  if(!desktopActions)throw new Error('文件定位桥接尚未就绪');
+  if(!input||typeof input!=='object'||!('mediaId' in input)||!('action' in input))throw new Error('文件操作参数无效');
+  const mediaId=(input as {mediaId:unknown}).mediaId,action=(input as {action:unknown}).action;
+  if(typeof mediaId!=='number'||!Number.isSafeInteger(mediaId)||mediaId<1||(action!=='reveal'&&action!=='open'))throw new Error('文件操作参数无效');
+  return desktopActions.mediaAction(mediaId,action);
+ });
+ ipcMain.handle('cinema:app-command',async(event,command:unknown)=>{
+  trusted(event);
+  if(!desktopActions)throw new Error('应用操作桥接尚未就绪');
+  if(command!=='data-folder'&&command!=='project-page')throw new Error('应用操作无效');
+  return desktopActions.appCommand(command);
+ });
+ ipcMain.handle('cinema:data-location',async event=>{
+  trusted(event);
+  if(!desktopActions)throw new Error('数据目录桥接尚未就绪');
+  return desktopActions.dataLocation();
  });
  ipcMain.handle('cinema:export-backup',async(event,full:unknown)=>{
   trusted(event);
@@ -176,7 +211,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,[]],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,[]],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');
@@ -209,7 +244,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }

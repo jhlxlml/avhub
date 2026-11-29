@@ -521,7 +521,28 @@ async function waitForBackend(child: ChildProcess): Promise<void> {
 
 function createWindow(): BrowserWindow {
   const url = `http://127.0.0.1:${backendPort}`;
-  if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input),owner=>chooseDirectory(owner,'media'));
+  if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input),owner=>chooseDirectory(owner,'media'),{
+    mediaAction:async(mediaId,action)=>{
+      const response=await fetch(`${url}/api/media/${mediaId}/native-path`,{headers:{'X-AVHub-Token':sessionToken},signal:AbortSignal.timeout(5000)});
+      if(!response.ok)throw new Error('视频索引不存在');
+      const item=await response.json() as {path?:string;missing?:boolean};
+      if(!item.path||item.missing)throw new Error('视频文件已离线');
+      const source=await realpath(item.path);
+      const extensions=new Set(['.mp4','.mkv','.avi','.mov','.m4v','.webm','.wmv','.flv','.ts','.mts','.m2ts']);
+      if(!extensions.has(path.extname(source).toLowerCase())||!(await stat(source)).isFile())throw new Error('不是受支持的视频文件');
+      if(action==='reveal')shell.showItemInFolder(source);
+      else{const error=await shell.openPath(source);if(error)throw new Error('无法打开系统播放器，请检查默认视频应用');}
+      return {ok:true};
+    },
+    appCommand:async command=>{
+      if(command==='project-page'){await shell.openExternal('https://github.com/jhlxlml/avhub');return {ok:true};}
+      const directory=await realpath(dataDir);
+      if(!(await stat(directory)).isDirectory())throw new Error('数据目录不可访问');
+      const error=await shell.openPath(directory);if(error)throw new Error('无法打开数据目录');
+      return {ok:true};
+    },
+    dataLocation:async()=>({current:dataDir,default:defaultDataDir,next:(process.env.AVHUB_DATA_DIR?undefined:readDataLocation(dataConfigFile)?.directory)||dataDir,locked:Boolean(process.env.AVHUB_DATA_DIR)}),
+  });
   const allowedOrigin = new URL(url).origin;
   const initial=initialLibraryWindow(screen.getPrimaryDisplay().workArea);
   const window = new BrowserWindow({

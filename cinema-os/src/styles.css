@@ -55,6 +55,11 @@
   background: var(--surface);
   border-radius: var(--radius-md);
 }
+.poster-grid.is-loading,.table-wrap.is-loading {
+  opacity: 0.55;
+  transition: opacity 150ms ease;
+  pointer-events: none;
+}
 @media(max-width:800px) { .result-bar:has(.primary) { top: 66px; } }
 @media(max-width:640px) { .result-bar:has(.primary) { top: 62px; } }
 
