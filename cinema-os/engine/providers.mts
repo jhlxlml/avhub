@@ -22,6 +22,11 @@ const numeric=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)?v
 const items=(value:unknown)=>value==null?[]:list(value);
 const tmdbAsset=(value:unknown,role:Asset['role']):Asset[]=>typeof value==='string'&&/^\/[A-Za-z0-9_.\/-]+\.(jpg|png|webp)$/.test(value)&&!value.includes('..')?[{id:randomUUID(),role,url:`https://image.tmdb.org/t/p/original${value}`}]:[];
 const names=(value:unknown)=>items(value).map(item=>text(object(item).name)).filter(Boolean);
+function tmdbAuth(url:URL,rawToken:string):Record<string,string>{
+ const token=rawToken.trim().replace(/^Bearer\s+/i,'').trim();
+ if(/^[a-f0-9]{32}$/i.test(token)){url.searchParams.set('api_key',token);return {};}
+ return {Authorization:`Bearer ${token}`};
+}
 
 async function api(url:URL,signal:AbortSignal,request:Transport,headers:Record<string,string>={}){
  const response=await request(url,{method:'GET',headers,signal},4*1024*1024);
@@ -68,13 +73,13 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
   return searchJavWeb(id,query,signal,request);
  }
  if(id==='tmdb'){
-  if(!credentials.tmdbToken)throw new Error('请先配置 TMDB API Read Access Token');
+  if(!credentials.tmdbToken)throw new Error('请先配置 TMDB API Key（v3）或 Read Access Token（v4）');
   if(mediaType==='jav'||mediaType==='other')throw new Error('TMDB 不作为 JAV 数据源；请选择适合的来源或媒体类型');
   const type=mediaType==='series'||mediaType==='anime'?'tv':'movie',direct=query.match(/^tmdb:(movie|tv):(\d+)$/i);
   if(direct&&direct[1].toLowerCase()!==type)throw new Error('外部 ID 类型与所选媒体类型不一致');
   const url=new URL(`https://api.themoviedb.org/3/${direct?`${type}/${direct[2]}`:`search/${type}`}`);url.searchParams.set('language','zh-CN');
   if(direct)url.searchParams.set('append_to_response','credits,images,external_ids,videos');else{url.searchParams.set('query',query);url.searchParams.set('include_adult','false');url.searchParams.set('page','1');}
-  const result=await api(url,signal,request,{Authorization:`Bearer ${credentials.tmdbToken}`});
+  const result=await api(url,signal,request,tmdbAuth(url,credentials.tmdbToken));
   return direct?[tmdbCandidate(result,mediaType,true)]:items(result.results).slice(0,12).map(value=>tmdbCandidate(object(value),mediaType));
  }
  if(!credentials.dmmApiId||!credentials.dmmAffiliateId)throw new Error('请先配置 DMM API ID 与 Affiliate ID');
@@ -139,12 +144,12 @@ export async function enrichCandidate(candidate:Candidate,input:Record<string,un
   const media=candidate.mediaType==='series'||candidate.mediaType==='anime'?'tv':'movie',url=new URL('https://api.themoviedb.org/3/');
   if(type==='person'){
    const id=string(input.externalId,20),cast=items(fields.cast).map(object);if(!/^[1-9]\d{0,9}$/.test(id)||Number(id)>2147483647||!cast.some(actor=>actor.externalId===id))throw new Error('演员 ID 不属于当前候选');
-   url.pathname=`/3/person/${id}`;url.searchParams.set('language','zh-CN');const person=await api(url,signal,request,{Authorization:`Bearer ${credentials.tmdbToken}`});if(String(person.id)!==id)throw new Error('TMDB 返回的演员身份不同');
+   url.pathname=`/3/person/${id}`;url.searchParams.set('language','zh-CN');const person=await api(url,signal,request,tmdbAuth(url,credentials.tmdbToken));if(String(person.id)!==id)throw new Error('TMDB 返回的演员身份不同');
    const portraits=tmdbAsset(person.profile_path,'actor');assets.push(...portraits);
    fields.cast=cast.map(actor=>actor.externalId===id?{...rawRecord(actor) as Record<string,Json>,aliases:Array.from(new Set([...items(actor.aliases).map(text),...items(person.also_known_as).map(text)])).filter(Boolean),biography:text(person.biography),birthday:text(person.birthday),placeOfBirth:text(person.place_of_birth),profileFetchedAt:new Date().toISOString(),profileSourceURL:`https://www.themoviedb.org/person/${id}`,...(portraits[0]?{portrait:portraits[0].url}:{})}:rawRecord(actor));result={type,externalId:id,raw:rawRecord(person)};
   }else if(type==='season'){
    const number=input.number,seasons=items(fields.seasons).map(object);if(media!=='tv'||typeof number!=='number'||!Number.isSafeInteger(number)||number<0||number>2147483647||!seasons.some(season=>season.number===number))throw new Error('季编号不属于当前候选');
-   url.pathname=`/3/tv/${candidate.externalId}/season/${number}`;url.searchParams.set('language','zh-CN');const season=await api(url,signal,request,{Authorization:`Bearer ${credentials.tmdbToken}`});if(season.season_number!==number)throw new Error('TMDB 返回的季身份不同');
+   url.pathname=`/3/tv/${candidate.externalId}/season/${number}`;url.searchParams.set('language','zh-CN');const season=await api(url,signal,request,tmdbAuth(url,credentials.tmdbToken));if(season.season_number!==number)throw new Error('TMDB 返回的季身份不同');
    const episodes=items(season.episodes).map(value=>{const episode=object(value),stills=tmdbAsset(episode.still_path,'gallery');assets.push(...stills);return {externalId:String(episode.id??''),number:numeric(episode.episode_number),title:text(episode.name),overview:text(episode.overview),airDate:text(episode.air_date),durationSeconds:numeric(episode.runtime)===null?null:Number(episode.runtime)*60,still:stills[0]?.url??''};});
    fields.seasons=seasons.map(previous=>previous.number===number?{...rawRecord(previous) as Record<string,Json>,title:text(season.name),overview:text(season.overview),episodes,episodesFetchedAt:new Date().toISOString(),sourceURL:`https://www.themoviedb.org/tv/${candidate.externalId}/season/${number}`}:rawRecord(previous));result={type,number,raw:rawRecord(season)};
   }else throw new Error('不支持的资料补充类型');

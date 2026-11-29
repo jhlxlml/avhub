@@ -64,7 +64,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
  let initPromise:Promise<void>|undefined;
  let saved:Credentials={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
  let storage='empty';
- let network:NetworkConfig={mode:'direct',proxy:''};
+ let network:NetworkConfig={mode:'system',proxy:''};
  let home='';
  let secretFile='';
  let networkFile='';
