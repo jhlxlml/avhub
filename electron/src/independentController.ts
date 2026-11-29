@@ -191,15 +191,33 @@ render=function()
     local size=W<340 and 26 or W<395 and 27 or W<450 and 28 or W<520 and 33 or 38
     local gap=W<395 and 3 or W<450 and 4 or W<520 and 5 or 7
     local margin=W<395 and 14 or 18
+    local rot=math.floor((num('video-rotate')%360+360)%360)
+    local zoom=num('video-zoom',0)
+    local zoomPct=math.floor((2^zoom)*100+.5)
     local topSize=32;local topX=W-margin-4*(topSize+5)+5
     box('title',0,0,math.max(0,topX-8),54,'拖动窗口；双击最大化')
     if visible then
-        local titleWidth=math.max(0,topX-30)
+        local pillsW=(rot~=0 and 54 or 0)+(zoom>1e-4 and 62 or 0)
+        local titleWidth=math.max(0,topX-30-pillsW)
+        local pillX=14
         if titleWidth>80 then
             local label,used=fit('AVHub · '..title,titleWidth-45,13)
-            round(14,12,math.min(titleWidth,used+48),32,10,backdrop,72)
+            local tw=math.min(titleWidth,used+48)
+            round(14,12,tw,32,10,backdrop,72)
             icon('play',21,19,17,accent)
             text(45,28,label,13,white,4)
+            pillX=14+tw+8
+        end
+        if rot~=0 and pillX+46<=topX-8 then
+            local b=box('status-rotate',pillX,15,46,26,'点击还原画面方向 · 0°')
+            round(pillX,15,46,26,9,contains(b) and hover_bg or selected_bg,24)
+            text(pillX+23,28,string.format('%d°',rot),11,selected_text,5)
+            pillX=pillX+52
+        end
+        if zoom>1e-4 and pillX+54<=topX-8 then
+            local b=box('status-zoom',pillX,15,54,26,'点击还原缩放 · 100%')
+            round(pillX,15,54,26,9,contains(b) and hover_bg or selected_bg,24)
+            text(pillX+27,28,string.format('%d%%',zoomPct),11,selected_text,5)
         end
     end
     button('pin',topX,12,topSize,flag('ontop') and '取消置顶' or '窗口置顶','pin',flag('ontop'))
@@ -223,9 +241,6 @@ render=function()
         x=x+105
     end
     button('screenshot',x,y,size,capturing and '正在保存截图…' or '保存截图 · C','camera',capturing)
-    local rot=math.floor((num('video-rotate')%360+360)%360)
-    local zoom=num('video-zoom',0)
-    local zoomPct=math.floor((2^zoom)*100+.5)
     if x+size+gap+size+6<=rightLeftEdge then
         x=x+size+gap
         button('rotate-bar',x,y,size,rot==0 and '旋转画面 · R' or string.format('旋转画面 %d° · R',rot),'rotate',rot~=0)
@@ -241,15 +256,19 @@ render=function()
     local duration,position=num('duration'),drag and drag.id=='timeline' and drag.target or num('time-pos')
     local sy=H-86;box('timeline',margin,sy-11,W-2*margin,22,'播放进度')
     if visible then
-        round(margin,sy-3,W-2*margin,6,3,backdrop,45)
-        round(margin,sy-2,W-2*margin,4,2,'F4F2F2',130)
+        local target=hit()
+        local activeSeek=(target and target.id=='timeline') or (drag and drag.id=='timeline')
+        local trackH=activeSeek and 6 or 4
+        local thumbD=activeSeek and 14 or 10
+        round(margin,sy-trackH/2-1,W-2*margin,trackH+2,(trackH+2)/2,backdrop,45)
+        round(margin,sy-trackH/2,W-2*margin,trackH,trackH/2,'F4F2F2',130)
         local ratio=duration>0 and clamp(position/duration,0,1) or 0
-        if ratio>0 then round(margin,sy-2,(W-2*margin)*ratio,4,2,accent,0) end
-        round(margin+(W-2*margin)*ratio-5,sy-5,10,10,5,white,0)
+        if ratio>0 then round(margin,sy-trackH/2,(W-2*margin)*ratio,trackH,trackH/2,accent,0) end
+        if activeSeek then round(margin+(W-2*margin)*ratio-thumbD/2-3,sy-thumbD/2-3,thumbD+6,thumbD+6,(thumbD+6)/2,accent,160) end
+        round(margin+(W-2*margin)*ratio-thumbD/2,sy-thumbD/2,thumbD,thumbD,thumbD/2,white,0)
         round(margin,sy-36,70,23,7,backdrop,65);text(margin+9,sy-24,time(position),12,white,4)
         round(W-margin-70,sy-36,70,23,7,backdrop,65);text(W-margin-9,sy-24,time(duration),12,white,6)
         if W>800 then text(W/2,sy-24,'原文件 · 原画',11,muted,5) end
-        local target=hit()
         if target and target.id=='timeline' and duration>0 then
             local tx=clamp(mx,margin+40,W-margin-40)
             round(tx-38,sy-66,76,25,8,backdrop,25)
@@ -442,8 +461,14 @@ local function action(id)
     elseif id=='subtitle' then cycle_track('sub')
     elseif id=='delay-down' or id=='delay-up' then mp.set_property_number('sub-delay',clamp(num('sub-delay')+(id=='delay-up' and .25 or -.25),-10,10))
     elseif id=='rotate' or id=='rotate-bar' then rotate_video(90)
+    elseif id=='status-rotate' then
+        if not capturing then
+            mp.set_property_number('video-rotate',0)
+            if num('video-zoom',0)>1e-4 then apply_transform(num('video-zoom',0),num('video-pan-x',0),num('video-pan-y',0),false) end
+            show_toast('画面方向已还原 · 0°',false,1.5)
+        end
     elseif id=='zoom-bar' then zoom_cycle()
-    elseif id=='zoom-reset' or id=='zoom-reset-bar' then zoom_reset()
+    elseif id=='zoom-reset' or id=='zoom-reset-bar' or id=='status-zoom' then zoom_reset()
     elseif id=='zoom-in' then zoom_step(1)
     elseif id=='zoom-out' then zoom_step(-1)
     end

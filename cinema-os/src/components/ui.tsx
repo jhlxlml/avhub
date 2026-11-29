@@ -1,5 +1,5 @@
 import {useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttributes} from 'react';
-import {X,ArrowUpRight,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
+import {X,ArrowUpRight,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Media} from '../types/catalog';
 export function Button({children,className='',title,...props}:ButtonHTMLAttributes<HTMLButtonElement>){return <button className={`button ${className}`} title={title??props['aria-label']} {...props}>{children}</button>;}
@@ -54,12 +54,16 @@ export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPla
  const durationClock=live?formatDurationClock(media.nativeData?.durationSeconds??0):'';
  const sizeLabel=live?formatFileSize(media.fileSizeBytes):'';
  const formatLabel=live&&media.technical.container&&media.technical.container!=='未提供'?media.technical.container:'';
- const liveBadge=live?(media.watched?'已看':''):(media.dataOrigin==='snapshot'?'只读快照':media.mediaType==='jav'?'JAV · 合成':media.technical.resolution.startsWith('3840')?'4K · 合成':'PREVIEW');
+ const liveBadge=live?'':(media.dataOrigin==='snapshot'?'只读快照':media.mediaType==='jav'?'JAV · 合成':media.technical.resolution.startsWith('3840')?'4K · 合成':'PREVIEW');
+ const remainSec=live&&media.progress>0&&!media.watched&&media.nativeData?.durationSeconds?Math.max(0,media.nativeData.durationSeconds-(media.nativeData.progressSeconds||0)):0;
+ const remainLabel=remainSec>=60?`剩 ${Math.ceil(remainSec/60)} 分钟`:remainSec>0?`剩 ${Math.ceil(remainSec)} 秒`:'';
  return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id}>
   <div className="poster"><button className="poster-link" onClick={selectMode&&onSelect?onSelect:onOpen} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
    {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
    {liveBadge&&<div className="poster-type">{liveBadge}</div>}
+   {live&&media.watched&&<span className="poster-watched" title="已看完"><Check size={11} strokeWidth={2.6}/>已看</span>}
    {!live&&<span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span>}
+   {remainLabel&&<span className="poster-remaining">{remainLabel}</span>}
    {durationClock&&<span className="poster-duration">{durationClock}</span>}
    <span className="poster-arrow"><ArrowUpRight size={20}/></span>
   </button>{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onChange={onSelect}/>}

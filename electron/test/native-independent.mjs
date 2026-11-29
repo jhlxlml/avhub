@@ -118,6 +118,7 @@ try{
  await expect.poll(async()=>{const u=await layout();return u.buttons.some(b=>b.id==='rotate-bar')&&u.buttons.some(b=>b.id==='zoom-bar');}).toBe(true);
  await command(['keypress','r']);await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(180);
  await command(['keypress','R']);await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(90);
+ await expect.poll(async()=>{const d=await command(['get_property','osd-dimensions']),u=await layout();return d.h>d.w&&Math.round(u.width*u.scale)===d.w&&Math.round(u.height*u.scale)===d.h;}).toBe(true);
  await click('zoom-bar');await expect.poll(async()=>Number((await snapshot()).properties['video-zoom'])).toBeGreaterThan(.2);
  await command(['keypress','0']);await expect.poll(async()=>Number((await snapshot()).properties['video-zoom'])).toBe(0);
  await click('settings');await expect.poll(async()=>(await layout()).panel).toBe(true);

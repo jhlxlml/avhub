@@ -4042,3 +4042,220 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
 .pagination-jump-form input { width: 64px; height: 32px; padding: 0 8px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .pagination-jump-form .button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
 .pagination-tools select { height: 32px; min-height: 32px; padding: 0 24px 0 10px; font-size: 12px; width: auto; }
+
+
+/* === Cinema OS UI/UX Polish (Wave 1 & Wave 2) === */
+.live-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  color: var(--dim);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.live-status-pill:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.live-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #4ade80 22%, transparent);
+}
+.live-status-pill.is-scanning .live-status-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #fbbf24 25%, transparent);
+}
+
+/* Home Hero portrait-safe ambient backdrop */
+.feature-hero.is-portrait-art {
+  overflow: hidden;
+}
+.feature-hero.is-portrait-art::before {
+  backdrop-filter: blur(28px) saturate(1.15);
+  -webkit-backdrop-filter: blur(28px) saturate(1.15);
+}
+.hero-portrait-fg {
+  position: absolute;
+  top: 0;
+  right: 8%;
+  height: 100%;
+  max-width: 52%;
+  object-fit: contain;
+  object-position: right center;
+  z-index: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 20px 44px rgba(0, 0, 0, 0.45));
+  mask-image: linear-gradient(to right, transparent 0%, #000 18%, #000 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 18%, #000 88%, transparent 100%);
+}
+
+/* Media card micro-interactions & clean status badges */
+.media-card .poster {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+.media-card .poster img {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.media-card:hover .poster {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+}
+.media-card:hover .poster img {
+  transform: scale(1.035);
+}
+.poster-watched {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 20, 24, 0.72);
+  backdrop-filter: blur(8px);
+  color: #86efac;
+  font-size: 10.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.poster-remaining {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(16, 20, 24, 0.78);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.watch-line {
+  height: 3px !important;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Table / list view thumbnails and quick play */
+.table-media-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.table-thumb {
+  width: 52px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 5px;
+  flex-shrink: 0;
+  background: var(--field);
+}
+.table-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.table-play-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+}
+
+/* Detail page hardware spec strip & refined cast rows */
+.detail-spec-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+.detail-spec-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 68%, transparent);
+  backdrop-filter: blur(10px);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.actor-row {
+  border-radius: var(--radius-md);
+  transition: background 150ms ease, transform 150ms ease;
+}
+.actor-row:hover {
+  transform: translateX(2px);
+}
+.actor-row img {
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+/* Settings Apple-style inset-grouped rows */
+.settings-content .setting-row {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.settings-content .setting-row:hover {
+  border-color: color-mix(in srgb, var(--border) 95%, transparent);
+}
+.settings-content .setting-row h3 {
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.settings-content .setting-row p {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* Modals: sticky header & footer for long lists */
+.modal {
+  max-height: min(86dvh, 840px);
+  overflow: hidden;
+}
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.modal > header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex-shrink: 0;
+  background: var(--surface-raised);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+.modal-body {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.modal-body .dialog-actions {
+  position: sticky;
+  bottom: -1px;
+  padding-top: 12px;
+  background: linear-gradient(to bottom, transparent 0%, var(--surface-raised) 26%);
+}
