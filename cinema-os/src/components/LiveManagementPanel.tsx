@@ -23,7 +23,7 @@ function formatBytes(bytes:number){
  return `${v.toFixed(v>=10||i===0?0:1)} ${units[i]}`;
 }
 
-export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean)=>Promise<unknown>;onReload:()=>void;notify:(msg:string)=>void}){
+export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;notify:(msg:string)=>void}){
  const [rootStatuses,setRootStatuses]=useState<Record<number,boolean>>({});
  const [localRev,setLocalRev]=useState(0);
  const [recycleQuery,setRecycleQuery]=useState('');
@@ -105,20 +105,32 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    token=preview&&typeof preview.preview_token==='string'?preview.preview_token:'';
    const list=preview&&Array.isArray(preview.records)?preview.records:[];
    const eligible=list.filter((r):r is Record<string,unknown>=>Boolean(r)&&typeof r==='object'&&!Array.isArray(r)&&(r as Record<string,unknown>).eligible===true);
-   if(!token||!eligible.length){notify('没有可安全执行的回收记录项。');return;}
+   if(!token||!eligible.length){
+    const reasons=Array.from(new Set(list.flatMap(r=>r&&typeof r==='object'&&!Array.isArray(r)&&typeof (r as Record<string,unknown>).reason==='string'&&(r as Record<string,unknown>).reason?[(r as Record<string,unknown>).reason as string]:[])));
+    setConfirmDeleteIds([]);
+    notify(reasons.length?`无法执行：${reasons.slice(0,2).join('；')}`:'没有可安全执行的回收记录项。');
+    return;
+   }
    let okCount=0;
+   const errors:string[]=[];
    for(const rec of eligible){
     const recId=typeof rec.id==='string'?rec.id:'';
     const recAction=typeof rec.action==='string'?rec.action:action;
     if(!recId)continue;
-    const res=await fileOpLive({action:`${recAction}-record`,id:recId,confirmed:recAction==='delete',previewToken:token});
-    if(res&&res.ok===true)okCount++;
+    try{
+     const res=await fileOpLive({action:`${recAction}-record`,id:recId,confirmed:recAction==='delete',previewToken:token});
+     if(res&&res.ok===true)okCount++;
+    }catch(err){
+     errors.push(err instanceof Error?err.message:'操作失败');
+    }
    }
    setConfirmDeleteIds([]);
    setPicked([]);
    onReload();
    refreshAll();
-   notify(action==='restore'?`已恢复 ${okCount} 个视频至原目录。`:action==='delete'?`已永久删除 ${okCount} 项。`:`已清除 ${okCount} 条回收记录。`);
+   if(errors.length&&!okCount)notify(`操作失败：${errors[0]}`);
+   else if(errors.length)notify(`已完成 ${okCount} 项，失败 ${errors.length} 项（${errors[0]}）。`);
+   else notify(action==='restore'?`已恢复 ${okCount} 个视频至原目录。`:action==='delete'?`已永久删除 ${okCount} 项。`:`已清除 ${okCount} 条回收记录。`);
   }catch(err){
    notify(err instanceof Error?err.message:'回收记录操作失败');
   }finally{
@@ -147,7 +159,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   <SectionTitle title="媒体目录整理权限（默认只读）"/>
   {!roots.length?<Empty title="暂无媒体目录">点击右上角“添加媒体目录”以接入本地视频。</Empty>:<div className="live-series-grid">
    {roots.map(r=>{
-    const p=rootPerms[String(r.id)]??{rename:false,recycle:false};
+    const p=rootPerms[String(r.id)]??{rename:false,recycle:false,permanentDelete:false};
     const online=Object.hasOwn(rootStatuses,r.id)?rootStatuses[r.id]:r.available;
     return <article className="panel" key={r.id}>
      <div className="section-heading"><strong>{r.path}</strong>{online!==null&&<Badge tone={online?'green':'amber'}>{online?'在线':'离线'}</Badge>}</div>
@@ -157,8 +169,9 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       <Button onClick={()=>void onRemoveRoot(r.id).then(()=>notify('已从媒体库移除目录（原文件未删除）。')).catch(err=>notify(err instanceof Error?err.message:'移除目录失败'))}>移除目录</Button>
      </div>
      <div className="actions">
-      <label className="checkbox-line"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许重命名</label>
-      <label className="checkbox-line"><input type="checkbox" checked={p.recycle} onChange={e=>void onSetPermission(r.id,p.rename,e.target.checked).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许移入系统回收站</label>
+      <label className="checkbox-line"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许重命名</label>
+      <label className="checkbox-line"><input type="checkbox" checked={p.recycle} onChange={e=>void onSetPermission(r.id,p.rename,e.target.checked,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许移入系统回收站</label>
+      <label className="checkbox-line"><input type="checkbox" checked={p.permanentDelete} onChange={e=>void onSetPermission(r.id,p.rename,p.recycle,e.target.checked).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许永久删除</label>
      </div>
     </article>;
    })}

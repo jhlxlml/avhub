@@ -20,7 +20,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const [playlistItems,setPlaylistItems]=useState<Media[]>([]);
  const [playlistMeta,setPlaylistMeta]=useState<LivePlaylist[]>([]);
  const [recycleRecords,setRecycleRecords]=useState<LiveRecycleRecord[]>([]);
- const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean}>>({});
+ const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>>({});
  const [scan,setScan]=useState<LiveScanStatus|null>(null);
  const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string}|null>(null);
  const playbackRef=useRef(playback);
@@ -135,8 +135,18 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     const parsedRoots=liveRoots(rootsRaw);
     setRoots(parsedRoots);
     if(parsedRoots.length){
-     const perms=await readLive(`/api/file-permissions?ids=${parsedRoots.map(r=>r.id).join(',')}`,controller.signal).catch(()=>({}));
-     if(perms&&typeof perms==='object'&&!Array.isArray(perms))setRootPerms(perms as Record<string,{rename:boolean;recycle:boolean}>);
+     const permsRaw=await readLive(`/api/file-permissions?ids=${parsedRoots.map(r=>r.id).join(',')}`,controller.signal).catch(()=>[]);
+     if(Array.isArray(permsRaw)){
+      const map:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>={};
+      for(const row of permsRaw){
+       if(row&&typeof row==='object'&&!Array.isArray(row)){
+        const r=row as Record<string,unknown>;
+        const id=typeof r.root_id==='number'?String(r.root_id):'';
+        if(id)map[id]={rename:r.rename===true,recycle:r.recycle===true,permanentDelete:r.permanentDelete===true};
+       }
+      }
+      setRootPerms(map);
+     }
     }
     const first=livePage(mediaPage1);
     setItems(first.items.map(adaptLiveMedia));
@@ -261,9 +271,9 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   reload();
  },[reload]);
 
- const setPermission=useCallback(async(rootId:number,rename:boolean,recycle:boolean)=>{
-  await fileOpLive({action:'permissions',id:rootId,rename,recycle});
-  setRootPerms(prev=>({...prev,[String(rootId)]:{rename,recycle}}));
+ const setPermission=useCallback(async(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>{
+  await fileOpLive({action:'permissions',id:rootId,rename,recycle,permanentDelete});
+  setRootPerms(prev=>({...prev,[String(rootId)]:{rename,recycle,permanentDelete}}));
  },[]);
 
  const getFileActions=useCallback(async(mediaId:number):Promise<LiveFileActions>=>{

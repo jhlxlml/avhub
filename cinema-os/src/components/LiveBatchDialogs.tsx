@@ -253,3 +253,136 @@ export function LiveRecentRecycleModal({onRestored,onOpenAll,onClose,notify}:{on
   </div>
  </Modal>;
 }
+
+type FullRecycleItem={id:string;name:string;title:string;source:string;size:number;created_at:number;status:string;error:string;can_recheck:boolean};
+
+export function LiveRecycleRecordsModal({onChanged,onOpenPermissions,onClose,notify}:{onChanged:()=>void;onOpenPermissions:()=>void;onClose:()=>void;notify:(msg:string)=>void}){
+ const [query,setQuery]=useState('');
+ const [page,setPage]=useState(1);
+ const [refreshFlag,setRefreshFlag]=useState(true);
+ const [rev,setRev]=useState(0);
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState(false);
+ const [data,setData]=useState<{items:FullRecycleItem[];total:number;page:number;pages:number}>({items:[],total:0,page:1,pages:1});
+ const [picked,setPicked]=useState<string[]>([]);
+ const [confirmDeleteIds,setConfirmDeleteIds]=useState<string[]>([]);
+ const [error,setError]=useState('');
+
+ useEffect(()=>{
+  const controller=new AbortController();
+  setLoading(true);
+  void getLiveRecycleRecords(controller.signal,page,query,refreshFlag).then(res=>{
+   if(controller.signal.aborted)return;
+   const rows=Array.isArray(res.items)?res.items.flatMap(entry=>{
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+    const r=entry as Record<string,unknown>;
+    const id=typeof r.id==='string'?r.id:'';
+    if(!id)return [];
+    return [{id,name:typeof r.name==='string'&&r.name?r.name:typeof r.title==='string'?r.title:id,title:typeof r.title==='string'&&r.title?r.title:typeof r.name==='string'?r.name:id,source:typeof r.source==='string'?r.source:'',size:typeof r.size==='number'?r.size:0,created_at:typeof r.created_at==='number'?r.created_at:0,status:typeof r.status==='string'?r.status:'review',error:typeof r.error==='string'?r.error:'',can_recheck:r.can_recheck===true}];
+   }):[];
+   setData({items:rows,total:typeof res.total==='number'?res.total:rows.length,page:typeof res.page==='number'?res.page:page,pages:typeof res.pages==='number'?Math.max(1,res.pages):1});
+   setPicked(prev=>prev.filter(id=>rows.some(item=>item.id===id&&!['offline','review','pending'].includes(item.status))));
+   if(refreshFlag)setRefreshFlag(false);
+  }).catch(err=>{
+   if(!controller.signal.aborted)setError(err instanceof Error?err.message:'读取回收记录失败');
+  }).finally(()=>{
+   if(!controller.signal.aborted)setLoading(false);
+  });
+  return ()=>controller.abort();
+ },[page,query,rev]);
+
+ const selectable=data.items.filter(item=>!['offline','review','pending'].includes(item.status));
+ const chosen=data.items.filter(item=>picked.includes(item.id));
+ const reload=()=>{setRefreshFlag(true);setRev(v=>v+1);};
+
+ const runBatch=async(recordIds:string[],action:'restore'|'delete'|'clear')=>{
+  if(!recordIds.length||busy)return;
+  setBusy(true);
+  setError('');
+  let token='';
+  try{
+   const preview=await fileOpLive({action:'preview-records',recordIds,recordAction:action});
+   token=preview&&typeof preview.preview_token==='string'?preview.preview_token:'';
+   const list=preview&&Array.isArray(preview.records)?preview.records:[];
+   const eligible=list.filter((r):r is Record<string,unknown>=>Boolean(r)&&typeof r==='object'&&!Array.isArray(r)&&(r as Record<string,unknown>).eligible===true);
+   if(!token||!eligible.length){
+    const reasons=Array.from(new Set(list.flatMap(r=>r&&typeof r==='object'&&!Array.isArray(r)&&typeof (r as Record<string,unknown>).reason==='string'&&(r as Record<string,unknown>).reason?[(r as Record<string,unknown>).reason as string]:[])));
+    setConfirmDeleteIds([]);
+    setError(reasons.length?`无法执行：${reasons.slice(0,2).join('；')}`:'没有可安全执行的回收记录项。');
+    return;
+   }
+   let okCount=0;
+   const errors:string[]=[];
+   for(const rec of eligible){
+    const recId=typeof rec.id==='string'?rec.id:'';
+    const recAction=typeof rec.action==='string'?rec.action:action;
+    if(!recId)continue;
+    try{
+     const res=await fileOpLive({action:`${recAction}-record`,id:recId,confirmed:recAction==='delete',previewToken:token});
+     if(res&&res.ok===true)okCount++;
+    }catch(err){
+     errors.push(err instanceof Error?err.message:'操作失败');
+    }
+   }
+   setConfirmDeleteIds([]);
+   setPicked([]);
+   onChanged();
+   reload();
+   if(errors.length&&!okCount)setError(errors[0]);
+   else if(errors.length)notify(`已完成 ${okCount} 项，失败 ${errors.length} 项（${errors[0]}）。`);
+   else notify(action==='restore'?`已恢复 ${okCount} 个视频至原目录。`:action==='delete'?`已永久删除 ${okCount} 项。`:`已清除 ${okCount} 条回收记录。`);
+  }catch(err){
+   setError(err instanceof Error?err.message:'回收记录操作失败');
+  }finally{
+   if(token)void fileOpLive({action:'release-record-preview',previewToken:token}).catch(()=>{});
+   setBusy(false);
+  }
+ };
+
+ const deletePreviewItems=data.items.filter(item=>confirmDeleteIds.includes(item.id));
+ const deleteBytes=deletePreviewItems.reduce((sum,item)=>sum+(item.size||0),0);
+
+ return <Modal title={`回收记录${data.total?` (${data.total})`:''}`} onClose={()=>{if(!busy)onClose();}} wide>
+  <div className="stack">
+   <Notice>视频保存在 Windows 系统回收站，AVHub 不保存视频副本。恢复至原目录；永久删除仅处理精确匹配的项目（需在目录权限中开启「允许永久删除」）。</Notice>
+   <div className="actions">
+    <input aria-label="搜索回收记录" placeholder="搜索文件名或原目录" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} style={{flex:1}}/>
+    <Button disabled={busy||loading} onClick={reload}>核对回收站</Button>
+    <Button disabled={busy} onClick={()=>void fileOpLive({action:'recycle-bin'}).catch(err=>notify(err instanceof Error?err.message:'无法打开系统回收站'))}>打开系统回收站</Button>
+   </div>
+   {error&&<Notice tone="error">{error}{/永久删除权限|目录.*权限/.test(error)&&<Button onClick={()=>{onClose();onOpenPermissions();}}>前往开启权限</Button>}</Notice>}
+   {data.items.length>0&&<div className="result-bar">
+    <span>已选 {chosen.length} / {selectable.length} 项（本页）</span>
+    <div className="actions">
+     <Button disabled={busy||loading||!selectable.length} onClick={()=>setPicked(selectable.map(i=>i.id))}>全选本页</Button>
+     <Button disabled={busy||loading||!selectable.length} onClick={()=>setPicked(prev=>selectable.filter(i=>!prev.includes(i.id)).map(i=>i.id))}>反选本页</Button>
+     <Button disabled={busy||!chosen.length} onClick={()=>setPicked([])}>取消选择</Button>
+     {chosen.some(i=>i.status==='available')&&<Button className="primary" disabled={busy} onClick={()=>void runBatch(chosen.filter(i=>i.status==='available').map(i=>i.id),'restore')}>恢复所选</Button>}
+     {chosen.some(i=>i.status==='available')&&<Button className="danger" disabled={busy} onClick={()=>setConfirmDeleteIds(chosen.map(i=>i.id))}>永久删除所选</Button>}
+     {chosen.length>0&&chosen.every(i=>['restored','missing','deleted'].includes(i.status))&&<Button disabled={busy} onClick={()=>void runBatch(chosen.map(i=>i.id),'clear')}>清除所选记录</Button>}
+    </div>
+   </div>}
+   {confirmDeleteIds.length>0&&<Notice tone="error">确认永久删除这 {confirmDeleteIds.length} 项（{formatBytes(deleteBytes)}）？删除后无法通过 Windows 系统回收站恢复。<Button className="danger" disabled={busy} onClick={()=>void runBatch(confirmDeleteIds,'delete')}>确认永久删除</Button><Button disabled={busy} onClick={()=>setConfirmDeleteIds([])}>取消</Button></Notice>}
+   {loading&&!data.items.length?<Notice>正在核对系统回收站…</Notice>:!data.items.length?<Empty title="暂无回收记录">仅在启用目录权限并移入系统回收站后产生记录。</Empty>:<div className="stack">
+    {data.items.map(rec=>{
+     const disabled=busy||loading||['offline','review','pending'].includes(rec.status);
+     return <div className="panel" key={rec.id}>
+      <div className="section-heading">
+       <label className="checkbox-line"><input type="checkbox" disabled={disabled} checked={picked.includes(rec.id)} onChange={e=>setPicked(prev=>e.target.checked?[...new Set([...prev,rec.id])]:prev.filter(id=>id!==rec.id))}/><strong>{rec.title}</strong></label>
+       <Badge tone={rec.status==='available'?'green':rec.status==='deleted'||rec.status==='missing'?'amber':undefined}>{recentStatusLabels[rec.status]||rec.status}</Badge>
+      </div>
+      <p>{rec.source}</p>
+      <small>{formatBytes(rec.size)}{rec.created_at?` · ${new Date(rec.created_at*1000).toLocaleString('zh-CN')}`:''}</small>
+      {rec.error&&<p>{rec.error}</p>}
+      <div className="actions">
+       {rec.status==='available'&&<><Button className="primary" disabled={busy} onClick={()=>void runBatch([rec.id],'restore')}>恢复原目录</Button><Button className="danger" disabled={busy} onClick={()=>setConfirmDeleteIds([rec.id])}>永久删除</Button></>}
+       {['restored','missing','deleted'].includes(rec.status)&&<Button disabled={busy} onClick={()=>void runBatch([rec.id],'clear')}>清除记录</Button>}
+       {rec.can_recheck&&<Button disabled={busy} onClick={async()=>{setBusy(true);try{await fileOpLive({action:'recheck-record',id:rec.id});onChanged();reload();}catch(err){setError(err instanceof Error?err.message:'核对失败');}finally{setBusy(false);}}}>核对结果</Button>}
+      </div>
+     </div>;
+    })}
+   </div>}
+   {data.pages>1&&<div className="pagination"><Button disabled={busy||page<=1} onClick={()=>setPage(p=>p-1)}>上一页</Button><span>{data.page} / {data.pages}</span><Button disabled={busy||page>=data.pages} onClick={()=>setPage(p=>p+1)}>下一页</Button></div>}
+  </div>
+ </Modal>;
+}
