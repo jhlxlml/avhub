@@ -214,10 +214,11 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[syncItem]);
 
  const bindCatalog=useCallback(async(media:Media,payload:Record<string,unknown>)=>{
-  const id=media.nativeData?.mediaId;if(!id)return;
+  const id=media.nativeData?.mediaId;if(!id)return null;
   const cat=await bindLiveCatalog(id,payload);
   syncItem(mergeLiveCatalog(media,cat));
   reload();
+  return cat;
  },[syncItem,reload]);
 
  const addToPlaylist=useCallback(async(playlistId:number,mediaId:number)=>{

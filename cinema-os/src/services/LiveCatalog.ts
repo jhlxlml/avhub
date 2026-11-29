@@ -218,6 +218,20 @@ export async function fetchLiveActors(signal:AbortSignal):Promise<LiveActor[]>{
   return [{id:`live:actor:${String(r.id??name)}`,name,category:r.category==='jav'?'jav':'general',aliases:Array.isArray(r.aliases)?r.aliases.filter((a):a is string=>typeof a==='string'):[],portrait:typeof r.portrait==='string'?r.portrait:'',biography:typeof r.biography==='string'?r.biography:'',sourceRecords:[],mediaCount:typeof r.media_count==='number'?r.media_count:0}];
  });
 }
+export async function setLiveActorPortrait(actorId:number,dataUrl:string){return object(await mutateLive('PUT',`/api/catalog/actors/${actorId}/portrait`,{dataUrl}));}
+const portraitCache=new Map<string,string>();
+export async function loadLivePortrait(path:string,signal:AbortSignal){
+ if(!path.startsWith('/actor-portraits/'))return '';
+ const cached=portraitCache.get(path);
+ if(cached)return cached;
+ const dataUrl=await readLive(path,signal);
+ if(typeof dataUrl==='string'&&dataUrl.startsWith('data:image/')){
+  if(portraitCache.size>400)portraitCache.clear();
+  portraitCache.set(path,dataUrl);
+  return dataUrl;
+ }
+ return '';
+}
 export async function addLiveActorAlias(actorId:number,alias:string){
  return object(await mutateLive('POST',`/api/catalog/actors/${actorId}/aliases`,{alias}));
 }

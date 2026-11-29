@@ -109,6 +109,13 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&/^\/api\/catalog\/actors\/[1-9]\d*\/aliases$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.alias!=='string'||!body.alias.trim()||body.alias.trim().length>60||Object.keys(body).length!==1)throw new Error('演员别名参数无效');
    payload=JSON.stringify({alias:body.alias.trim()});
+  }else if(method==='PUT'&&/^\/api\/catalog\/actors\/[1-9]\d*\/portrait$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||typeof body.dataUrl!=='string'||Object.keys(body).length!==1)throw new Error('演员头像参数无效');
+   const match=/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(body.dataUrl);
+   if(!match)throw new Error('演员头像仅支持 JPEG/PNG 图片');
+   const bytes=Buffer.from(match[2],'base64');
+   if(!bytes.length||bytes.length>4*1024*1024)throw new Error('演员头像不能超过 4 MB');
+   contentType=match[1];binaryPayload=bytes;
   }else if(method==='POST'&&url.pathname==='/api/storage/cleanup'&&url.search===''){
    payload=isObject(body)?JSON.stringify(body):undefined;
   }else if(method==='POST'&&url.pathname==='/api/storage/missing-artwork/cleanup'&&url.search===''){
@@ -229,7 +236,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']],[/^\/actor-portraits\/[1-9]\d*$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');
@@ -239,7 +246,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   try{
    const response=await fetch(url,{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:controller.signal});
    if(!response.ok)throw new Error(`读取失败（${response.status}），请刷新后重试`);
-   const image=url.pathname.startsWith('/thumbs/'),maximum=image?12*1024*1024:8*1024*1024;
+   const image=url.pathname.startsWith('/thumbs/')||url.pathname.startsWith('/actor-portraits/'),maximum=image?12*1024*1024:8*1024*1024;
    const contentType=response.headers.get('content-type')??'';
    if(image?!/^image\/(jpeg|png|webp)(;|$)/i.test(contentType):!/^application\/json(;|$)/i.test(contentType))throw new Error('本地服务返回类型不匹配');
    const chunks:Uint8Array[]=[];let size=0;

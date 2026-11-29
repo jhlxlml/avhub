@@ -228,6 +228,16 @@ export function parseJavbusDetail($:CheerioAPI,detailUrl:string){
       .get()
       .filter((name: string) => name.length > 0);
 
+    const actorPortraits: Record<string, string> = {};
+    $("a.avatar-box").each((_index: number, element: CheerioInput) => {
+      const img = $(element).find("img").first();
+      const name = $(element).find("span").first().text().trim() || img.attr("title")?.trim() || "";
+      const src = toAbsoluteUrl(detailUrl, img.attr("src"));
+      if (name && src && !/nowprinting/i.test(src)) {
+        actorPortraits[name] = src;
+      }
+    });
+
     const genres = $("span.genre label a[href*='/genre/']")
       .map((_index: number, element: CheerioInput) => $(element).text().trim())
       .get()
@@ -257,6 +267,7 @@ export function parseJavbusDetail($:CheerioAPI,detailUrl:string){
       title,
       number,
       actors,
+      actorPortraits,
       genres,
       studio,
       director,

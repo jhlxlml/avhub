@@ -113,13 +113,20 @@ export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,reque
   const sourceId=detailURL('avbase',buildAvbaseDetailUrl(origins.avbase,data.rawWork?.prefix??undefined,data.number)).pathname.slice(1);
   if(sourceId!==candidate.externalId)throw new Error('AVBase 详情作品 ID 或片商前缀与候选不同，请重新检索，不合并不同作品');
  }
- const fields:Record<string,Json>={title:data.title,number:data.number,sourceURL:url.href,genres:data.genres,cast:data.actors.map(name=>({name,aliases:[]}))};
+ const rawPortraits:'actorPortraits' extends keyof typeof data?Record<string,string>:Record<string,string>='actorPortraits' in data&&data.actorPortraits?data.actorPortraits:{};
+ const safePortrait=(name:string)=>{
+  const raw=rawPortraits[name];if(!raw)return '';
+  try{const u=new URL(raw);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&isJavImageHost(u.hostname)?u.href:'';}catch{return '';}
+ };
+ const castList=data.actors.map(name=>({name,portrait:safePortrait(name),aliases:[] as string[]}));
+ const fields:Record<string,Json>={title:data.title,number:data.number,sourceURL:url.href,genres:data.genres,cast:castList};
  Object.entries({releaseDate:data.release_date,maker:data.studio,label:data.publisher,seriesName:data.series,director:data.director}).forEach(([key,value])=>{if(value)fields[key]=value;});
  if('plot' in data&&data.plot)fields.overview=data.plot;
  if('durationSeconds' in data&&data.durationSeconds!==undefined)fields.durationSeconds=data.durationSeconds;
  // A rating without an observed scale is preserved as such rather than guessed.
  if('rating' in data&&data.rating!==undefined)fields.rating={value:data.rating,scale:'ratingText' in data&&data.ratingText&&/\/\s*5(?:$|\D)/.test(data.ratingText)?5:null,source:id==='mgstage'?'MGStage':id==='javdb'?'JavDB':'JavBus'};
- const assets=[{role:'cover' as const,url:data.thumb_url},...(id==='avbase'?[{role:'poster' as const,url:data.poster_url}]:[]),...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url}))].flatMap(asset=>{
+ const portraitAssets=castList.flatMap(item=>'portrait' in item&&item.portrait?[{role:'actor' as const,url:item.portrait}]:[]);
+ const assets=[{role:'cover' as const,url:data.thumb_url},...(id==='avbase'?[{role:'poster' as const,url:data.poster_url}]:[]),...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url})),...portraitAssets].flatMap(asset=>{
   if(!asset.url)return [];const url=new URL(asset.url);if(url.protocol!=='https:'||url.port||url.username||url.password||!isJavImageHost(url.hostname))return [];
   return [{id:randomUUID(),role:asset.role,url:url.href}];
  });

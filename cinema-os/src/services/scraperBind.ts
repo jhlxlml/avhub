@@ -1,6 +1,6 @@
 import type {RecordItem} from '../../engine/contracts.mjs';
 import type {Media} from '../types/catalog';
-import {toUploadableCoverDataUrl} from './LiveCatalog';
+import {setLiveActorPortrait,toUploadableCoverDataUrl} from './LiveCatalog';
 
 export type BindFormState={
  media_type:string;
@@ -63,7 +63,7 @@ export function buildBindCatalogPayload(target:Media,form:BindFormState,record:R
    name,
    category:record.mediaType==='jav'?'jav':'general',
    aliases:Array.isArray(a.aliases)?a.aliases.filter((x):x is string=>typeof x==='string').slice(0,64):[],
-   portrait:typeof a.portrait==='string'?a.portrait:'',
+   portrait:'',
    biography:'',
   }];
  }).slice(0,128):undefined;
@@ -119,6 +119,37 @@ export async function syncScrapedCoverToLive(record:RecordItem,mediaId:number,se
   if(converted){
    await setCover(mediaId,converted).catch(()=>{});
    break;
+  }
+ }
+}
+
+export async function syncScrapedActorPortraits(record:RecordItem,boundCatalog:unknown){
+ if(!window.cinemaScraper||!Array.isArray(record.fields.cast)||!boundCatalog||typeof boundCatalog!=='object'||Array.isArray(boundCatalog))return;
+ const rawActors=(boundCatalog as {actors?:unknown}).actors;
+ if(!Array.isArray(rawActors)||!rawActors.length)return;
+ const byName=new Map<string,{id:number;portrait:string}>();
+ for(const entry of rawActors){
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  const a=entry as Record<string,unknown>;
+  const id=typeof a.id==='number'?a.id:0,name=typeof a.name==='string'?a.name.trim():'';
+  if(id>0&&name)byName.set(name.toLowerCase(),{id,portrait:typeof a.portrait==='string'?a.portrait:''});
+ }
+ let synced=0;
+ for(const item of record.fields.cast){
+  if(synced>=12)break;
+  if(!item||typeof item!=='object'||Array.isArray(item))continue;
+  const c=item as Record<string,unknown>;
+  const name=typeof c.name==='string'?c.name.trim():'',url=typeof c.portrait==='string'?c.portrait.trim():'';
+  if(!name||!url)continue;
+  const target=byName.get(name.toLowerCase());
+  if(!target||target.portrait.startsWith('/actor-portraits/'))continue;
+  const asset=record.assets.find(a=>a.role==='actor'&&a.url===url);
+  if(!asset)continue;
+  const img=await window.cinemaScraper.command({op:'cache-asset',id:record.id,assetId:asset.id}).catch(()=>null) as {dataUrl?:unknown}|null;
+  const converted=img&&typeof img.dataUrl==='string'?await toUploadableCoverDataUrl(img.dataUrl):null;
+  if(converted){
+   await setLiveActorPortrait(target.id,converted).catch(()=>{});
+   synced++;
   }
  }
 }

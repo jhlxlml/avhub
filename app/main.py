@@ -2104,6 +2104,51 @@ class ActorAliasInput(BaseModel):
     alias: str = Field(..., min_length=1, max_length=60)
 
 
+@app.put('/api/catalog/actors/{actor_id}/portrait')
+async def upload_actor_portrait(actor_id: int, request: Request):
+    content_type = (request.headers.get('content-type') or '').split(';')[0].strip().lower()
+    if content_type not in ('image/jpeg', 'image/png'):
+        raise HTTPException(415, '演员头像仅支持 JPEG/PNG 图片')
+    data = await request.body()
+    if not data or len(data) > 4 * 1024 * 1024:
+        raise HTTPException(413, '演员头像不能超过 4 MB')
+    is_jpg = data[:3] == b'\xff\xd8\xff'
+    is_png = data[:8] == b'\x89PNG\r\n\x1a\n'
+    if (content_type == 'image/jpeg' and not is_jpg) or (content_type == 'image/png' and not is_png):
+        raise HTTPException(400, '图片内容与类型不匹配')
+    ext = '.jpg' if is_jpg else '.png'
+    other_ext = '.png' if is_jpg else '.jpg'
+    with connection() as db:
+        row = db.execute('SELECT id FROM actors WHERE id=?', (actor_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, '演员不存在')
+        portraits_dir = DATA / 'actor-portraits'
+        portraits_dir.mkdir(parents=True, exist_ok=True)
+        target = portraits_dir / f'{actor_id}{ext}'
+        temp = portraits_dir / f'{actor_id}.{uuid.uuid4().hex}.tmp'
+        temp.write_bytes(data)
+        temp.replace(target)
+        stale = portraits_dir / f'{actor_id}{other_ext}'
+        if stale.exists():
+            try:
+                stale.unlink()
+            except OSError:
+                pass
+        portrait_url = f'/actor-portraits/{actor_id}?v={int(time.time())}'
+        db.execute('UPDATE actors SET portrait=?, updated_at=? WHERE id=?', (portrait_url, time.time(), actor_id))
+    return {'ok': True, 'portrait': portrait_url}
+
+
+@app.get('/actor-portraits/{actor_id}')
+def get_actor_portrait(actor_id: int):
+    portraits_dir = DATA / 'actor-portraits'
+    for ext, mime in (('.jpg', 'image/jpeg'), ('.png', 'image/png')):
+        candidate = portraits_dir / f'{actor_id}{ext}'
+        if candidate.is_file():
+            return FileResponse(candidate, media_type=mime, headers={'Cache-Control': 'private, max-age=3600'})
+    raise HTTPException(404, '演员头像不存在')
+
+
 @app.post('/api/catalog/actors/{actor_id}/aliases')
 def add_actor_alias(actor_id: int, body: ActorAliasInput):
     clean = body.alias.strip()

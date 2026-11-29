@@ -38,6 +38,7 @@ interface AvbaseNextData {
 
 interface AvbasePerson {
   name?: string | null;
+  image_url?: string | null;
 }
 
 interface AvbaseCastEntry {
@@ -74,6 +75,7 @@ interface AvbaseProduct {
 
 interface AvbaseSearchActor {
   name?: string | null;
+  image_url?: string | null;
 }
 
 interface AvbaseSearchWork {
@@ -317,6 +319,14 @@ export function parseAvbaseDetail($:CheerioAPI){
     }
 
     const actors = resolveWorkActors($, work);
+    const actorPortraits: Record<string, string> = {};
+    for (const entry of [...(work?.casts ?? []).map((c) => c.actor), ...(work?.actors ?? [])]) {
+      const name = toNonEmptyString(entry?.name);
+      const img = toNonEmptyString(entry?.image_url);
+      if (name && img && /^https:\/\//i.test(img) && !actorPortraits[name]) {
+        actorPortraits[name] = img;
+      }
+    }
     const genres = uniqueStrings((work?.genres ?? []).map((genre) => toNonEmptyString(genre.name)));
     const title = stripTrailingActorNames(rawTitle.replace(ON_DEMAND_DISC_SUFFIX, ""), actors);
     const products = getProducts(work);
@@ -326,6 +336,7 @@ export function parseAvbaseDetail($:CheerioAPI){
       title,
       number,
       actors,
+      actorPortraits,
       genres,
       studio: metadata.studio,
       director: metadata.director,
