@@ -1,4 +1,4 @@
-import {BrowserWindow,dialog,ipcMain,nativeTheme} from 'electron';
+import {BrowserWindow,Menu,dialog,ipcMain,nativeTheme} from 'electron';
 import {readFileSync} from 'node:fs';
 import {readFile,rename,stat,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -260,6 +260,28 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  const assets=pathToFileURL(path.join(root,'cinema-os/dist')+path.sep).href;
  window.webContents.session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith(assets)&&!details.url.startsWith('data:')&&!details.url.startsWith('blob:')}));
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ window.webContents.on('context-menu',(_event,params)=>{
+  const template:Electron.MenuItemConstructorOptions[]=[];
+  if(params.isEditable){
+   template.push(
+    {label:'撤销',role:'undo',enabled:params.editFlags.canUndo},
+    {label:'重做',role:'redo',enabled:params.editFlags.canRedo},
+    {type:'separator'},
+    {label:'剪切',role:'cut',enabled:params.editFlags.canCut},
+    {label:'复制',role:'copy',enabled:params.editFlags.canCopy},
+    {label:'粘贴',role:'paste',enabled:params.editFlags.canPaste},
+    {label:'删除',role:'delete',enabled:params.editFlags.canDelete},
+    {type:'separator'},
+    {label:'全选',role:'selectAll',enabled:params.editFlags.canSelectAll},
+   );
+  }else if(params.selectionText&&params.selectionText.trim()){
+   template.push(
+    {label:'复制',role:'copy'},
+    {label:'全选',role:'selectAll'},
+   );
+  }
+  if(template.length)Menu.buildFromTemplate(template).popup({window});
+ });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
  window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
