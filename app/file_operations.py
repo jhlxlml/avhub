@@ -329,7 +329,13 @@ class FileOperations:
         with self.lock,self.connection() as db:
             self.require_idle()
             row=db.execute('SELECT * FROM media WHERE id=?',(media_id,)).fetchone()
-            if not row or not row['missing'] or row['file_state']!='normal':raise HTTPException(409,'只能清理普通缺失记录；已回收或待核对记录必须保留')
+            can_forget_recycled=False
+            if row and row['missing'] and row['file_state']=='recycled':
+                has_cleared_recycle=db.execute("SELECT 1 FROM file_operations WHERE media_id=? AND action='recycle' AND state IN ('completed','review') AND recycle_hidden=1",(media_id,)).fetchone() is not None
+                has_visible_recycle=db.execute("SELECT 1 FROM file_operations WHERE media_id=? AND action='recycle' AND state IN ('completed','review') AND recycle_hidden=0",(media_id,)).fetchone() is not None
+                has_pending_recycle=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recycle_actions'").fetchone() is not None and db.execute("SELECT 1 FROM recycle_actions WHERE media_id=? AND state IN ('prepared','dispatched','review')",(media_id,)).fetchone() is not None
+                can_forget_recycled=has_cleared_recycle and not has_visible_recycle and not has_pending_recycle
+            if not row or not row['missing'] or (row['file_state']!='normal' and not can_forget_recycled):raise HTTPException(409,'只能清理普通缺失记录；已回收或待核对记录必须保留')
             # Only FileNotFoundError is proof of absence. Permission errors are not.
             # Exception: if the owning root was removed or another active row already
             # indexes the same physical file, allow forgetting this stale missing row.
@@ -352,6 +358,7 @@ class FileOperations:
             db.execute('DELETE FROM media_subtitle_links WHERE media_id=?',(media_id,))
             if 'thumbnail_jobs' in tables:db.execute('DELETE FROM thumbnail_jobs WHERE media_id=?',(media_id,))
             db.execute('DELETE FROM media WHERE id=?',(media_id,))
+            self.blocked.discard(media_id)
             db.execute('''INSERT INTO file_operations(id,media_id,action,source,stamp,state,error,created_at,finished_at,old_title)
                 VALUES(?,?, 'forget',?, '[]','completed','',?,?,?)''',(uuid.uuid4().hex,media_id,row['path'],time.time(),time.time(),row['title']))
         return {'ok':True,'message':'缺失记录已移除，磁盘文件未改变；同路径视频再次扫描时会作为新记录收录'}

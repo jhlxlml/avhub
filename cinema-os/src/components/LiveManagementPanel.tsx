@@ -115,7 +115,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const stateSelectable=stateData.items.filter(item=>item.status!=='pending');
  const stateChosen=stateData.items.filter(item=>statePicked.includes(item.id));
  const stateChosenRecheckable=stateChosen.filter(item=>!item.source_change_id&&!item.recycle_id&&item.status!=='pending');
- const stateChosenMissing=stateChosen.filter(item=>item.status==='missing');
+ const stateChosenMissing=stateChosen.filter(item=>item.status==='missing'||(item.status==='recycled'&&!item.recycle_id));
 
  const runStateBatch=async(ids:number[],action:'recheck'|'forget')=>{
   if(!ids.length||stateBusy)return;
@@ -334,7 +334,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
      <p>{item.path}</p>
      <div className="actions">
       {!item.source_change_id&&!item.recycle_id&&<Button disabled={disabled} onClick={()=>void runStateBatch([item.id],'recheck')}>核对恢复</Button>}
-      {item.status==='missing'&&<Button className="danger" disabled={stateBusy} onClick={()=>void runStateBatch([item.id],'forget')}>仅移除记录</Button>}
+      {item.status==='recycled'&&item.recycle_id&&<Button disabled={stateBusy} onClick={()=>setTab('recycle')}>前往回收记录</Button>}
+      {(item.status==='missing'||(item.status==='recycled'&&!item.recycle_id))&&<Button className="danger" disabled={stateBusy} onClick={()=>void runStateBatch([item.id],'forget')}>仅移除记录</Button>}
      </div>
     </article>;
    })}

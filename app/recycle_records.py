@@ -284,7 +284,11 @@ class RecycleRecords:
                     if not preview['items']:self.previews.pop(preview_token,None)
                 if action=='clear':
                     if status=='restored':self.files.allow_scan(Path(op['source']))
-                    with self.files.connection() as db:db.execute("UPDATE file_operations SET recycle_hidden=1,old_title=NULL,new_title=NULL,sidecars=NULL,recycle_receipt=NULL,error='' WHERE id=?",(op_id,))
+                    with self.files.connection() as db:
+                        db.execute("UPDATE file_operations SET recycle_hidden=1,old_title=NULL,new_title=NULL,sidecars=NULL,recycle_receipt=NULL,error='' WHERE id=?",(op_id,))
+                        if status=='missing':
+                            db.execute("UPDATE media SET file_state='normal',missing=1 WHERE id=? AND file_state='recycled'",(op['media_id'],))
+                    if status=='missing':self.files.blocked.discard(op['media_id'])
                     return {'ok':True,'message':'历史记录已清除，未改变磁盘文件'}
                 attempt=self.prepare(op,action,target)
             try:
