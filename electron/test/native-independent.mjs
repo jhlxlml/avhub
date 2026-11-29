@@ -113,7 +113,13 @@ try{
  const move=async id=>{let p;await expect.poll(async()=>{p=await point(id);await command(['mouse',p.x,p.y]);const mouse=await command(['get_property','mouse-pos']);return mouse.hover===true&&Math.abs(mouse.x-p.x)<=1&&Math.abs(mouse.y-p.y)<=1&&(await layout()).visible;}).toBe(true);return p;};
  const click=async id=>{const p=await move(id);await command(['mouse',p.x,p.y,0,'single']);};
  await click('pin');await expect.poll(()=>command(['get_property','ontop'])).toBe(true);await click('pin');await expect.poll(()=>command(['get_property','ontop'])).toBe(false);
+ await click('rotate-bar');await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(90);
+ await command(['keypress','r']);await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(180);
+ await command(['keypress','R']);await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(90);
  await click('settings');await expect.poll(async()=>(await layout()).panel).toBe(true);
+ await click('rotate');await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(180);
+ await click('rotate');await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(270);
+ await click('rotate');await expect.poll(async()=>(await snapshot()).properties['video-rotate']).toBe(0);
  await click('speed');await expect.poll(async()=>(await snapshot()).properties.speed).toBe(1.25);
  await click('delay-up');await expect.poll(async()=>(await snapshot()).properties['sub-delay']).toBe(.25);
  await click('delay-down');await expect.poll(async()=>(await snapshot()).properties['sub-delay']).toBe(0);

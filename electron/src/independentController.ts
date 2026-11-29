@@ -129,6 +129,9 @@ local function icon(kind,x,y,size,color)
         for i=0,13 do local a,b=(-135+i*21)*math.pi/180,(-135+(i+1)*21)*math.pi/180;L(X(12+8*math.cos(a)),12+8*math.sin(a),X(12+8*math.cos(b)),12+8*math.sin(b)) end
         L(X(3),4,X(3),9);L(X(3),9,X(8),9)
         text(x+12*s,y+12*s,'5',10*s,color,5)
+    elseif kind=='rotate' then
+        for i=0,12 do local a,b=(25+i*23)*math.pi/180,(25+(i+1)*23)*math.pi/180;L(12+7.5*math.cos(a),12+7.5*math.sin(a),12+7.5*math.cos(b),12+7.5*math.sin(b)) end
+        L(18.1,3.2,18.1,7.6);L(18.1,7.6,13.7,7.6)
     end
 end
 local function contains(b) return inside and mx>=b.x and mx<=b.x+b.w and my>=b.y and my<=b.y+b.h end
@@ -206,6 +209,8 @@ render=function()
         x=x+105
     end
     button('screenshot',x,y,size,capturing and '正在保存截图…' or '保存截图 · C','camera',capturing)
+    local rot=math.floor((num('video-rotate')%360+360)%360)
+    if W>490 then x=x+size+gap;button('rotate-bar',x,y,size,rot==0 and '旋转画面 · R' or string.format('旋转画面 %d° · R',rot),'rotate',rot~=0) end
     local right=W-margin-size
     button('fullscreen',right,y,size,flag('fullscreen') and '退出全屏 · F' or '视频全屏 · F',flag('fullscreen') and 'exit-fullscreen' or 'fullscreen');right=right-size-gap
     button('settings',right,y,size,'播放设置','settings',panel);right=right-size-gap
@@ -241,7 +246,7 @@ render=function()
         round(px+pw-146,py+116,26,26,7,hover_bg,20);round(px+pw-40,py+116,26,26,7,hover_bg,20)
         text(px+pw-133,py+129,'−',13,white,5);text(px+pw-27,py+129,'+',13,white,5)
         text(px+pw-78,py+129,string.format('%+.2fs',num('sub-delay')),11,accent,5)
-        menu_row('rotate',py+146,'旋转画面',string.format('%d°',num('video-rotate')))
+        menu_row('rotate',py+146,'旋转画面',string.format('%d°',rot))
         menu_row('seek-policy',py+180,'跳播模式',seek_policy_labels[seek_policy])
     end
     local hover=hit()
@@ -316,6 +321,20 @@ mp.register_event('playback-restart',function()
         seek_target=nil;if seek_timer then seek_timer:kill();seek_timer=nil end
     end
 end)
+local function show_toast(message,is_error,duration)
+    toast={text=message,error=is_error==true}
+    if toast_timer then toast_timer:kill() end
+    if duration and duration>0 then toast_timer=mp.add_timeout(duration,function() toast=nil;request() end) end
+    request()
+end
+local function rotate_video(delta)
+    if capturing then return end
+    local step=tonumber(delta)==-90 and 270 or 90
+    local next_rot=math.floor(((num('video-rotate')+step)%360+360)%360)
+    mp.set_property_number('video-rotate',next_rot)
+    show_toast(next_rot==0 and '画面方向已还原 · 0°' or string.format('画面旋转 · %d°',next_rot),false,1.5)
+end
+mp.register_script_message('rotate',rotate_video)
 local function close_native()
     mp.commandv('script-message','avhub','closing')
     mp.commandv('quit')
@@ -343,7 +362,7 @@ local function action(id)
     elseif id=='audio' then cycle_track('audio')
     elseif id=='subtitle' then cycle_track('sub')
     elseif id=='delay-down' or id=='delay-up' then mp.set_property_number('sub-delay',clamp(num('sub-delay')+(id=='delay-up' and .25 or -.25),-10,10))
-    elseif id=='rotate' then mp.set_property_number('video-rotate',(num('video-rotate')+90)%360)
+    elseif id=='rotate' or id=='rotate-bar' then rotate_video(90)
     end
     request()
 end

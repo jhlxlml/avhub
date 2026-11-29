@@ -28,7 +28,8 @@ MBTN_LEFT_DBL cycle fullscreen
 MBTN_RIGHT cycle pause
 WHEEL_UP add volume 2
 WHEEL_DOWN add volume -2
-r cycle-values video-rotate 0 90 180 270
+r script-message-to avhub_ui rotate 90
+R script-message-to avhub_ui rotate -90
 o show-progress
 v cycle sub-visibility
 \n`;
