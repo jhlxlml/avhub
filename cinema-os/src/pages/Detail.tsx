@@ -3,6 +3,7 @@ import {ArrowLeft,Play,Heart,Plus,RefreshCw,Pencil,Check,ArrowUpRight,Star,UserR
 import {Badge,Button,SectionTitle,Notice,MoreMenu,Empty,Modal} from '../components/ui';
 import {ActorAvatar} from '../components/ActorAvatar';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
+import {listLiveGallery,loadLiveGalleryImage} from '../services/LiveCatalog';
 import {recognizeQuery} from '../../engine/query.mjs';
 import type {RecordItem,Snapshot} from '../../engine/contracts.mjs';
 import type {Actor,Media} from '../types/catalog';
@@ -17,8 +18,24 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onS
  const live=m.dataOrigin==='live';
  const [isLandscapeArt,setIsLandscapeArt]=useState(live);
  const [scraperGallery,setScraperGallery]=useState<{src:string;label:string;cover:boolean}[]>([]);
+ const [liveGallery,setLiveGallery]=useState<{src:string;label:string;cover:boolean}[]>([]);
  const [matchedRecord,setMatchedRecord]=useState<RecordItem|null>(null);
  useEffect(()=>{setIsLandscapeArt(live);},[m.id,m.poster,live]);
+ useEffect(()=>{
+  setLiveGallery([]);
+  const mediaId=m.nativeData?.mediaId;
+  if(!live||!mediaId)return;
+  const controller=new AbortController();
+  void listLiveGallery(mediaId,controller.signal).then(async paths=>{
+   if(controller.signal.aborted||!paths.length)return;
+   const loaded=(await Promise.all(paths.map(async (p,i)=>{
+    const dataUrl=await loadLiveGalleryImage(p,controller.signal).catch(()=>'');
+    return dataUrl?{src:dataUrl,label:`本地剧照 ${String(i+1).padStart(2,'0')}`,cover:false}:null;
+   }))).filter((item):item is {src:string;label:string;cover:boolean}=>Boolean(item));
+   if(!controller.signal.aborted)setLiveGallery(loaded);
+  }).catch(()=>{});
+  return ()=>controller.abort();
+ },[live,m.nativeData?.mediaId]);
  useEffect(()=>{
   setScraperGallery([]);setMatchedRecord(null);
   if(!live||!window.cinemaScraper)return;
@@ -78,7 +95,7 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onS
  const extraFields=fields.filter(field=>!primaryFields.includes(field)&&(live?Boolean(field[1]):true));
  const cover=jav?(m.cover||(live?m.poster:'')):(live?m.poster:'');
  const stills=Array.from(new Set([...m.gallery,...(jav?m.screenshots:[])])).filter(src=>src&&src!==cover);
- const baseGallery=[...(cover?[{src:cover,label:'完整封面',cover:true}]:[]),...stills.map((src,index)=>({src,label:'剧照 '+String(index+1).padStart(2,'0'),cover:false}))];
+ const baseGallery=[...(cover?[{src:cover,label:'完整封面',cover:true}]:[]),...liveGallery,...stills.map((src,index)=>({src,label:'剧照 '+String(index+1).padStart(2,'0'),cover:false}))];
  const galleryImages=scraperGallery.length?[...scraperGallery,...baseGallery.filter(b=>!scraperGallery.some(s=>s.src===b.src))]:baseGallery;
  const scrapedCover=live?scraperGallery.find(i=>i.cover)?.src??scraperGallery[0]?.src??'':'';
  useEffect(()=>{

@@ -2104,6 +2104,65 @@ class ActorAliasInput(BaseModel):
     alias: str = Field(..., min_length=1, max_length=60)
 
 
+@app.get('/api/media/{media_id}/gallery')
+def list_media_gallery(media_id: int):
+    gallery_dir = DATA / 'gallery' / str(media_id)
+    if not gallery_dir.is_dir():
+        return {'items': []}
+    files = sorted(
+        p.name for p in gallery_dir.iterdir()
+        if p.is_file() and re.fullmatch(r'[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)', p.name)
+    )[:12]
+    return {'items': [f'/gallery/{media_id}/{name}' for name in files]}
+
+
+@app.post('/api/media/{media_id}/gallery')
+async def upload_media_gallery(media_id: int, request: Request):
+    content_type = (request.headers.get('content-type') or '').split(';')[0].strip().lower()
+    if content_type not in ('image/jpeg', 'image/png'):
+        raise HTTPException(415, '剧照仅支持 JPEG/PNG 图片')
+    data = await request.body()
+    if not data or len(data) > 8 * 1024 * 1024:
+        raise HTTPException(413, '单张剧照不能超过 8 MB')
+    is_jpg = data[:3] == b'\xff\xd8\xff'
+    is_png = data[:8] == b'\x89PNG\r\n\x1a\n'
+    if (content_type == 'image/jpeg' and not is_jpg) or (content_type == 'image/png' and not is_png):
+        raise HTTPException(400, '图片内容与类型不匹配')
+    ext = '.jpg' if is_jpg else '.png'
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    with read_connection() as db:
+        if not db.execute('SELECT 1 FROM media WHERE id=?', (media_id,)).fetchone():
+            raise HTTPException(404, '视频不存在')
+    gallery_dir = DATA / 'gallery' / str(media_id)
+    gallery_dir.mkdir(parents=True, exist_ok=True)
+    existing = sorted(
+        p for p in gallery_dir.iterdir()
+        if p.is_file() and re.fullmatch(r'[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)', p.name)
+    )
+    for item in existing:
+        if item.stem.endswith(f'_{digest}'):
+            return {'ok': True, 'url': f'/gallery/{media_id}/{item.name}'}
+    if len(existing) >= 12:
+        return {'ok': True, 'url': f'/gallery/{media_id}/{existing[-1].name}', 'limit_reached': True}
+    filename = f'{len(existing)+1:02d}_{digest}{ext}'
+    target = gallery_dir / filename
+    temp = gallery_dir / f'.{uuid.uuid4().hex}.tmp'
+    temp.write_bytes(data)
+    temp.replace(target)
+    return {'ok': True, 'url': f'/gallery/{media_id}/{filename}'}
+
+
+@app.get('/gallery/{media_id}/{filename}')
+def get_media_gallery_image(media_id: int, filename: str):
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)', filename):
+        raise HTTPException(400, '剧照文件名无效')
+    candidate = DATA / 'gallery' / str(media_id) / filename
+    if not candidate.is_file():
+        raise HTTPException(404, '剧照不存在')
+    mime = 'image/jpeg' if filename.endswith('.jpg') else 'image/png'
+    return FileResponse(candidate, media_type=mime, headers={'Cache-Control': 'private, max-age=3600'})
+
+
 @app.put('/api/catalog/actors/{actor_id}/portrait')
 async def upload_actor_portrait(actor_id: int, request: Request):
     content_type = (request.headers.get('content-type') or '').split(';')[0].strip().lower()

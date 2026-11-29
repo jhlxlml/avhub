@@ -1,6 +1,6 @@
 import type {RecordItem} from '../../engine/contracts.mjs';
 import type {Media} from '../types/catalog';
-import {setLiveActorPortrait,toUploadableCoverDataUrl} from './LiveCatalog';
+import {setLiveActorPortrait,toUploadableCoverDataUrl,uploadLiveGalleryImage} from './LiveCatalog';
 
 export type BindFormState={
  media_type:string;
@@ -150,6 +150,18 @@ export async function syncScrapedActorPortraits(record:RecordItem,boundCatalog:u
   if(converted){
    await setLiveActorPortrait(target.id,converted).catch(()=>{});
    synced++;
+  }
+ }
+}
+
+export async function syncScrapedGalleryToLive(record:RecordItem,mediaId:number){
+ if(!window.cinemaScraper||!record.assets.length)return;
+ const galleryAssets=record.assets.filter(a=>a.role==='gallery').slice(0,8);
+ for(const asset of galleryAssets){
+  const img=await window.cinemaScraper.command({op:'cache-asset',id:record.id,assetId:asset.id}).catch(()=>null) as {dataUrl?:unknown}|null;
+  const converted=img&&typeof img.dataUrl==='string'?await toUploadableCoverDataUrl(img.dataUrl):null;
+  if(converted){
+   await uploadLiveGalleryImage(mediaId,converted).catch(()=>{});
   }
  }
 }

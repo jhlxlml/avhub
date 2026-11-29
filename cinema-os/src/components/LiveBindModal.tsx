@@ -1,7 +1,7 @@
 import type {Dispatch,SetStateAction} from 'react';
 import type {RecordItem} from '../../engine/contracts.mjs';
 import type {Media} from '../types/catalog';
-import {buildBindCatalogPayload,extractRecordGenres,syncScrapedActorPortraits,syncScrapedCoverToLive,type BindFormState} from '../services/scraperBind';
+import {buildBindCatalogPayload,extractRecordGenres,syncScrapedActorPortraits,syncScrapedCoverToLive,syncScrapedGalleryToLive,type BindFormState} from '../services/scraperBind';
 import {Button,Modal,Notice} from './ui';
 
 export function LiveBindModal({liveMode,target,onChangeTarget,record,form,setForm,search,setSearch,candidates,liveItems,autoMatched,coverAsset,applyCover,setApplyCover,onBindCatalog,onAddGenres,onSetCover,onClose,notify}:{
@@ -38,6 +38,9 @@ export function LiveBindModal({liveMode,target,onChangeTarget,record,form,setFor
    }
    if(record&&coverAsset&&applyCover&&mediaId){
     await syncScrapedCoverToLive(record,mediaId,onSetCover,coverAsset.assetId);
+   }
+   if(record&&mediaId){
+    await syncScrapedGalleryToLive(record,mediaId);
    }
    if(record&&bound){
     await syncScrapedActorPortraits(record,bound);

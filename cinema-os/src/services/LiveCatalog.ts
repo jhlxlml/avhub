@@ -218,7 +218,11 @@ export async function fetchLiveActors(signal:AbortSignal):Promise<LiveActor[]>{
   return [{id:`live:actor:${String(r.id??name)}`,name,category:r.category==='jav'?'jav':'general',aliases:Array.isArray(r.aliases)?r.aliases.filter((a):a is string=>typeof a==='string'):[],portrait:typeof r.portrait==='string'?r.portrait:'',biography:typeof r.biography==='string'?r.biography:'',sourceRecords:[],mediaCount:typeof r.media_count==='number'?r.media_count:0}];
  });
 }
-export async function setLiveActorPortrait(actorId:number,dataUrl:string){return object(await mutateLive('PUT',`/api/catalog/actors/${actorId}/portrait`,{dataUrl}));}
+export async function setLiveActorPortrait(actorId:number,dataUrl:string){
+ const res=object(await mutateLive('PUT',`/api/catalog/actors/${actorId}/portrait`,{dataUrl}));
+ portraitCache.set(`/actor-portraits/${actorId}`,dataUrl);
+ return res;
+}
 const portraitCache=new Map<string,string>();
 export async function loadLivePortrait(path:string,signal:AbortSignal){
  if(!path.startsWith('/actor-portraits/'))return '';
@@ -228,6 +232,26 @@ export async function loadLivePortrait(path:string,signal:AbortSignal){
  if(typeof dataUrl==='string'&&dataUrl.startsWith('data:image/')){
   if(portraitCache.size>400)portraitCache.clear();
   portraitCache.set(path,dataUrl);
+  return dataUrl;
+ }
+ return '';
+}
+const galleryCache=new Map<string,string>();
+export async function listLiveGallery(mediaId:number,signal:AbortSignal):Promise<string[]>{
+ const raw=object(await readLive(`/api/media/${mediaId}/gallery`,signal));
+ return array(raw.items??[]).filter((x):x is string=>typeof x==='string'&&x.startsWith('/gallery/'));
+}
+export async function uploadLiveGalleryImage(mediaId:number,dataUrl:string){
+ return object(await mutateLive('POST',`/api/media/${mediaId}/gallery`,{dataUrl}));
+}
+export async function loadLiveGalleryImage(path:string,signal:AbortSignal){
+ if(!path.startsWith('/gallery/'))return '';
+ const cached=galleryCache.get(path);
+ if(cached)return cached;
+ const dataUrl=await readLive(path,signal);
+ if(typeof dataUrl==='string'&&dataUrl.startsWith('data:image/')){
+  if(galleryCache.size>200)galleryCache.clear();
+  galleryCache.set(path,dataUrl);
   return dataUrl;
  }
  return '';
