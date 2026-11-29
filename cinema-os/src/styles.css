@@ -3701,7 +3701,7 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
   height: 22px;
 }
 
-/* Live toolbar: exact left / organize / right alignment & CoverSize popover */
+/* Live toolbar: unified control height, radius, font, border & icon rhythm */
 .collection-actions.is-live-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -3716,21 +3716,55 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
   flex-wrap: wrap;
   gap: 6px;
 }
-.collection-actions.is-live-toolbar select {
+.collection-actions.is-live-toolbar .live-toolbar-select {
+  height: 34px;
+  min-height: 34px;
   width: auto;
   min-width: 0;
-  padding: 6px 26px 6px 10px;
+  padding: 0 26px 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 32px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
 }
-.live-root-select { max-width: 145px; }
+.collection-actions.is-live-toolbar .live-root-select { max-width: 148px; }
 .collection-actions.is-live-toolbar .button {
-  padding: 6px 9px;
+  height: 34px;
   min-height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+}
+.collection-actions.is-live-toolbar .button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.collection-actions.is-live-toolbar .button[aria-pressed=true] {
+  background: var(--selected);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.collection-actions.is-live-toolbar .live-icon-btn {
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  justify-content: center;
 }
 .live-organize-tools {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding-left: 8px;
+  gap: 6px;
+  padding-left: 10px;
   border-left: 1px solid var(--border-strong);
 }
 .live-toolbar-right {
@@ -3741,21 +3775,64 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
   margin-left: auto;
 }
 .live-resolution-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
   padding: 2px;
   gap: 2px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border);
+  box-sizing: border-box;
 }
-.live-resolution-pill .button {
-  padding: 4px 7px;
+.collection-actions.is-live-toolbar .live-resolution-pill .button {
+  height: 28px;
   min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
   font-size: 12px;
+  border-radius: 6px;
+}
+.collection-actions.is-live-toolbar .live-resolution-pill .button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.collection-actions.is-live-toolbar .live-resolution-pill .button[aria-pressed=true] {
+  background: var(--selected);
+  color: var(--text);
 }
 .live-view-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+}
+.collection-actions.is-live-toolbar .live-view-switch {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+}
+.collection-actions.is-live-toolbar .live-view-switch .button {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.collection-actions.is-live-toolbar .live-view-switch .button[aria-pressed=true] {
+  background: var(--selected);
+  color: var(--text);
 }
 .cover-size-control {
   position: relative;
