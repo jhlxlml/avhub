@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  mediaAction:(mediaId:number,action:'reveal'|'open'):Promise<unknown>=>ipcRenderer.invoke('cinema:media-action',{mediaId,action}),
  appCommand:(command:'data-folder'|'project-page'):Promise<unknown>=>ipcRenderer.invoke('cinema:app-command',command),
  dataLocation:():Promise<unknown>=>ipcRenderer.invoke('cinema:data-location'),
+ setTheme:(theme:'dark'|'light'):Promise<unknown>=>ipcRenderer.invoke('cinema:set-theme',theme),
  exportBackup:(full=false):Promise<unknown>=>ipcRenderer.invoke('cinema:export-backup',full),
  restoreBackup:():Promise<unknown>=>ipcRenderer.invoke('cinema:restore-backup'),
  cancel:(id:string):Promise<void>=>ipcRenderer.invoke('cinema:cancel',id),

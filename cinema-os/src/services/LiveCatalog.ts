@@ -10,6 +10,7 @@ declare global {
    mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
    appCommand?:(command:'data-folder'|'project-page')=>Promise<unknown>;
    dataLocation?:()=>Promise<unknown>;
+ setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;

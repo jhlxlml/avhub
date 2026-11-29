@@ -1,4 +1,4 @@
-import {BrowserWindow,dialog,ipcMain} from 'electron';
+import {BrowserWindow,dialog,ipcMain,nativeTheme} from 'electron';
 import {readFileSync} from 'node:fs';
 import {readFile,rename,stat,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +19,7 @@ type DesktopActionsBridge={
 export function cinemaReadOnlyWindow(root:string,origin:string,token:string,playback?:PlaybackBridge,fileOp?:FileOpBridge,chooseFolder?:FolderBridge,desktopActions?:DesktopActionsBridge){
  const entry=pathToFileURL(path.join(root,'cinema-os/dist/index.html')).href;
  const expected=JSON.parse(readFileSync(path.join(root,'app/build-info.json'),'utf8')) as {api_protocol:number;build_id:string};
+ nativeTheme.themeSource='dark';
  const window=new BrowserWindow({title:'AVHub · Cinema OS · 只读媒体库',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'cinema-read-only'}});
  const detachScraper=attachCinemaScraper(root,window,entry);
  const requests=new Map<string,{controller:AbortController;cancelled:boolean}>();
@@ -161,6 +162,12 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(!desktopActions)throw new Error('数据目录桥接尚未就绪');
   return desktopActions.dataLocation();
  });
+ ipcMain.handle('cinema:set-theme',(event,theme:unknown)=>{
+  trusted(event);
+  const next=theme==='light'?'light':'dark';
+  nativeTheme.themeSource=next;
+  window.setBackgroundColor(next==='dark'?'#141516':'#f6f7f8');
+ });
  ipcMain.handle('cinema:export-backup',async(event,full:unknown)=>{
   trusted(event);
   const fullArchive=full===true;
@@ -252,7 +259,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }
