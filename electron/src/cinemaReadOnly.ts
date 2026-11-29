@@ -20,7 +20,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  const entry=pathToFileURL(path.join(root,'cinema-os/dist/index.html')).href;
  const expected=JSON.parse(readFileSync(path.join(root,'app/build-info.json'),'utf8')) as {api_protocol:number;build_id:string};
  nativeTheme.themeSource='dark';
- const window=new BrowserWindow({title:'AVHub · Cinema OS · 只读媒体库',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'cinema-read-only'}});
+ const window=new BrowserWindow({title:'AVHub · Cinema OS',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'cinema-read-only'}});
  const detachScraper=attachCinemaScraper(root,window,entry);
  const requests=new Map<string,{controller:AbortController;cancelled:boolean}>();
  const trusted=(event:Electron.IpcMainInvokeEvent)=>{
