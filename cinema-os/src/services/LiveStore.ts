@@ -320,7 +320,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   reload();
   return res;
  },[reload]);
- const batchLibrary=useCallback(async(payload:{media_ids:number[];favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]})=>{
+ const batchLibrary=useCallback(async(payload:{media_ids:number[];changes?:{kind?:'video'|'movie'|'episode';series_title?:string;season?:number;rating?:number|null};favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]})=>{
   const res=await batchLiveLibrary(payload);
   reload();
   return res;

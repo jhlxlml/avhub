@@ -251,7 +251,7 @@ export async function resetLiveCover(mediaId:number){return adaptLiveMedia(await
 export async function clearLiveHistory(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/history`));}
 export async function removeLiveRoot(rootId:number){return object(await mutateLive('DELETE',`/api/roots/${rootId}`));}
 export async function relocateLiveRoot(rootId:number,path:string){return object(await mutateLive('POST',`/api/roots/${rootId}/relocate`,{path}));}
-export async function batchLiveLibrary(payload:{media_ids:number[];favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]}){return object(await mutateLive('POST','/api/library/batch',payload));}
+export async function batchLiveLibrary(payload:{media_ids:number[];changes?:{kind?:'video'|'movie'|'episode';series_title?:string;season?:number;rating?:number|null};favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]}){return object(await mutateLive('POST','/api/library/batch',payload));}
 export async function listLiveSeries(q:string,page:number,signal:AbortSignal){
  const search=new URLSearchParams({page:String(page),page_size:'24'});
  if(q)search.set('q',q);
@@ -346,6 +346,17 @@ export async function getLiveRootStatuses(ids:number[],signal:AbortSignal){
  const raw=array(await readLive(`/api/roots/status?ids=${ids.join(',')}`,signal));
  return Object.fromEntries(raw.map(item=>{const r=object(item);return [id(r.id),r.available===true];})) as Record<number,boolean>;
 }
-export async function getLiveFileStates(state:'missing'|'offline',signal:AbortSignal){
- return object(await readLive(`/api/file-states?page=1&state=${state}`,signal));
+export async function getLiveFileStates(state:'all'|'missing'|'recycled'|'review'|'pending',signal:AbortSignal,page=1){
+ return object(await readLive(`/api/file-states?page=${page}&state=${state}`,signal));
+}
+export async function getLiveSourceChanges(signal:AbortSignal,page=1){
+ return object(await readLive(`/api/source-changes?page=${page}`,signal));
+}
+export async function getLiveFileOperations(signal:AbortSignal,page=1){
+ return object(await readLive(`/api/file-operations?page=${page}`,signal));
+}
+export async function getLiveRecycleRecords(signal:AbortSignal,page=1,q='',refresh=false){
+ const params=new URLSearchParams({page:String(page),refresh:String(refresh)});
+ if(q.trim())params.set('q',q.trim());
+ return object(await readLive(`/api/recycle-records?${params.toString()}`,signal));
 }
