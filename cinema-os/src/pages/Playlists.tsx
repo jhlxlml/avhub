@@ -1,6 +1,7 @@
 import {useState,type Dispatch,type SetStateAction} from 'react';
 import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight,ListVideo,Shuffle,SquarePen,ShieldCheck,List,Search,Check,ChevronUp,ChevronDown,X,Star,Film,ArrowUpRight} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
+import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Media} from '../types/catalog';
 import type {MediaActions} from './Library';
@@ -41,7 +42,16 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,o
  const res=resolutionTag(media.technical.resolution);
  const prog=formatClock(media.nativeData?.progressSeconds??0);
  const offline=media.fileState==='missing';
- return <li className={`pl-video-row ${offline?'is-offline':''}`}>
+ return <li className={`pl-video-row ${offline?'is-offline':''}`} onContextMenu={e=>{
+  if(selecting)return;
+  openContextMenu(e,[
+   ...(!offline?[{label:'立即播放',icon:Play,onSelect:onPlay}]:[]),
+   {label:'查看详情',icon:ArrowUpRight,onSelect:onOpen},
+   {label:'上移',icon:ChevronUp,disabled:index===0,onSelect:onMoveUp,dividerBefore:true},
+   {label:'下移',icon:ChevronDown,disabled:index===total-1,onSelect:onMoveDown},
+   {label:'从片单移除',icon:Trash2,danger:true,onSelect:onRemove,dividerBefore:true},
+  ]);
+ }}>
   {selecting&&<input type="checkbox" className="pl-pick" aria-label={`选择片单作品 ${privateImage?'隐私作品':media.title}`} checked={checked} onChange={onToggle}/>}
   <button type="button" className="pl-item-main" disabled={offline} onClick={selecting?onToggle:onPlay}>
    <span className="pl-index">{index+1}</span>

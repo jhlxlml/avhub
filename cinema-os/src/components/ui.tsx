@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttributes} from 'react';
-import {X,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
+import {X,ArrowUpRight,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
+import {openContextMenu} from './ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Media} from '../types/catalog';
 export function Button({children,className='',title,...props}:ButtonHTMLAttributes<HTMLButtonElement>){return <button className={`button ${className}`} title={title??props['aria-label']} {...props}>{children}</button>;}
@@ -57,7 +58,19 @@ export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPla
  const liveBadge=live?'':(media.dataOrigin==='snapshot'?'只读快照':media.mediaType==='jav'?'JAV · 合成':media.technical.resolution.startsWith('3840')?'4K · 合成':'PREVIEW');
  const remainSec=live&&media.progress>0&&!media.watched&&media.nativeData?.durationSeconds?Math.max(0,media.nativeData.durationSeconds-(media.nativeData.progressSeconds||0)):0;
  const remainLabel=remainSec>=60?`剩 ${Math.ceil(remainSec/60)} 分钟`:remainSec>0?`剩 ${Math.ceil(remainSec)} 秒`:'';
- return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id}>
+ return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onContextMenu={e=>{
+  if(selectMode)return;
+  const items=[
+   ...(!readOnly||live?[{label:live||readOnly?'原生播放':'模拟播放',icon:Play,onSelect:onPlay}]:[]),
+   {label:'查看详情',icon:ArrowUpRight,onSelect:onOpen},
+   ...(!readOnly||live?[
+    {label:media.favorite?'取消收藏':'收藏',icon:Heart,onSelect:onFavorite},
+    {label:'加入片单',icon:Plus,onSelect:onPlaylist},
+   ]:[]),
+   ...(moreItems?.length?moreItems.map((item,idx)=>({...item,dividerBefore:idx===0})):[]),
+  ];
+  openContextMenu(e,items);
+ }}>
   <div className="poster"><button className="poster-link" onClick={selectMode&&onSelect?onSelect:onOpen} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
    {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
    {liveBadge&&<div className="poster-type">{liveBadge}</div>}

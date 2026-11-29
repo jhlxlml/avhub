@@ -24,6 +24,7 @@ function formatBytes(bytes:number){
 }
 
 export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;notify:(msg:string)=>void}){
+ const [tab,setTab]=useState<'roots'|'states'|'recycle'|'ops'>('roots');
  const [rootStatuses,setRootStatuses]=useState<Record<number,boolean>>({});
  const [localRev,setLocalRev]=useState(0);
  const [recycleQuery,setRecycleQuery]=useState('');
@@ -215,7 +216,14 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  };
 
  return <section className="library-workspace">
-  <SectionTitle title="媒体目录与扫描">
+  <div className="tabs management-tabs" role="tablist" aria-label="媒体管理分组">
+   <Button role="tab" aria-selected={tab==='roots'} aria-pressed={tab==='roots'} onClick={()=>setTab('roots')}>目录与权限 ({roots.length})</Button>
+   <Button role="tab" aria-selected={tab==='states'} aria-pressed={tab==='states'} onClick={()=>setTab('states')}>文件状态{stateData.total>0?` (${stateData.total})`:''}</Button>
+   <Button role="tab" aria-selected={tab==='recycle'} aria-pressed={tab==='recycle'} onClick={()=>setTab('recycle')}>回收记录{recycleData.total>0?` (${recycleData.total})`:''}</Button>
+   <Button role="tab" aria-selected={tab==='ops'} aria-pressed={tab==='ops'} onClick={()=>setTab('ops')}>操作日志{fileOps.length>0?` (${fileOps.length})`:''}</Button>
+  </div>
+  {tab==='roots'&&<>
+  <SectionTitle title="媒体目录整理权限（默认只读）">
    <Button onClick={()=>void onAddRoot().then(added=>{if(added)notify('已添加媒体目录，可开始扫描。');}).catch(err=>notify(err instanceof Error?err.message:'添加目录失败'))}><FolderPlus size={15}/>添加媒体目录</Button>
    {roots.length>0&&<Button className="primary" disabled={scanBusy} onClick={()=>void onStartScan().catch(err=>notify(err instanceof Error?err.message:'启动扫描失败'))}>扫描全部目录</Button>}
   </SectionTitle>
@@ -231,7 +239,6 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    {scan.total>0&&<progress max={scan.total} value={scan.scanned}/>}
   </article>}
 
-  <SectionTitle title="媒体目录整理权限（默认只读）"/>
   {!roots.length?<Empty title="暂无媒体目录">点击右上角“添加媒体目录”以接入本地视频。</Empty>:<div className="live-series-grid">
    {roots.map(r=>{
     const p=rootPerms[String(r.id)]??{rename:false,recycle:false,permanentDelete:false};
@@ -251,7 +258,9 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     </article>;
    })}
   </div>}
+  </>}
 
+  {tab==='recycle'&&<>
   <SectionTitle title={`回收记录${recycleData.total?` (${recycleData.total})`:''}`}>
    <input aria-label="搜索回收记录" placeholder="搜索文件名或原目录" value={recycleQuery} onChange={e=>{setRecycleQuery(e.target.value);setRecyclePage(1);}}/>
    <Button disabled={recycleBusy} onClick={refreshAll}><RefreshCw size={15}/>核对回收站</Button>
@@ -289,7 +298,9 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    })}
   </div>}
   {recycleData.pages>1&&<div className="pagination"><Button disabled={recyclePage<=1} onClick={()=>setRecyclePage(p=>p-1)}>上一页</Button><span>{recycleData.page} / {recycleData.pages}</span><Button disabled={recyclePage>=recycleData.pages} onClick={()=>setRecyclePage(p=>p+1)}>下一页</Button></div>}
+  </>}
 
+  {tab==='states'&&<>
   <SectionTitle title={`文件状态管理${stateData.total?` (${stateData.total})`:''}`}>
    <select aria-label="文件状态筛选" value={stateFilter} onChange={e=>{setStateFilter(e.target.value as typeof stateFilter);setStatePage(1);setStatePicked([]);}}>
     <option value="all">全部异常状态</option>
@@ -344,16 +355,17 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     </article>)}
    </div>
   </>}
+  </>}
 
-  <details className="detail-disclosure" style={{marginTop:'18px'}}>
-   <summary>文件操作记录（最近 {fileOps.length} 条）</summary>
-   {!fileOps.length?<p className="tab-context">暂无文件操作记录。</p>:<div className="stack" style={{marginTop:'10px'}}>
+  {tab==='ops'&&<>
+   <SectionTitle title={`文件操作记录${fileOps.length?` (${fileOps.length})`:''}`}/>
+   {!fileOps.length?<Empty title="暂无文件操作记录">重命名、系统回收或移除失效记录后会在此留下日志。</Empty>:<div className="stack">
     {fileOps.map(op=><div className="panel" key={op.id}>
      <div className="section-heading"><strong>{opActionLabels[op.action]||op.action} · {opStateLabels[op.state]||op.state}</strong><small>{op.created_at?new Date(op.created_at*1000).toLocaleString('zh-CN'):''}</small></div>
      <p>{op.source}{op.target?` → ${op.target}`:''}</p>
      {op.error&&<small>{op.error}</small>}
     </div>)}
    </div>}
-  </details>
+  </>}
  </section>;
 }

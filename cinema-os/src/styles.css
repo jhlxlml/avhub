@@ -4290,3 +4290,138 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
   padding-top: 12px;
   background: linear-gradient(to bottom, transparent 0%, var(--surface-raised) 26%);
 }
+
+
+/* === Cinema OS UI/UX Round 2 (ContextMenu, Skeleton, Spotlight Search, Sidebar & Actors) === */
+.context-menu {
+  position: fixed;
+  z-index: 90;
+  min-width: 196px;
+  max-width: 260px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 80%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-lg);
+  animation: contextMenuIn 110ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes contextMenuIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.context-menu button[role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 110ms ease;
+}
+.context-menu button[role='menuitem']:hover:not(:disabled) {
+  background: var(--hover);
+}
+.context-menu button[role='menuitem']:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.context-menu button[role='menuitem'].danger {
+  color: var(--red);
+}
+.context-menu button[role='menuitem'].danger:hover:not(:disabled) {
+  background: var(--red-soft);
+}
+.context-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* Pulsing Skeleton Grid */
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.78; }
+}
+.poster-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.poster-skeleton-thumb {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  animation: skeletonPulse 1.4s ease-in-out infinite;
+}
+.landscape-grid .poster-skeleton-thumb {
+  aspect-ratio: 16 / 9;
+}
+.poster-skeleton-line {
+  height: 12px;
+  width: 82%;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  animation: skeletonPulse 1.4s ease-in-out infinite;
+}
+.poster-skeleton-line.short {
+  width: 48%;
+  height: 10px;
+}
+
+/* Global Search Spotlight keyboard active row & hint */
+.search-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+}
+.search-results > button.is-active {
+  background: var(--selected);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Sidebar active left indicator bar (Apple TV / Plex style) */
+.sidebar nav button {
+  position: relative;
+}
+.sidebar nav button.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+
+/* Management tabs spacing */
+.management-tabs {
+  margin-bottom: 14px;
+}
+
+/* Actor gradient initial placeholder & card lift */
+.actor-placeholder.actor-initial {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 32%, var(--surface-raised)), var(--surface-raised));
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.actor-tile {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, background 150ms ease;
+}
+.actor-tile:hover {
+  transform: translateY(-2px);
+}
