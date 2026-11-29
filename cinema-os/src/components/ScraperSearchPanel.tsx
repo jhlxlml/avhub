@@ -1,14 +1,32 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {FileUp} from 'lucide-react';
 import {Badge,Button,Notice} from './ui';
 import {mediaLabels,type MediaType} from '../types/catalog';
 import {recognizeQuery,type BatchPreview,type QueryRecognition} from '../../engine/query.mjs';
 
-export function ScraperSearchPanel({query,setQuery,provider,setProvider,mediaType,setMediaType,privacy,busy,run,onCreated,onImport,initialBatch=null}:{query:string;setQuery:(value:string)=>void;provider:string;setProvider:(value:string)=>void;mediaType:MediaType;setMediaType:(value:MediaType)=>void;privacy:boolean;busy:boolean;run:(input:Record<string,unknown>)=>Promise<boolean>;onCreated:()=>void;onImport:()=>void;initialBatch?:{queries:string[];mediaType:MediaType;key:number}|null}){
+export function ScraperSearchPanel({query,setQuery,provider,setProvider,mediaType,setMediaType,privacy,busy,run,onCreated,onImport,initialBatch=null,initialSearchKey}:{query:string;setQuery:(value:string)=>void;provider:string;setProvider:(value:string)=>void;mediaType:MediaType;setMediaType:(value:MediaType)=>void;privacy:boolean;busy:boolean;run:(input:Record<string,unknown>)=>Promise<boolean>;onCreated:()=>void;onImport:()=>void;initialBatch?:{queries:string[];mediaType:MediaType;provider?:string;key:number}|null;initialSearchKey?:number}){
  const [mode,setMode]=useState('single'),[recognition,setRecognition]=useState<QueryRecognition|null>(null),[text,setText]=useState(''),[preview,setPreview]=useState<BatchPreview|null>(null),[confirmed,setConfirmed]=useState(false),[previewing,setPreviewing]=useState(false),[error,setError]=useState('');
- useEffect(()=>{if(!initialBatch)return;setMode('batch');setText(initialBatch.queries.join('\n'));setMediaType(initialBatch.mediaType);setProvider(initialBatch.mediaType==='jav'?'javdb':'tmdb');},[initialBatch?.key]);
+ const skipReset=useRef(false);
+ useEffect(()=>{if(!initialSearchKey)return;setMode('single');},[initialSearchKey]);
+ useEffect(()=>{
+  if(!initialBatch)return;
+  const nextProvider=initialBatch.provider??(initialBatch.mediaType==='jav'?'auto':'tmdb');
+  skipReset.current=true;
+  setMode('batch');
+  setText(initialBatch.queries.join('\n'));
+  setMediaType(initialBatch.mediaType);
+  setProvider(nextProvider);
+  setPreview(null);
+  setConfirmed(false);
+  if(initialBatch.queries.length&&window.cinemaScraper){
+   let cancelled=false;
+   setError('');setPreviewing(true);
+   void window.cinemaScraper.command({op:'preview-batch',provider:nextProvider,mediaType:initialBatch.mediaType,queries:initialBatch.queries}).then(value=>{if(!cancelled)setPreview((value as {batch:BatchPreview}).batch);}).catch(err=>{if(!cancelled)setError(err instanceof Error?err.message:'无法预览批次');}).finally(()=>{if(!cancelled)setPreviewing(false);});
+   return ()=>{cancelled=true;};
+  }
+ },[initialBatch?.key]);
  useEffect(()=>{let current=true;setRecognition(null);void window.cinemaScraper!.command({op:'identify',query,mediaType}).then(value=>{if(current)setRecognition((value as {recognition:QueryRecognition}).recognition);}).catch(error=>{if(current)setError(error instanceof Error?error.message:'无法识别查询');});return()=>{current=false;};},[query,mediaType]);
- useEffect(()=>{setPreview(null);setConfirmed(false);setError('');},[text,provider,mediaType]);
+ useEffect(()=>{if(skipReset.current){skipReset.current=false;return;}setPreview(null);setConfirmed(false);setError('');},[text,provider,mediaType]);
  const queries=text.split(/\r?\n/).filter(line=>line.trim()),hidden=privacy&&mediaType==='jav',working=busy||previewing;
  const detectedJav=mediaType!=='jav'&&query.trim()?recognizeQuery(query,'jav'):null;
  const create=()=>{void run(mode==='single'?{op:'search',provider,query,mediaType}:{op:'batch-search',provider,mediaType,queries,confirmed}).then(success=>{if(success)onCreated();});};
