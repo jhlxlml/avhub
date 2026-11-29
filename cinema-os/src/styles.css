@@ -3634,3 +3634,69 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
 .scraper-workspace .stack { max-width:720px;margin-bottom:30px; }
 .tmdb-credit-logo { display:block;width:100px;height:auto;margin:28px 0 12px; }
 .scraper-image-results{list-style:none;padding:0;display:grid;gap:12px}.scraper-image-results li{display:flex;align-items:center;justify-content:space-between;gap:16px}.scraper-image-results p{margin:4px 0 0;overflow-wrap:anywhere;color:var(--muted)}
+
+/* Live media card compact spacing & bulk selection bar */
+.media-card.select-mode .card-select {
+  opacity: 1;
+  width: 20px;
+  height: 20px;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+.bulk-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  font-size: 13px;
+}
+.bulk-selection-bar>span { margin-right: auto; color: var(--muted); }
+.bulk-selection-bar>span>strong { color: var(--text); }
+.card-footer-live {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.card-title-row .card-title {
+  margin: 0;
+  padding: 0;
+  line-height: 1.35;
+  font-size: 13px;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.card-title-row .more-trigger.is-compact {
+  min-width: 22px;
+  min-height: 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+.card-meta-live {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  min-height: 22px;
+}
+.card-meta-live .card-external-btn {
+  width: 22px;
+  height: 22px;
+}
