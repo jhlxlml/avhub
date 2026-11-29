@@ -64,7 +64,7 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  if(id==='local')throw new Error('本地来源请通过明确选取文件导入');
  const recognized=recognizeQuery(query,mediaType);
  if(recognized.kind==='invalid')throw new Error(recognized.message);
- if(recognized.kind==='fc2'&&id!=='fc2')throw new Error('FC2 编号只发送到 FC2 指定来源，不转交其他供应商');
+ if(recognized.kind==='fc2'&&id!=='fc2'&&id!=='javdb')throw new Error('FC2 编号仅发送到 FC2 或 JavDB 来源，不转交其他供应商');
  if(id==='fc2'&&recognized.kind!=='fc2')throw new Error('FC2 来源需要明确的 FC2-PPV 编号');
  query=recognized.query;
  if(id==='javbus'||id==='javdb'||id==='avbase'||id==='mgstage'||id==='fc2'){
@@ -112,7 +112,7 @@ export async function hydrateCandidate(candidate:Candidate,credentials:Credentia
 
 export async function searchSources(id:SearchProvider,query:string,mediaType:MediaKind,preferences:ScraperPreferences,credentials:Credentials,signal:AbortSignal,request:Transport,onAttempt:(attempt:SourceAttempt,index:number,total:number)=>void){
  const recognized=recognizeQuery(query,mediaType);if(recognized.kind==='invalid')throw new Error(recognized.message);
- const order=id!=='auto'?[id]:mediaType!=='jav'?['tmdb' as const]:recognized.kind==='fc2'?['fc2' as const]:recognized.kind==='dmm-id'?['dmm' as const]:preferences.javPriority;
+ const order=id!=='auto'?[id]:mediaType!=='jav'?['tmdb' as const]:recognized.kind==='fc2'?(['fc2','javdb'] as const):recognized.kind==='dmm-id'?['dmm' as const]:preferences.javPriority;
  const candidates:Candidate[]=[],attempts:SourceAttempt[]=[];
  for(const source of order){
   signal.throwIfAborted();let attempt:SourceAttempt;

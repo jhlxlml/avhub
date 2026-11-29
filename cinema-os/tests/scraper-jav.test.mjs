@@ -153,7 +153,7 @@ test('website requests refuse wrong type, DMM IDs, FC2 and foreign detail links 
  for(const provider of ['javbus','javdb','avbase','mgstage']){
   await assert.rejects(()=>searchProvider(provider,'Title','movie',credentials,signal(),request),/仅用于 JAV/);
   await assert.rejects(()=>searchProvider(provider,'cid:fixture','jav',credentials,signal(),request),/内容 ID/);
-  await assert.rejects(()=>searchProvider(provider,'FC2-PPV-1234567','jav',credentials,signal(),request),/FC2/);
+  if(provider!=='javdb')await assert.rejects(()=>searchProvider(provider,'FC2-PPV-1234567','jav',credentials,signal(),request),/FC2/);
   assert.equal(recognizeBatch(['cid:fixture'],'jav',provider)[0].status,'blocked');
  }
  const [candidate]=await searchProvider('javdb','DEMO-00123','jav',credentials,signal(),async()=>response(dbSearch));await assert.rejects(()=>hydrateCandidate({...candidate,externalId:'../search?q=private'},credentials,signal(),request),/详情地址/);assert.equal(calls,0);

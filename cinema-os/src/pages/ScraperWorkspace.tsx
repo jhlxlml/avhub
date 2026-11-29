@@ -32,7 +32,7 @@ export function ScraperWorkspace({embedded=false,active:isActive=true,initialSea
  const run=async(input:Record<string,unknown>)=>{setError('');setNotice('');setBusy(value=>value+1);try{await window.cinemaScraper!.command(input);await refresh();return true;}catch(error){setError(error instanceof Error?error.message:'独立刮削操作失败');return false;}finally{setBusy(value=>value-1);}};
  useEffect(()=>{document.documentElement.dataset.theme=theme;},[theme]);
  useEffect(()=>{if(!isActive)return;void refresh().catch(error=>setError(error instanceof Error?error.message:'无法读取独立目录'));const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh().catch(()=>{});},1200);return()=>clearInterval(timer);},[isActive]);
- useEffect(()=>{if(!initialSearch)return;setPage('search');setRecordId('');setQuery(initialSearch.query);setMediaType(initialSearch.mediaType);setProvider(initialSearch.mediaType==='jav'?(/^FC2/i.test(initialSearch.query)?'fc2':'auto'):'tmdb');},[initialSearch?.key]);
+ useEffect(()=>{if(!initialSearch)return;setPage('search');setRecordId('');setQuery(initialSearch.query);setMediaType(initialSearch.mediaType);setProvider(initialSearch.mediaType==='jav'?'auto':'tmdb');},[initialSearch?.key]);
  useEffect(()=>{if(!initialBatch)return;setPage('search');setRecordId('');},[initialBatch?.key]);
  const active=snapshot?.tasks.find(task=>task.id===selection?.taskId),candidate=active?.candidates.find(candidate=>candidate.id===selection?.candidateId),record=page==='catalog'?snapshot?.records.find(record=>record.id===recordId):undefined,target=snapshot?.records.find(record=>record.id===targetId);
  const candidateFieldKey=candidate?Object.keys(candidate.fields).join(','):'';
