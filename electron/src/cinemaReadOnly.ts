@@ -7,7 +7,7 @@ import {attachCinemaScraper} from './cinemaScraperBridge';
 
 type PlaybackBridge=(action:'status'|'open'|'close'|'show',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
-type FolderBridge=(owner:BrowserWindow)=>Promise<{cancelled?:boolean;path?:string}>;
+type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
  mediaAction:(mediaId:number,action:'reveal'|'open')=>Promise<{ok:boolean}>;
  appCommand:(command:'data-folder'|'project-page')=>Promise<{ok:boolean}>;
@@ -120,6 +120,9 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=undefined;
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/thumbnail\/retry$/.test(url.pathname)&&url.search===''){
    payload=isObject(body)?JSON.stringify(body):JSON.stringify({});
+  }else if(method==='PUT'&&url.pathname==='/api/screenshots/settings'&&url.search===''){
+   if(!isObject(body)||typeof body.directory!=='string'||body.directory.length>4096)throw new Error('截图目录参数无效');
+   payload=JSON.stringify({directory:body.directory.trim(),shortcut:'C'});
   }else if(method==='POST'&&url.pathname==='/api/updates/check'&&url.search===''&&body===undefined){
    payload=undefined;
   }else{
@@ -138,10 +141,10 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(!fileOp)throw new Error('文件操作桥接尚未就绪');
   return fileOp(input);
  });
- ipcMain.handle('cinema:choose-folder',async event=>{
+ ipcMain.handle('cinema:choose-folder',async(event,kind:unknown)=>{
   trusted(event);
   if(!chooseFolder)throw new Error('目录选择桥接尚未就绪');
-  return chooseFolder(window);
+  return chooseFolder(window,kind==='screenshots'?'screenshots':'media');
  });
  ipcMain.handle('cinema:media-action',async(event,input:unknown)=>{
   trusted(event);
@@ -226,7 +229,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');

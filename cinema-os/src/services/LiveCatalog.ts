@@ -6,7 +6,7 @@ declare global {
    read:(id:string,path:string)=>Promise<unknown>;
    mutate?:(method:string,path:string,body?:unknown)=>Promise<unknown>;
    fileOp?:(input:unknown)=>Promise<unknown>;
-   chooseFolder?:()=>Promise<unknown>;
+   chooseFolder?:(kind?:'media'|'screenshots')=>Promise<unknown>;
    mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
    appCommand?:(command:'data-folder'|'project-page')=>Promise<unknown>;
    dataLocation?:()=>Promise<unknown>;
@@ -157,10 +157,10 @@ export async function fileOpLive(input:Record<string,unknown>){
  if(!bridge?.fileOp)throw new Error('文件操作桥接尚未就绪');
  return object(await bridge.fileOp(input));
 }
-export async function chooseLiveFolder(){
+export async function chooseLiveFolder(kind?:'media'|'screenshots'){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.chooseFolder)throw new Error('目录选择桥接尚未就绪');
- const res=object(await bridge.chooseFolder());
+ const res=object(await bridge.chooseFolder(kind));
  if(res.cancelled)return null;
  return text(res.path);
 }
@@ -346,6 +346,8 @@ export async function retryLiveThumbnail(mediaId:number,frameTime?:number){retur
 export async function getLiveDiagnostics(signal:AbortSignal){return object(await readLive('/api/diagnostics',signal));}
 export async function getLivePreferences(signal:AbortSignal){return object(await readLive('/api/preferences',signal));}
 export async function saveLivePreferences(values:Record<string,unknown>){return object(await mutateLive('PATCH','/api/preferences',{values,updated_at:Date.now()}));}
+export async function getLiveScreenshotSettings(signal:AbortSignal){return object(await readLive('/api/screenshots/settings',signal));}
+export async function saveLiveScreenshotSettings(directory:string){return object(await mutateLive('PUT','/api/screenshots/settings',{directory,shortcut:'C'}));}
 export async function getLiveRootStatuses(ids:number[],signal:AbortSignal){
  if(!ids.length)return {} as Record<number,boolean>;
  const raw=array(await readLive(`/api/roots/status?ids=${ids.join(',')}`,signal));

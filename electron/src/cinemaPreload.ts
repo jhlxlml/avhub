@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  read:(id:string,path:string):Promise<unknown>=>ipcRenderer.invoke('cinema:read',{id,path}),
  mutate:(method:string,path:string,body?:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:mutate',{method,path,body}),
  fileOp:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:file-op',input),
- chooseFolder:():Promise<unknown>=>ipcRenderer.invoke('cinema:choose-folder'),
+ chooseFolder:(kind?:'media'|'screenshots'):Promise<unknown>=>ipcRenderer.invoke('cinema:choose-folder',kind),
  mediaAction:(mediaId:number,action:'reveal'|'open'):Promise<unknown>=>ipcRenderer.invoke('cinema:media-action',{mediaId,action}),
  appCommand:(command:'data-folder'|'project-page'):Promise<unknown>=>ipcRenderer.invoke('cinema:app-command',command),
  dataLocation:():Promise<unknown>=>ipcRenderer.invoke('cinema:data-location'),

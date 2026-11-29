@@ -55,9 +55,13 @@ try{
 
  await nav('我的片单');await expect(page.getByRole('button',{name:'新建片单',exact:true})).toBeVisible();
  await nav('刮削中心');await expect(page.getByRole('button',{name:'独立目录',exact:true})).toBeVisible();await expect(page.getByRole('navigation',{name:'主导航'})).toBeVisible();
- await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();await expect(page.getByRole('button',{name:'添加媒体目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'扫描全部目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'重定位',exact:true}).first()).toBeVisible();await expect(page.getByRole('button',{name:'移除目录',exact:true}).first()).toBeVisible();
+ await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();await expect(page.getByRole('button',{name:'添加媒体目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'扫描全部目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'重定位',exact:true}).first()).toBeVisible();await expect(page.getByRole('button',{name:'移除目录',exact:true}).first()).toBeVisible();await expect(page.getByLabel('允许永久删除').first()).toBeVisible();
  await page.getByRole('button',{name:'设置',exact:true}).click();await expect(page.getByText('本地实时媒体库')).toBeVisible();await expect(page.getByRole('combobox',{name:'合成目录规模'})).toHaveCount(0);
- await nav('全部媒体');await page.getByRole('button',{name:'一键清除',exact:true}).click();
+ await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'播放',exact:true}).click();await expect(page.getByLabel('跳播模式')).toBeVisible();
+ await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'字幕',exact:true}).click();await expect(page.getByLabel('字幕字号')).toBeVisible();
+ await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'快捷键',exact:true}).click();await expect(page.getByText('旋转画面')).toBeVisible();
+ await nav('全部媒体');await page.getByRole('button',{name:'回收记录',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('回收记录');await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
+ await page.getByRole('button',{name:'一键清除',exact:true}).click();
  await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setContentSize(608,400);});await shot(page,'04-live-compact.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 
  report.blocked=await page.evaluate(async()=>{

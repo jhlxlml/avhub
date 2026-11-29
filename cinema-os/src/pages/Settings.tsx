@@ -1,11 +1,11 @@
 import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
-import {cleanupLiveStorage,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,toggleLiveThumbnails} from '../services/LiveCatalog';
+import {chooseLiveFolder,cleanupLiveStorage,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails} from '../services/LiveCatalog';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Empty,Notice,SectionTitle} from '../components/ui';
 
-const liveGroups=['通用与外观','首页','播放','媒体库与封面','存储与缓存','数据备份','诊断与关于'];
+const liveGroups=['通用与外观','首页','播放','字幕','快捷键','媒体库与封面','存储与缓存','数据备份','诊断与关于'];
 const previewGroups=['通用','外观','首页','媒体库','播放','字幕','JAV 刮削','通用影视刮削','代理与网络','图片处理','存储与缓存','隐私','快捷键','性能','任务与日志','数据备份','关于'];
 const formatBytes=(bytes:unknown)=>typeof bytes==='number'&&Number.isFinite(bytes)?(bytes>=1024*1024*1024?`${(bytes/1024/1024/1024).toFixed(2)} GB`:`${(bytes/1024/1024).toFixed(1)} MB`):'未知';
 
@@ -18,7 +18,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  const [thumbStatus,setThumbStatus]=useState<Record<string,unknown>|null>(null);
  const [failedThumbs,setFailedThumbs]=useState<{id:number;title:string;reason:string}[]>([]);
  const [diagnostics,setDiagnostics]=useState<Record<string,unknown>|null>(null);
- const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;autoNext:boolean;queueScope:'directory'|'series';loaded:boolean}>({mouseSeekSeconds:5,autoNext:true,queueScope:'directory',loaded:false});
+ const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;autoNext:boolean;queueScope:'directory'|'series';mpvSeekPolicy:'exact'|'fast'|'smart';subtitleSize:22|26|30|34|38;subtitleColor:'#ffffff'|'#ffe38a'|'#9de7ff';subtitleBg:number;screenshotDir:string;screenshotEffective:string;loaded:boolean}>({mouseSeekSeconds:5,autoNext:true,queueScope:'directory',mpvSeekPolicy:'fast',subtitleSize:30,subtitleColor:'#ffffff',subtitleBg:0.65,screenshotDir:'',screenshotEffective:'',loaded:false});
  const [panelTick,setPanelTick]=useState(0);
 
  useEffect(()=>{
@@ -44,13 +44,20 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
    }).catch(()=>{});
   }else if(group==='诊断与关于'){
    void getLiveDiagnostics(controller.signal).then(setDiagnostics).catch(()=>{});
-  }else if(group==='播放'){
-   void getLivePreferences(controller.signal).then(raw=>{
+  }else if(group==='播放'||group==='字幕'){
+   void Promise.all([getLivePreferences(controller.signal),getLiveScreenshotSettings(controller.signal).catch(()=>null)]).then(([raw,shot])=>{
     const vals=raw.values&&typeof raw.values==='object'&&!Array.isArray(raw.values)?raw.values as Record<string,unknown>:{};
     const sec=typeof vals.mouseSeekSeconds==='number'&&Number.isFinite(vals.mouseSeekSeconds)?vals.mouseSeekSeconds:5;
     const auto=vals.autoNext!==false;
     const scope=vals.queueScope==='series'?'series':'directory';
-    setServerPrefs({mouseSeekSeconds:sec,autoNext:auto,queueScope:scope,loaded:true});
+    const seek=vals.mpvSeekPolicy==='exact'||vals.mpvSeekPolicy==='smart'?vals.mpvSeekPolicy:'fast';
+    const sub=vals.subtitleAppearance&&typeof vals.subtitleAppearance==='object'&&!Array.isArray(vals.subtitleAppearance)?vals.subtitleAppearance as Record<string,unknown>:{};
+    const subSize=([22,26,30,34,38] as const).includes(sub.size as 22|26|30|34|38)?(sub.size as 22|26|30|34|38):30;
+    const subColor=(['#ffffff','#ffe38a','#9de7ff'] as const).includes(sub.color as '#ffffff'|'#ffe38a'|'#9de7ff')?(sub.color as '#ffffff'|'#ffe38a'|'#9de7ff'):'#ffffff';
+    const subBg=typeof sub.background==='number'&&Number.isFinite(sub.background)?Math.max(0,Math.min(0.85,sub.background)):0.65;
+    const sDir=shot&&typeof shot.directory==='string'?shot.directory:'';
+    const sEff=shot&&typeof shot.effective_directory==='string'?shot.effective_directory:shot&&typeof shot.default_directory==='string'?shot.default_directory:'';
+    setServerPrefs({mouseSeekSeconds:sec,autoNext:auto,queueScope:scope,mpvSeekPolicy:seek,subtitleSize:subSize,subtitleColor:subColor,subtitleBg:subBg,screenshotDir:sDir,screenshotEffective:sEff,loaded:true});
    }).catch(()=>{});
   }
   return ()=>controller.abort();
@@ -103,13 +110,20 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
   {liveMode&&serverPrefs.loaded&&<div className="setting-row"><div><h3>连播切换范围</h3><p>上一个 / 下一个及自动连播的排序范围。</p></div><select aria-label="连播切换范围" value={serverPrefs.queueScope} disabled={liveBusy} onChange={event=>{const scope=event.target.value==='series'?'series':'directory';void saveLivePlaybackPref({queueScope:scope},{queueScope:scope});}}><option value="directory">同目录视频</option><option value="series">同剧集剧集</option></select></div>}
   <div className="setting-row"><div><h3>继续上次进度</h3><p>{liveMode?'下次打开自动从上次位置继续播放':'演示偏好'}</p></div><input aria-label="继续上次进度" type="checkbox" checked={playback.resume} onChange={e=>playback.setResume(e.target.checked)}/></div>
   {liveMode&&serverPrefs.loaded&&<>
+   <div className="setting-row"><div><h3>跳播模式</h3><p>控制独立 MPV 窗口拖动进度条与快进时的定位策略。</p></div><select aria-label="跳播模式" value={serverPrefs.mpvSeekPolicy} disabled={liveBusy} onChange={event=>{const policy=event.target.value==='exact'||event.target.value==='smart'?event.target.value:'fast';void saveLivePlaybackPref({mpvSeekPolicy:policy},{mpvSeekPolicy:policy});}}><option value="fast">快速（关键帧）</option><option value="smart">智能（自动平衡）</option><option value="exact">精确（逐帧定位）</option></select></div>
    <div className="setting-row"><div><h3>鼠标侧键跳播步长（秒）</h3><p>同步到 AVHub 本地播放偏好（1–120 秒）。</p></div><div className="actions"><input aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||5}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeekSeconds)}>保存步长</Button></div></div>
+   <div className="setting-row"><div><h3>截图保存目录（快捷键 C）</h3><p>{serverPrefs.screenshotDir||serverPrefs.screenshotEffective||'默认应用截图目录'}</p></div><div className="actions"><Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const picked=await chooseLiveFolder('screenshots');if(picked){const saved=await saveLiveScreenshotSettings(picked);setServerPrefs(prev=>({...prev,screenshotDir:typeof saved.directory==='string'?saved.directory:picked,screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:picked}));notify('截图保存目录已更新。');}}catch(err){notify(err instanceof Error?err.message:'保存截图目录失败');}finally{setLiveBusy(false);}}}>选择目录</Button>{serverPrefs.screenshotDir&&<Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const saved=await saveLiveScreenshotSettings('');setServerPrefs(prev=>({...prev,screenshotDir:'',screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:typeof saved.default_directory==='string'?saved.default_directory:''}));notify('已恢复默认截图目录。');}catch(err){notify(err instanceof Error?err.message:'恢复默认截图目录失败');}finally{setLiveBusy(false);}}}>恢复默认</Button>}</div></div>
   </>}
   {!liveMode&&<><div className="setting-row"><div><h3>鼠标侧键跳播模拟</h3><p>在模拟视频区域使用侧键改变演示进度。</p></div><input aria-label="鼠标侧键跳播模拟" type="checkbox" checked={playback.mouseSeek} onChange={event=>playback.setMouseSeek(event.target.checked)}/></div><label>截图目录标签<input aria-label="截图目录标签" maxLength={200} value={playback.screenshotFolder} onChange={event=>playback.setScreenshotFolder(event.target.value)}/></label></>}
   <label>播放质量策略<select value={quality} onChange={e=>setQuality(e.target.value)}><option value="original">原始质量 · 禁止有损转换</option><option value="compatibility" disabled>有损兼容播放 · 尚未接入，需单独确认</option></select></label>
   <Notice>{liveMode?'默认以原始文件直出播放（独立 MPV 无损引擎），不进行有损转码或降低画质。':'不存在自动有损降级。预览不启动 MPV / FFmpeg，也不解码真实视频。'}</Notice>
  </>}
- {group==='字幕'&&<><label>字幕大小 · {playback.subtitleSize}px<input aria-label="字幕大小" type="range" min="20" max="42" value={playback.subtitleSize} onChange={e=>playback.setSubtitleSize(Number(e.target.value))}/></label><div className="subtitle-sample" style={{fontSize:playback.subtitleSize}}>光影之间，故事继续。<small>字幕外观演示</small></div></>}
+ {group==='字幕'&&(liveMode?<>
+  <div className="setting-row"><div><h3>字幕字号</h3><p>应用于独立 MPV 窗口外挂与软字幕（下次启动播放生效）。</p></div><select aria-label="字幕字号" value={serverPrefs.subtitleSize} disabled={liveBusy} onChange={e=>{const size=Number(e.target.value) as 22|26|30|34|38;void saveLivePlaybackPref({subtitleAppearance:{size,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{subtitleSize:size});}}>{([22,26,30,34,38] as const).map(s=><option key={s} value={s}>{s}px</option>)}</select></div>
+  <div className="setting-row"><div><h3>字幕颜色</h3><p>选择高对比度字幕前景色。</p></div><select aria-label="字幕颜色" value={serverPrefs.subtitleColor} disabled={liveBusy} onChange={e=>{const color=e.target.value as '#ffffff'|'#ffe38a'|'#9de7ff';void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color,background:serverPrefs.subtitleBg}},{subtitleColor:color});}}><option value="#ffffff">纯净白</option><option value="#ffe38a">暖黄色</option><option value="#9de7ff">浅蓝色</option></select></div>
+  <div className="setting-row"><div><h3>字幕背景不透明度 · {Math.round(serverPrefs.subtitleBg*100)}%</h3><p>0% 为无底色，最高 85%。</p></div><input aria-label="字幕背景不透明度" type="range" min="0" max="0.85" step="0.05" disabled={liveBusy} value={serverPrefs.subtitleBg} onChange={e=>setServerPrefs(prev=>({...prev,subtitleBg:Number(e.target.value)}))} onMouseUp={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{})} onTouchEnd={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{})}/></div>
+  <div className="subtitle-sample" style={{fontSize:serverPrefs.subtitleSize,color:serverPrefs.subtitleColor,background:`rgba(12,14,18,${serverPrefs.subtitleBg})`}}>光影之间，故事继续。<small>独立 MPV 字幕外观预览</small></div>
+ </>:<><label>字幕大小 · {playback.subtitleSize}px<input aria-label="字幕大小" type="range" min="20" max="42" value={playback.subtitleSize} onChange={e=>playback.setSubtitleSize(Number(e.target.value))}/></label><div className="subtitle-sample" style={{fontSize:playback.subtitleSize}}>光影之间，故事继续。<small>字幕外观演示</small></div></>)}
  {group==='隐私'&&<div className="setting-row"><div><h3>JAV 隐私展示</h3><p>即时隐藏作品标题和编号、模糊封面；元数据保持完整。</p></div><input aria-label="JAV 隐私展示" type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/></div>}
  {(group==='JAV 刮削'||group==='通用影视刮削')&&<><Notice>来源未接入。下面展示未来契约范围，不代表站点已可用。</Notice><div className="tag-row">{(group==='JAV 刮削'?['DMM','FC2','JavBus','JavDB','MGStage','AVBase']:['TMDB','Local NFO','本地图片','人工编辑']).map(p=><Badge key={p}>{p} · 规划</Badge>)}</div><div className="panel"><h3>人工字段优先</h3><p>来源原始记录与用户覆盖值分离，重新刮削不会覆盖人工值。候选必须核对身份。</p></div></>}
  {group==='代理与网络'&&<><Notice>仅保存本页演示值，不发送请求，不改变系统代理。</Notice><label>演示代理地址<input aria-label="演示代理地址" placeholder="http://127.0.0.1:7890" value={proxy} onChange={e=>setProxy(e.target.value)}/></label><Button onClick={()=>{setSavedProxy(proxy);notify('演示代理偏好已保存于当前预览状态。');}}>保存演示值</Button><p>当前演示值：{savedProxy||'未设置'}</p></>}
@@ -137,7 +151,23 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
   })():<Notice>正在读取存储统计…</Notice>}
   <Notice>所有衍生缓存归属应用数据目录，清理过程受活跃读取与播放保护，不会触碰原始视频文件。</Notice>
  </>:<><label>模拟缓存容量 · {capacity} MB<input type="range" min="512" max="8192" step="512" value={capacity} onChange={e=>setCapacity(Number(e.target.value))}/></label><Notice>演示容量设置，不读取磁盘。实际清理须由具有缓存归属与活跃读取保护的服务执行。</Notice></>}</>}
- {group==='快捷键'&&<dl className="facts"><div><dt>搜索</dt><dd>Ctrl / Cmd + K</dd></div><div><dt>关闭对话框</dt><dd>Escape</dd></div><div><dt>模拟播放 / 暂停</dt><dd>Space（非表单控件）</dd></div><div><dt>模拟跳播</dt><dd>← / →</dd></div><div><dt>键盘导航</dt><dd>Tab / Shift + Tab</dd></div></dl>}
+ {group==='快捷键'&&(liveMode?<>
+  <Notice>播放快捷键在独立 MPV 播放窗口获得焦点时生效；浏览快捷键在主界面生效。</Notice>
+  <dl className="facts">
+   <div><dt>播放 / 暂停</dt><dd>Space / K / 右键</dd></div>
+   <div><dt>快退 / 快进 5 秒</dt><dd>← / →</dd></div>
+   <div><dt>快退 / 快进 10 秒</dt><dd>J / L</dd></div>
+   <div><dt>鼠标侧键跳播</dt><dd>侧键后退 / 前进</dd></div>
+   <div><dt>音量调节 / 静音</dt><dd>↑ / ↓ / 滚轮 / M</dd></div>
+   <div><dt>旋转画面</dt><dd>R（顺时针）/ Shift + R（逆时针）</dd></div>
+   <div><dt>画面缩放与还原</dt><dd>Ctrl + 滚轮 / + / - / 0（还原）</dd></div>
+   <div><dt>缩放后平移画面</dt><dd>按住画面左键拖动</dd></div>
+   <div><dt>上一条 / 下一条</dt><dd>PageUp / PageDown</dd></div>
+   <div><dt>原分辨率截图</dt><dd>C</dd></div>
+   <div><dt>全屏 / 显示字幕 / 关闭</dt><dd>F（或双击画面）/ V / Q</dd></div>
+   <div><dt>媒体库搜索与返回</dt><dd>Ctrl + K / / / Alt + ← / Esc</dd></div>
+  </dl>
+ </>:<dl className="facts"><div><dt>搜索</dt><dd>Ctrl / Cmd + K</dd></div><div><dt>关闭对话框</dt><dd>Escape</dd></div><div><dt>模拟播放 / 暂停</dt><dd>Space（非表单控件）</dd></div><div><dt>模拟跳播</dt><dd>← / →</dd></div><div><dt>键盘导航</dt><dd>Tab / Shift + Tab</dd></div></dl>)}
  {group==='任务与日志'&&<><Notice>任务只通过显式控件推进；最多保留 100 个演示任务、每项最近 20 条日志。</Notice><p>在刮削中心创建批次、查看单项进度、注入失败和重试。</p></>}
  {group==='数据备份'&&<>{liveMode&&onExportBackup?<><div className="actions"><Button className="primary" onClick={()=>onExportBackup(false)}>导出数据库备份 (.db)</Button><Button onClick={()=>onExportBackup(true)}>导出完整备份 (.zip，含封面)</Button>{onRestoreBackup&&<Button onClick={onRestoreBackup}>从备份恢复</Button>}</div><Notice>备份仅包含媒体索引、播放进度、片单与自定义封面缓存，不含原视频文件。恢复前请先停止扫描与视频播放。</Notice></>:<><Notice>媒体管理提供模拟备份与恢复确认。尚未接入正式备份引擎。</Notice><p>恢复备份后必须重新授权目录整理；备份不包含原视频。</p></>}</>}
  {(group==='关于'||group==='诊断与关于')&&<>
