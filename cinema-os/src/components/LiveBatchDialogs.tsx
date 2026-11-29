@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {Badge,Button,Modal,Notice} from './ui';
-import {fileOpLive} from '../services/LiveCatalog';
+import {Badge,Button,Empty,Modal,Notice} from './ui';
+import {fileOpLive,getLiveRecycleRecords} from '../services/LiveCatalog';
 
 function formatBytes(bytes:number){
  if(!Number.isFinite(bytes)||bytes<=0)return '大小未知';
@@ -184,6 +184,71 @@ export function LiveBatchRecycleModal({ids,onDone,onClose}:{ids:number[];onDone:
    <div className="dialog-actions">
     {phase==='running'?<Button disabled={stopRequested} onClick={()=>{stopRef.current=true;setStopRequested(true);}}>停止后续任务</Button>:<Button onClick={onClose}>{phase==='finished'?'完成':'取消'}</Button>}
     {phase==='ready'&&<Button className="danger" disabled={!eligible.length||!token} onClick={()=>void start()}>确认移入回收站 ({eligible.length})</Button>}
+   </div>
+  </div>
+ </Modal>;
+}
+
+type RecentRecycleItem={id:string;name:string;source:string;size:number;status:string};
+const recentStatusLabels:Record<string,string>={available:'可恢复',restored:'已恢复',missing:'回收站中未找到',offline:'磁盘离线',deleted:'已永久删除',review:'待核对',pending:'操作中'};
+
+export function LiveRecentRecycleModal({onRestored,onOpenAll,onClose,notify}:{onRestored:()=>void;onOpenAll:()=>void;onClose:()=>void;notify:(msg:string)=>void}){
+ const [items,setItems]=useState<RecentRecycleItem[]>([]);
+ const [total,setTotal]=useState(0);
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState(false);
+ const [rev,setRev]=useState(0);
+
+ useEffect(()=>{
+  const controller=new AbortController();
+  setLoading(true);
+  void getLiveRecycleRecords(controller.signal,1,'',true).then(res=>{
+   if(controller.signal.aborted)return;
+   const rows=Array.isArray(res.items)?res.items.slice(0,6).flatMap(entry=>{
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+    const r=entry as Record<string,unknown>;
+    const id=typeof r.id==='string'?r.id:'';
+    if(!id)return [];
+    return [{id,name:typeof r.name==='string'&&r.name?r.name:typeof r.title==='string'?r.title:id,source:typeof r.source==='string'?r.source:'',size:typeof r.size==='number'?r.size:0,status:typeof r.status==='string'?r.status:'review'}];
+   }):[];
+   setItems(rows);
+   setTotal(typeof res.total==='number'?res.total:rows.length);
+  }).catch(err=>{if(!controller.signal.aborted)notify(err instanceof Error?err.message:'读取最近回收失败');}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return ()=>controller.abort();
+ },[rev]);
+
+ const restore=async(item:RecentRecycleItem)=>{
+  if(busy)return;
+  setBusy(true);
+  try{
+   const res=await fileOpLive({action:'restore-record',id:item.id});
+   if(!res||res.ok!==true)throw new Error('恢复未确认，请查看回收记录');
+   onRestored();
+   setRev(v=>v+1);
+   notify(`已恢复「${item.name}」。`);
+  }catch(err){
+   notify(err instanceof Error?err.message:'恢复失败');
+  }finally{
+   setBusy(false);
+  }
+ };
+
+ return <Modal title={`最近回收 (${total})`} onClose={()=>{if(!busy)onClose();}} wide>
+  <div className="stack">
+   <Notice>最近 6 条通过 AVHub 移入系统回收站的记录。恢复前会重新核对原目录、文件身份与权限，不覆盖同名文件。</Notice>
+   {loading?<Notice>正在核对系统回收站…</Notice>:!items.length?<Empty title="暂无回收记录">通过 AVHub 回收的视频会显示在这里。</Empty>:<div className="stack">
+    {items.map(item=><div className="panel" key={item.id}>
+     <div className="section-heading">
+      <div><strong>{item.name}</strong><p>{recentStatusLabels[item.status]||item.status} · {formatBytes(item.size)}</p><small>{item.source}</small></div>
+      <div className="actions">
+       {item.status==='available'?<Button className="primary" disabled={busy} onClick={()=>void restore(item)}>恢复</Button>:<Button disabled={busy} onClick={()=>{onClose();onOpenAll();}}>查看</Button>}
+      </div>
+     </div>
+    </div>)}
+   </div>}
+   <div className="dialog-actions">
+    <Button disabled={busy||loading} onClick={()=>setRev(v=>v+1)}>刷新</Button>
+    <Button disabled={busy} onClick={()=>{onClose();onOpenAll();}}>查看全部回收记录</Button>
    </div>
   </div>
  </Modal>;

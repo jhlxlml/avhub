@@ -87,6 +87,74 @@
   margin-top: 10px;
 }
 .tag-add-form input { max-width: 180px; }
+.more-trigger.is-compact {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  flex-shrink: 0;
+  color: var(--dim);
+}
+.more-trigger.is-compact:hover { color: var(--text); }
+.poster-duration {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.media-card.select-mode .card-select { opacity: 1; }
+.card-footer-live { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.card-title-row .card-title { margin-top: 0; flex: 1; min-width: 0; }
+.card-meta-live { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 0; }
+.card-meta-specs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; font-size: 12px; color: var(--dim); }
+.card-res-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--selected);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.card-rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--amber, #f59e0b);
+  font-weight: 600;
+  font-size: 11px;
+}
+.card-external-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.card-external-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.card-external-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.live-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 @media(max-width:800px) { .result-bar:has(.primary) { top: 66px; } }
 @media(max-width:640px) { .result-bar:has(.primary) { top: 62px; } }
 
