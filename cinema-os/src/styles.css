@@ -4798,11 +4798,11 @@ button.tag-chip.tag-chip-link:hover {
 }
 .sidebar nav button,
 .sidebar-bottom > button {
-  min-height: 36px;
-  padding: 8px 12px;
+  min-height: clamp(34px, 4.2vh, 42px);
+  padding: clamp(6px, 0.85vh, 10px) 12px;
 }
 .nav-group {
-  margin-bottom: 14px;
+  margin-bottom: clamp(10px, 1.8vh, 20px);
 }
 .nav-caption-btn {
   display: flex;
@@ -4870,15 +4870,15 @@ button.tag-chip.tag-chip-link:hover {
   background: var(--accent);
 }
 
-/* Collapsed sidebar compact rhythm & group dividers */
+/* Collapsed sidebar viewport-adaptive rhythm & group dividers */
 .nav-collapsed .brand {
-  margin-bottom: 16px;
+  margin-bottom: clamp(14px, 2.4vh, 28px);
 }
 .nav-collapsed .sidebar nav button,
 .nav-collapsed .sidebar-bottom > button {
-  min-height: 32px;
-  padding: 6px 0;
-  margin: 1px 0;
+  min-height: clamp(34px, 4.4vh, 44px);
+  padding: clamp(7px, 0.9vh, 11px) 0;
+  margin: clamp(2px, 0.3vh, 4px) 0;
 }
 .nav-collapsed .nav-caption-btn,
 .nav-collapsed .nav-number,
@@ -4887,10 +4887,10 @@ button.tag-chip.tag-chip-link:hover {
 }
 .nav-collapsed .nav-group {
   position: relative;
-  margin-bottom: 6px;
+  margin-bottom: clamp(8px, 1.3vh, 16px);
 }
 .nav-collapsed .nav-group + .nav-group {
-  padding-top: 7px;
+  padding-top: clamp(9px, 1.4vh, 17px);
 }
 .nav-collapsed .nav-group + .nav-group::before {
   content: '';
