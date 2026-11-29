@@ -185,8 +185,22 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   reload();
  },[reload]);
 
+ const addManyToPlaylist=useCallback(async(playlistId:number,mediaIds:number[])=>{
+  for(const mediaId of mediaIds){await addLivePlaylistItem(playlistId,mediaId);}
+  reload();
+ },[reload]);
+
  const createPlaylist=useCallback(async(name:string,mediaId?:number)=>{
   await createLivePlaylist(name,mediaId);
+  reload();
+ },[reload]);
+
+ const createPlaylistWithItems=useCallback(async(name:string,mediaIds:number[])=>{
+  const created=await createLivePlaylist(name,mediaIds[0]) as {id?:unknown}|null;
+  const playlistId=created&&typeof created.id==='number'?created.id:0;
+  if(playlistId>0){
+   for(const mediaId of mediaIds.slice(1)){await addLivePlaylistItem(playlistId,mediaId);}
+  }
   reload();
  },[reload]);
 
@@ -334,5 +348,5 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,createPlaylist,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }

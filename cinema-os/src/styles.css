@@ -60,6 +60,33 @@
   transition: opacity 150ms ease;
   pointer-events: none;
 }
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--text);
+  font-size: 12px;
+}
+.tag-chip>button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.tag-chip>button:hover { color: var(--text); }
+.tag-add-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.tag-add-form input { max-width: 180px; }
 @media(max-width:800px) { .result-bar:has(.primary) { top: 66px; } }
 @media(max-width:640px) { .result-bar:has(.primary) { top: 62px; } }
 
