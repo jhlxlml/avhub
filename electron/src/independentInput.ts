@@ -30,6 +30,12 @@ WHEEL_UP add volume 2
 WHEEL_DOWN add volume -2
 r script-message-to avhub_ui rotate 90
 R script-message-to avhub_ui rotate -90
+Ctrl+WHEEL_UP script-message-to avhub_ui zoom-step 1
+Ctrl+WHEEL_DOWN script-message-to avhub_ui zoom-step -1
+= script-message-to avhub_ui zoom-step 1
++ script-message-to avhub_ui zoom-step 1
+- script-message-to avhub_ui zoom-step -1
+0 script-message-to avhub_ui zoom-reset
 o show-progress
 v cycle sub-visibility
 \n`;

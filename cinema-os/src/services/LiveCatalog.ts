@@ -269,6 +269,10 @@ export async function getNextLiveEpisode(mediaId:number,signal:AbortSignal){
  const row=object(await readLive(`/api/media/${mediaId}/next`,signal));
  return row.next?adaptLiveMedia(row.next):null;
 }
+export async function getLiveSiblings(mediaId:number,scope:'directory'|'series',signal:AbortSignal){
+ const row=object(await readLive(`/api/media/${mediaId}/siblings?page_size=1&scope=${scope}`,signal));
+ return {previous:row.previous?adaptLiveMedia(row.previous):null,next:row.next?adaptLiveMedia(row.next):null,scope:text(row.scope)||scope};
+}
 export async function exportLiveBackup(full=false){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.exportBackup)throw new Error('备份导出桥接尚未就绪');

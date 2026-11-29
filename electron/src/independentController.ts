@@ -132,6 +132,12 @@ local function icon(kind,x,y,size,color)
     elseif kind=='rotate' then
         for i=0,12 do local a,b=(25+i*23)*math.pi/180,(25+(i+1)*23)*math.pi/180;L(12+7.5*math.cos(a),12+7.5*math.sin(a),12+7.5*math.cos(b),12+7.5*math.sin(b)) end
         L(18.1,3.2,18.1,7.6);L(18.1,7.6,13.7,7.6)
+    elseif kind=='zoom' then
+        for i=0,15 do local a,b=i*math.pi/8,(i+1)*math.pi/8;L(10.5+6*math.cos(a),10.5+6*math.sin(a),10.5+6*math.cos(b),10.5+6*math.sin(b)) end
+        L(15,15,20,20);L(10.5,7.8,10.5,13.2);L(7.8,10.5,13.2,10.5)
+    elseif kind=='zoom-reset' then
+        L(4,8,4,4);L(4,4,8,4);L(16,4,20,4);L(20,4,20,8);L(20,16,20,20);L(20,20,16,20);L(8,20,4,20);L(4,20,4,16)
+        round(x+10*s,y+10*s,4*s,4*s,2*s,color,0)
     end
 end
 local function contains(b) return inside and mx>=b.x and mx<=b.x+b.w and my>=b.y and my<=b.y+b.h end
@@ -182,7 +188,9 @@ render=function()
     if lock~=cursor_locked then mp.set_property('cursor-autohide',lock and 'no' or '400');cursor_locked=lock end
     if not visible and not toast and not last_toast and last_visible==false and last_w==W and last_h==H then return end
     parts={};boxes={}
-    local size=W<330 and 26 or W<430 and 30 or 38;local gap=W<430 and 4 or 7;local margin=18
+    local size=W<340 and 26 or W<395 and 27 or W<450 and 28 or W<520 and 33 or 38
+    local gap=W<395 and 3 or W<450 and 4 or W<520 and 5 or 7
+    local margin=W<395 and 14 or 18
     local topSize=32;local topX=W-margin-4*(topSize+5)+5
     box('title',0,0,math.max(0,topX-8),54,'拖动窗口；双击最大化')
     if visible then
@@ -198,7 +206,13 @@ render=function()
     button('min',topX+37,12,topSize,'最小化','min')
     button('max',topX+74,12,topSize,flag('window-maximized') and '还原窗口' or '最大化',flag('window-maximized') and 'restore' or 'max')
     button('close',topX+111,12,topSize,'关闭播放','close')
-    local y=H-60;local x=margin
+    local y=H-60
+    local right=W-margin-size
+    button('fullscreen',right,y,size,flag('fullscreen') and '退出全屏 · F' or '视频全屏 · F',flag('fullscreen') and 'exit-fullscreen' or 'fullscreen');right=right-size-gap
+    button('settings',right,y,size,'播放设置','settings',panel);right=right-size-gap
+    if W>340 then button('next',right,y,size,'下一条 · PageDown','next');right=right-size-gap;button('previous',right,y,size,'上一条 · PageUp','previous');right=right-size-gap end
+    local rightLeftEdge=right+size+gap
+    local x=margin
     button('play',x,y,size,flag('pause') and '播放 · 空格' or '暂停 · 空格',flag('pause') and 'play' or 'pause');x=x+size+gap
     button('back',x,y,size,'后退 5 秒','back');x=x+size+gap
     button('forward',x,y,size,'前进 5 秒','forward');x=x+size+gap
@@ -210,11 +224,20 @@ render=function()
     end
     button('screenshot',x,y,size,capturing and '正在保存截图…' or '保存截图 · C','camera',capturing)
     local rot=math.floor((num('video-rotate')%360+360)%360)
-    if W>490 then x=x+size+gap;button('rotate-bar',x,y,size,rot==0 and '旋转画面 · R' or string.format('旋转画面 %d° · R',rot),'rotate',rot~=0) end
-    local right=W-margin-size
-    button('fullscreen',right,y,size,flag('fullscreen') and '退出全屏 · F' or '视频全屏 · F',flag('fullscreen') and 'exit-fullscreen' or 'fullscreen');right=right-size-gap
-    button('settings',right,y,size,'播放设置','settings',panel);right=right-size-gap
-    if W>365 then button('next',right,y,size,'下一条 · PageDown','next');right=right-size-gap;button('previous',right,y,size,'上一条 · PageUp','previous') end
+    local zoom=num('video-zoom',0)
+    local zoomPct=math.floor((2^zoom)*100+.5)
+    if x+size+gap+size+6<=rightLeftEdge then
+        x=x+size+gap
+        button('rotate-bar',x,y,size,rot==0 and '旋转画面 · R' or string.format('旋转画面 %d° · R',rot),'rotate',rot~=0)
+    end
+    if x+size+gap+size+6<=rightLeftEdge then
+        x=x+size+gap
+        button('zoom-bar',x,y,size,zoom<=1e-4 and '缩放画面 · Ctrl+滚轮 / +' or string.format('画面缩放 %d%% · 点击切换',zoomPct),'zoom',zoom>1e-4)
+    end
+    if zoom>1e-4 and x+size+gap+size+6<=rightLeftEdge then
+        x=x+size+gap
+        button('zoom-reset-bar',x,y,size,'还原缩放 · 0','zoom-reset',true)
+    end
     local duration,position=num('duration'),drag and drag.id=='timeline' and drag.target or num('time-pos')
     local sy=H-86;box('timeline',margin,sy-11,W-2*margin,22,'播放进度')
     if visible then
@@ -234,9 +257,9 @@ render=function()
         end
     end
     if panel and visible then
-        local pw=math.min(274,W-36);local px,py=W-pw-18,math.max(8,H-338)
-        box('panel',px,py,pw,224,'播放设置')
-        round(px,py,pw,224,14,panel_bg,8)
+        local pw=math.min(274,W-36);local px,py=W-pw-18,math.max(8,H-372)
+        box('panel',px,py,pw,258,'播放设置')
+        round(px,py,pw,258,14,panel_bg,8)
         menu_row('speed',py+10,'倍速',string.format('%g×',num('speed',1)))
         menu_row('audio',py+44,'音轨',track_label('audio'))
         menu_row('subtitle',py+78,'字幕',track_label('sub'))
@@ -247,7 +270,14 @@ render=function()
         text(px+pw-133,py+129,'−',13,white,5);text(px+pw-27,py+129,'+',13,white,5)
         text(px+pw-78,py+129,string.format('%+.2fs',num('sub-delay')),11,accent,5)
         menu_row('rotate',py+146,'旋转画面',string.format('%d°',rot))
-        menu_row('seek-policy',py+180,'跳播模式',seek_policy_labels[seek_policy])
+        text(px+18,py+197,pw<250 and '缩放' or '画面缩放',13,white,4)
+        box('zoom-out',px+pw-146,py+180,26,34,'缩小画面 · -')
+        box('zoom-reset',px+pw-118,py+180,76,34,'还原缩放 · 0')
+        box('zoom-in',px+pw-40,py+180,26,34,'放大画面 · +')
+        round(px+pw-146,py+184,26,26,7,hover_bg,20);round(px+pw-40,py+184,26,26,7,hover_bg,20)
+        text(px+pw-133,py+197,'−',13,white,5);text(px+pw-27,py+197,'+',13,white,5)
+        text(px+pw-80,py+197,string.format('%d%%',zoomPct),11,accent,5)
+        menu_row('seek-policy',py+214,'跳播模式',seek_policy_labels[seek_policy])
     end
     local hover=hit()
     if visible and hover and hover.label and hover.id~='timeline' and hover.id~='title' and hover.id~='panel' and not panel and not drag then
@@ -327,14 +357,63 @@ local function show_toast(message,is_error,duration)
     if duration and duration>0 then toast_timer=mp.add_timeout(duration,function() toast=nil;request() end) end
     request()
 end
+local function display_size()
+    local vp=mp.get_property_native('video-params',{})
+    local ratio=(vp and vp.dw and vp.dh and vp.dh>0) and (vp.dw/vp.dh) or (W/math.max(1,H))
+    if vp and vp.rotate and (math.floor(vp.rotate)%180~=0) then ratio=1/ratio end
+    local dh=math.min(H,W/math.max(.01,ratio))
+    return dh*ratio,dh
+end
+local function bound_transform(zoom,px,py)
+    if zoom<=1e-4 then return 0,0,0 end
+    zoom=clamp(zoom,0,3)
+    local s=2^zoom;local dw,dh=display_size()
+    local lx=math.max(0,(dw*s-W)/(2*dw*s))
+    local ly=math.max(0,(dh*s-H)/(2*dh*s))
+    return zoom,clamp(px,-lx,lx),clamp(py,-ly,ly)
+end
+local function apply_transform(zoom,px,py,announce)
+    if capturing then return end
+    local nz,nx,ny=bound_transform(zoom,px,py)
+    mp.set_property_number('video-zoom',nz)
+    mp.set_property_number('video-pan-x',nx)
+    mp.set_property_number('video-pan-y',ny)
+    if announce then
+        local pct=math.floor((2^nz)*100+.5)
+        show_toast(nz<=1e-4 and '画面缩放已还原 · 100%' or string.format('画面缩放 · %d%%',pct),false,1.5)
+    end
+    request()
+end
+local function zoom_step(dir)
+    if capturing then return end
+    local cur=num('video-zoom',0);local prev=2^cur
+    local factor=tonumber(dir)<0 and (1/1.1) or 1.1
+    local next_s=clamp(prev*factor,1,8)
+    local nx,ny=num('video-pan-x',0),num('video-pan-y',0)
+    if inside then
+        local dw,dh=display_size()
+        local dx,dy=(mx-W/2)/math.max(1,dw),(my-H/2)/math.max(1,dh)
+        nx=nx+dx*(1/next_s-1/prev);ny=ny+dy*(1/next_s-1/prev)
+    end
+    apply_transform(math.log(next_s)/math.log(2),nx,ny,true)
+end
+local function zoom_reset() apply_transform(0,0,0,true) end
+local function zoom_cycle()
+    local cur=2^num('video-zoom',0)
+    local next_s=cur<1.2 and 1.25 or cur<1.45 and 1.5 or cur<1.95 and 2 or 1
+    apply_transform(math.log(next_s)/math.log(2),num('video-pan-x',0),num('video-pan-y',0),true)
+end
 local function rotate_video(delta)
     if capturing then return end
     local step=tonumber(delta)==-90 and 270 or 90
     local next_rot=math.floor(((num('video-rotate')+step)%360+360)%360)
     mp.set_property_number('video-rotate',next_rot)
+    if num('video-zoom',0)>1e-4 then apply_transform(num('video-zoom',0),num('video-pan-x',0),num('video-pan-y',0),false) end
     show_toast(next_rot==0 and '画面方向已还原 · 0°' or string.format('画面旋转 · %d°',next_rot),false,1.5)
 end
 mp.register_script_message('rotate',rotate_video)
+mp.register_script_message('zoom-step',zoom_step)
+mp.register_script_message('zoom-reset',zoom_reset)
 local function close_native()
     mp.commandv('script-message','avhub','closing')
     mp.commandv('quit')
@@ -363,13 +442,29 @@ local function action(id)
     elseif id=='subtitle' then cycle_track('sub')
     elseif id=='delay-down' or id=='delay-up' then mp.set_property_number('sub-delay',clamp(num('sub-delay')+(id=='delay-up' and .25 or -.25),-10,10))
     elseif id=='rotate' or id=='rotate-bar' then rotate_video(90)
+    elseif id=='zoom-bar' then zoom_cycle()
+    elseif id=='zoom-reset' or id=='zoom-reset-bar' then zoom_reset()
+    elseif id=='zoom-in' then zoom_step(1)
+    elseif id=='zoom-out' then zoom_step(-1)
     end
     request()
 end
 local function update_drag()
     if not drag then return end
     if drag.id=='timeline' then drag.target=num('duration')*clamp((mx-18)/(W-36),0,1)
-    elseif drag.id=='volume' then mp.set_property_number('volume',100*clamp((mx-drag.x)/drag.w,0,1)) end
+    elseif drag.id=='volume' then mp.set_property_number('volume',100*clamp((mx-drag.x)/drag.w,0,1))
+    elseif drag.id=='pan' then
+        local z=num('video-zoom',0)
+        if z>1e-4 then
+            if math.abs(mx-drag.sx)+math.abs(my-drag.sy)>2 then drag.moved=true end
+            if drag.moved then
+                local dw,dh=display_size();local s=2^z
+                local _,nx,ny=bound_transform(z,drag.panX+(mx-drag.sx)/math.max(1,dw*s),drag.panY+(my-drag.sy)/math.max(1,dh*s))
+                mp.set_property_number('video-pan-x',nx)
+                mp.set_property_number('video-pan-y',ny)
+            end
+        end
+    end
 end
 mp.add_forced_key_binding('MBTN_LEFT','pointer',function(e)
     layout();if e.canceled then drag=nil;pressed=nil;request();return end
@@ -377,7 +472,8 @@ mp.add_forced_key_binding('MBTN_LEFT','pointer',function(e)
         render();local b=hit();pressed=b and b.id or 'picture'
         if b and b.id=='title' then if not flag('fullscreen') then mp.commandv('begin-vo-dragging') end;pressed=nil
         elseif b and (b.id=='timeline' or b.id=='volume') then drag={id=b.id,x=b.x,w=b.w,target=0};update_drag()
-        elseif panel and (not b or b.id=='picture') then panel=false;pressed=nil end
+        elseif panel and (not b or b.id=='picture') then panel=false;pressed=nil
+        elseif not b and num('video-zoom',0)>1e-4 then drag={id='pan',sx=mx,sy=my,panX=num('video-pan-x',0),panY=num('video-pan-y',0),moved=false} end
     end
     if e.event=='up' or e.event=='press' then
         if drag then if drag.id=='timeline' then seek_to(drag.target) end;drag=nil
@@ -396,7 +492,7 @@ mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()
 end)
-for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','video-rotate','osd-dimensions'}) do mp.observe_property(name,'native',request) end
+for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','video-rotate','video-zoom','video-pan-x','video-pan-y','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
 mp.register_script_message('title',function(value) title=safe(value,180);request() end)
 mp.register_script_message('theme',function(value)
     if type(value)~='string' or #value>1024 then return end

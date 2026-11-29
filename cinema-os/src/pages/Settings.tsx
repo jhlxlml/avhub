@@ -18,7 +18,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  const [thumbStatus,setThumbStatus]=useState<Record<string,unknown>|null>(null);
  const [failedThumbs,setFailedThumbs]=useState<{id:number;title:string;reason:string}[]>([]);
  const [diagnostics,setDiagnostics]=useState<Record<string,unknown>|null>(null);
- const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;loaded:boolean}>({mouseSeekSeconds:5,loaded:false});
+ const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;autoNext:boolean;queueScope:'directory'|'series';loaded:boolean}>({mouseSeekSeconds:5,autoNext:true,queueScope:'directory',loaded:false});
  const [panelTick,setPanelTick]=useState(0);
 
  useEffect(()=>{
@@ -48,21 +48,26 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
    void getLivePreferences(controller.signal).then(raw=>{
     const vals=raw.values&&typeof raw.values==='object'&&!Array.isArray(raw.values)?raw.values as Record<string,unknown>:{};
     const sec=typeof vals.mouseSeekSeconds==='number'&&Number.isFinite(vals.mouseSeekSeconds)?vals.mouseSeekSeconds:5;
-    setServerPrefs({mouseSeekSeconds:sec,loaded:true});
+    const auto=vals.autoNext!==false;
+    const scope=vals.queueScope==='series'?'series':'directory';
+    setServerPrefs({mouseSeekSeconds:sec,autoNext:auto,queueScope:scope,loaded:true});
    }).catch(()=>{});
   }
   return ()=>controller.abort();
  },[liveMode,group,panelTick]);
 
- const saveMouseSeek=async(seconds:number)=>{
-  const clamped=Math.max(1,Math.min(120,Math.round(seconds)));
+ const saveLivePlaybackPref=async(patch:Record<string,unknown>,nextState:Partial<typeof serverPrefs>)=>{
   setLiveBusy(true);
   try{
-   await saveLivePreferences({mouseSeekSeconds:clamped});
-   setServerPrefs({mouseSeekSeconds:clamped,loaded:true});
+   await saveLivePreferences(patch);
+   setServerPrefs(prev=>({...prev,...nextState,loaded:true}));
    notify('播放偏好已保存到本地服务。');
   }catch(err){notify(err instanceof Error?err.message:'保存播放偏好失败');}
   finally{setLiveBusy(false);}
+ };
+ const saveMouseSeek=async(seconds:number)=>{
+  const clamped=Math.max(1,Math.min(120,Math.round(seconds)));
+  await saveLivePlaybackPref({mouseSeekSeconds:clamped},{mouseSeekSeconds:clamped});
  };
 
  return <><div className="settings-layout"><nav aria-label="设置分组">{groups.map(g=><button key={g} className={group===g?'active':''} onClick={()=>setGroup(g)}>{g}</button>)}</nav><div className="settings-content"><SectionTitle title={group}/>
@@ -94,7 +99,8 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  </>}
  {group==='播放'&&<>
   {!liveMode&&<label>模拟播放器模式<select aria-label="模拟播放器默认模式" value={playback.engine} onChange={event=>playback.setEngine(event.target.value)}><option value="embedded">D3D11 内嵌布局模拟</option><option value="independent">独立 MPV 控制台模拟</option></select></label>}
-  <div className="setting-row"><div><h3>{liveMode?'自动播放下一集':'模拟自动下一部'}</h3><p>{liveMode?'剧集播完后自动切换到下一集。':'计时结束后按队列切换；不启动真实播放。'}</p></div><input aria-label={liveMode?'自动播放下一集':'模拟自动下一部'} type="checkbox" checked={playback.autoNext} onChange={event=>playback.setAutoNext(event.target.checked)}/></div>
+  <div className="setting-row"><div><h3>{liveMode?'自动播放下一个视频':'模拟自动下一部'}</h3><p>{liveMode?'当前视频播完后自动切换到同目录或同剧集的下一个视频。':'计时结束后按队列切换；不启动真实播放。'}</p></div><input aria-label={liveMode?'自动播放下一个视频':'模拟自动下一部'} type="checkbox" checked={liveMode?serverPrefs.autoNext:playback.autoNext} disabled={liveMode&&liveBusy} onChange={event=>{if(liveMode)void saveLivePlaybackPref({autoNext:event.target.checked},{autoNext:event.target.checked});else playback.setAutoNext(event.target.checked);}}/></div>
+  {liveMode&&serverPrefs.loaded&&<div className="setting-row"><div><h3>连播切换范围</h3><p>上一个 / 下一个及自动连播的排序范围。</p></div><select aria-label="连播切换范围" value={serverPrefs.queueScope} disabled={liveBusy} onChange={event=>{const scope=event.target.value==='series'?'series':'directory';void saveLivePlaybackPref({queueScope:scope},{queueScope:scope});}}><option value="directory">同目录视频</option><option value="series">同剧集剧集</option></select></div>}
   <div className="setting-row"><div><h3>继续上次进度</h3><p>{liveMode?'下次打开自动从上次位置继续播放':'演示偏好'}</p></div><input aria-label="继续上次进度" type="checkbox" checked={playback.resume} onChange={e=>playback.setResume(e.target.checked)}/></div>
   {liveMode&&serverPrefs.loaded&&<>
    <div className="setting-row"><div><h3>鼠标侧键跳播步长（秒）</h3><p>同步到 AVHub 本地播放偏好（1–120 秒）。</p></div><div className="actions"><input aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||5}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeekSeconds)}>保存步长</Button></div></div>

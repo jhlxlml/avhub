@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getLivePreferences,getLiveSiblings,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -23,7 +23,10 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean}>>({});
  const [scan,setScan]=useState<LiveScanStatus|null>(null);
  const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string}|null>(null);
+ const playbackRef=useRef(playback);
+ playbackRef.current=playback;
  const playBusy=useRef(false);
+ const switchingRef=useRef(false);
  const playQueueRef=useRef<Media[]>([]);
  const autoNextRef=useRef(autoNext);
  autoNextRef.current=autoNext;
@@ -35,16 +38,37 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const launchPlay=useCallback(async(media:Media)=>{
   const native=media.nativeData;if(!native||playBusy.current)return;
   playBusy.current=true;
+  switchingRef.current=true;
   const start=resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
   try{
-   if(playback?.session&&!playback.error)await closeLivePlayback(playback.session).catch(()=>{});
+   const current=playbackRef.current;
+   if(current?.session&&!current.error)await closeLivePlayback(current.session).catch(()=>{});
    setPlayback({mediaId:native.mediaId,title:media.title,phase:'starting'});
    const res=await playLive(native.mediaId,start,false);
-   setPlayback(current=>current?.mediaId===native.mediaId?{...current,session:res.session||current.session,phase:'ready'}:current);
+   setPlayback(active=>active?.mediaId===native.mediaId?{...active,session:res.session||active.session,phase:'ready'}:active);
   }catch(err){
    setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});
-  }finally{playBusy.current=false;}
- },[playback]);
+  }finally{switchingRef.current=false;playBusy.current=false;}
+ },[]);
+
+ const navigatePlayback=useCallback(async(direction:'previous'|'next',currentMediaId:number,fromEnded=false)=>{
+  if(playBusy.current)return;
+  const queue=playQueueRef.current;
+  const idx=queue.findIndex(item=>item.nativeData?.mediaId===currentMediaId);
+  if(idx>=0){
+   const target=direction==='next'?queue[idx+1]:queue[idx-1];
+   if(target)await launchPlay(target);
+   return;
+  }
+  const controller=new AbortController();
+  const prefs=await getLivePreferences(controller.signal).catch(()=>null);
+  const vals=prefs&&typeof prefs.values==='object'&&prefs.values&&!Array.isArray(prefs.values)?prefs.values as Record<string,unknown>:{};
+  if(fromEnded&&vals.autoNext===false)return;
+  const scope=vals.queueScope==='series'?'series':'directory';
+  const siblings=await getLiveSiblings(currentMediaId,scope,controller.signal).catch(()=>null);
+  const target=direction==='next'?siblings?.next:siblings?.previous;
+  if(target)await launchPlay(target);
+ },[launchPlay]);
 
  const startPlay=useCallback(async(media:Media)=>{
   playQueueRef.current=[];
@@ -61,27 +85,33 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   if(!enabled)return;
   return subscribeLivePlayback({
    onState:state=>{const err=typeof state.error==='string'&&state.error?state.error:undefined;setPlayback(current=>current&&(!state.session||!current.session||state.session===current.session)?{...current,session:typeof state.session==='string'?state.session:current.session,phase:typeof state.phase==='string'?state.phase:current.phase,error:err}:current);},
-   onEvent:event=>{const detail=event.detail;if(event.kind==='error'&&typeof detail==='string')setPlayback(current=>current?{...current,phase:'error',error:detail}:null);},
+   onEvent:event=>{
+    const detail=event.detail;
+    if(event.kind==='error'&&typeof detail==='string'){
+     setPlayback(current=>current?{...current,phase:'error',error:detail}:null);
+     return;
+    }
+    const active=playbackRef.current;
+    if(!active)return;
+    if(typeof event.session==='string'&&active.session&&event.session!==active.session)return;
+    if(event.kind==='previous')void navigatePlayback('previous',active.mediaId,false);
+    else if(event.kind==='next')void navigatePlayback('next',active.mediaId,false);
+    else if(event.kind==='ended')void navigatePlayback('next',active.mediaId,true);
+   },
    onClosed:payload=>{
+    if(switchingRef.current)return;
+    const active=playbackRef.current;
+    if(typeof payload.session==='string'&&active?.session&&payload.session!==active.session)return;
     setPlayback(null);
     reload();
     if(payload.ended===true&&typeof payload.mediaId==='number'&&Number.isSafeInteger(payload.mediaId)){
-     const queue=playQueueRef.current;
-     const idx=queue.findIndex(item=>item.nativeData?.mediaId===payload.mediaId);
-     if(idx>=0&&idx+1<queue.length){
-      void launchPlay(queue[idx+1]);
-      return;
-     }
-     playQueueRef.current=[];
-     if(autoNextRef.current){
-      void getNextLiveEpisode(payload.mediaId,new AbortController().signal).then(next=>{if(next)void launchPlay(next);}).catch(()=>{});
-     }
+     void navigatePlayback('next',payload.mediaId,true);
     }else if(payload.ended!==true){
      playQueueRef.current=[];
     }
    },
   });
- },[enabled,reload,launchPlay]);
+ },[enabled,reload,navigatePlayback]);
 
  useEffect(()=>{
   if(!enabled)return;
