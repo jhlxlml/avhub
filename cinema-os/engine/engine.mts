@@ -237,6 +237,11 @@ export class ScraperEngine{
   if(op==='image'){
    const record=this.state.records.find(record=>record.id===string(input.id,100)),asset=record?.assets.find(asset=>asset.id===string(input.assetId,100));if(!asset)throw new Error('图片记录不存在');return {dataUrl:this.cache.read(asset.url)};
   }
+  if(op==='cache-asset'){
+   const record=this.state.records.find(record=>record.id===string(input.id,100)),asset=record?.assets.find(asset=>asset.id===string(input.assetId,100));if(!asset)throw new Error('图片记录不存在');
+   if(!this.cache.has(asset.url))await this.cache.download(asset.url,new AbortController().signal);
+   return {dataUrl:this.cache.read(asset.url)};
+  }
   if(op==='clear-history'){this.commit({...this.state,tasks:this.state.tasks.filter(task=>!terminal.includes(task.state))});return this.snapshot();}
   if(op==='clear-cache'){if(this.state.tasks.some(task=>task.kind==='images'&&['queued','downloading'].includes(task.state)))throw new Error('请先暂停或取消图片任务，再清理缓存');this.cache.clear();return this.snapshot();}
   throw new Error('未授权的刮削操作');
