@@ -331,10 +331,20 @@ class FileOperations:
             row=db.execute('SELECT * FROM media WHERE id=?',(media_id,)).fetchone()
             if not row or not row['missing'] or row['file_state']!='normal':raise HTTPException(409,'只能清理普通缺失记录；已回收或待核对记录必须保留')
             # Only FileNotFoundError is proof of absence. Permission errors are not.
+            # Exception: if the owning root was removed or another active row already
+            # indexes the same physical file, allow forgetting this stale missing row.
             try:Path(row['path']).lstat()
             except FileNotFoundError:pass
             except OSError as error:raise HTTPException(409,operation_error(error)) from error
-            else:raise HTTPException(409,'文件仍然存在，请刷新媒体库，不会移除记录')
+            else:
+                root_exists=db.execute('SELECT 1 FROM roots WHERE id=?',(row['root_id'],)).fetchone() is not None
+                duplicate=False
+                if root_exists:
+                    for other in db.execute("SELECT id,path FROM media WHERE id!=? AND missing=0 AND LOWER(path)=LOWER(?)",(media_id,row['path'])):
+                        try:
+                            if os.path.samefile(other['path'],row['path']):duplicate=True;break
+                        except OSError:pass
+                if root_exists and not duplicate:raise HTTPException(409,'文件仍然存在，请刷新媒体库，不会移除记录')
             if self.readers.get(media_id) or any(value[0]==media_id and value[1]>time.monotonic() for value in self.activities.values()):raise HTTPException(409,'文件仍有读取任务，请关闭后再清理记录')
             tables={item[0] for item in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if 'playlists' in tables:db.execute('UPDATE playlists SET revision=revision+1 WHERE id IN (SELECT playlist_id FROM playlist_items WHERE media_id=?)',(media_id,))
@@ -379,12 +389,22 @@ class FileOperations:
 
     def recheck(self,media_id):
         with self.lock,self.read_connection() as db:
-            row=db.execute('SELECT path,file_state FROM media WHERE id=?',(media_id,)).fetchone()
+            row=db.execute('SELECT path,root_id,file_state FROM media WHERE id=?',(media_id,)).fetchone()
             if not row:raise HTTPException(404,'媒体记录不存在')
             if row['file_state']=='pending':raise HTTPException(409,'文件操作仍未完成，请稍后再核对')
             path=Path(row['path'])
+            root_exists=db.execute('SELECT 1 FROM roots WHERE id=?',(row['root_id'],)).fetchone() is not None
+            duplicate=False
+            if row['file_state']=='normal' and root_exists and path.is_file():
+                for other in db.execute("SELECT id,path FROM media WHERE id!=? AND missing=0 AND LOWER(path)=LOWER(?)",(media_id,row['path'])):
+                    try:
+                        if os.path.samefile(other['path'],row['path']):duplicate=True;break
+                    except OSError:pass
         if row['file_state'] in ('recycled','review') and self.allow_scan(path):return {'ok':True,'restored':True}
-        if row['file_state']=='normal' and path.is_file():return {'ok':True,'restored':False,'message':'文件已出现，请刷新媒体库重新核对索引'}
+        if row['file_state']=='normal' and path.is_file():
+            if not root_exists:return {'ok':True,'restored':False,'message':'所属媒体目录已移除，可使用「仅移除记录」清理失效记录'}
+            if duplicate:return {'ok':True,'restored':False,'message':'媒体库中已存在该文件的正常索引，可使用「仅移除记录」清理重复记录'}
+            return {'ok':True,'restored':False,'message':'文件已出现，请刷新媒体库重新核对索引'}
         return {'ok':True,'restored':False,'message':'尚未确认原文件恢复到原目录；请检查系统回收站或重新定位目录，记录仍保留'}
 
 
