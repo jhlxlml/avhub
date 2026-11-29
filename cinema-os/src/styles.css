@@ -3404,7 +3404,9 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
 .topbar .detail-back:hover,.detail-local-heading .detail-back:hover { background:var(--hover); }
 .detail-local-heading { display:flex;align-items:center;gap:10px;margin:14px 0;font-size:21px;font-weight:600; }
 .detail-hero { display:grid;grid-template-columns:minmax(0,1fr);align-items:end;margin:0 calc(-1 * var(--page-padding));min-height:360px;padding:0;gap:0;background-color:transparent;isolation:isolate; }
-.detail-hero-art { grid-area:1 / 1;width:100%;height:auto;max-height:85vh;object-fit:contain;object-position:center top;display:block;position:relative;z-index:-2;pointer-events:none; }
+.detail-hero-art { grid-area:1 / 1;width:100%;height:auto;display:block;position:relative;z-index:-2;pointer-events:none; }
+.detail-hero-art.portrait { width:auto;max-width:100%;max-height:82vh;margin:0 auto;object-fit:contain; }
+.detail-hero-art.landscape { width:100%;height:auto;max-height:none; }
 .detail-hero .detail-intro { grid-area:1 / 1;position:relative;z-index:1;padding:42px var(--page-padding) 36px;max-width:780px; }
 .page-detail:not(:has(>.notice)) .detail-hero:not(.snapshot-detail) { margin-top:-76px;padding-top:0; }
 .page-detail:not(:has(>.notice)) .detail-hero:not(.snapshot-detail) .detail-intro { padding-top:102px; }
