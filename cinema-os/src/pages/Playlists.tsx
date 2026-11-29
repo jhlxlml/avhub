@@ -1,31 +1,156 @@
 import {useState,type Dispatch,type SetStateAction} from 'react';
-import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight} from 'lucide-react';
+import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight,ListVideo,Shuffle,SquarePen,ShieldCheck,List,Search,Check,ChevronUp,ChevronDown,X,Star,Film,ArrowUpRight} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Media} from '../types/catalog';
 import type {MediaActions} from './Library';
 
+function formatClock(seconds:number){
+ if(!Number.isFinite(seconds)||seconds<=0)return '';
+ const total=Math.floor(seconds),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),s=total%60;
+ return h>0?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${m}:${String(s).padStart(2,'0')}`;
+}
+function resolutionTag(resolution:string){
+ const parts=resolution.split('×').map(s=>Number(s.trim()));
+ const shortEdge=parts.length===2&&parts.every(Number.isFinite)?Math.min(parts[0],parts[1]):0;
+ if(shortEdge>=4320)return '8K';
+ if(shortEdge>=2160)return '4K';
+ if(shortEdge>=1440)return '2K';
+ if(shortEdge>=1080)return 'FHD';
+ if(shortEdge>=720)return 'HD';
+ if(shortEdge>0)return 'SD';
+ return '';
+}
 function PlaylistRowArt({media,privateImage}:{media:Media;privateImage:boolean}){
  const resolved=useLiveArtwork(media);
  const src=resolved.poster||resolved.backdrop;
  return src?<img className={`row-art ${privateImage?'private-image':''}`} src={src} alt=""/>:<span className="row-art"/>;
 }
+function LivePlaylistCoverImg({media,privateImage}:{media:Media;privateImage:boolean}){
+ const resolved=useLiveArtwork(media);
+ const src=resolved.landscape||resolved.poster||resolved.backdrop;
+ return src?<img src={src} alt="" className={privateImage?'private-image':''}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>;
+}
+function LivePlaylistCover({media,privateImage,count}:{media?:Media;privateImage:boolean;count:number}){
+ return <div className="pl-hero-cover">{media?<LivePlaylistCoverImg media={media} privateImage={privateImage}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div>;
+}
+function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,onToggle,onPlay,onOpen,onMoveUp,onMoveDown,onRemove}:{media:Media;index:number;total:number;selecting:boolean;checked:boolean;privateImage:boolean;onToggle:()=>void;onPlay:()=>void;onOpen:()=>void;onMoveUp:()=>void;onMoveDown:()=>void;onRemove:()=>void}){
+ const resolved=useLiveArtwork(media);
+ const src=resolved.landscape||resolved.poster||resolved.backdrop;
+ const dur=formatClock(media.nativeData?.durationSeconds??0);
+ const res=resolutionTag(media.technical.resolution);
+ const prog=formatClock(media.nativeData?.progressSeconds??0);
+ const offline=media.fileState==='missing';
+ return <li className={`pl-video-row ${offline?'is-offline':''}`}>
+  {selecting&&<input type="checkbox" className="pl-pick" aria-label={`选择片单作品 ${privateImage?'隐私作品':media.title}`} checked={checked} onChange={onToggle}/>}
+  <button type="button" className="pl-item-main" disabled={offline} onClick={selecting?onToggle:onPlay}>
+   <span className="pl-index">{index+1}</span>
+   <span className="pl-item-cover">
+    {src?<img src={src} alt="" loading="lazy" className={privateImage?'private-image':''}/>:<span className="pl-cover-placeholder"><Film size={20}/></span>}
+    {dur&&<span className="pl-item-dur">{dur}</span>}
+    {media.progress>0&&!media.watched&&<span className="pl-item-prog" style={{width:`${Math.min(100,media.progress)}%`}}/>}
+   </span>
+   <span className="pl-item-copy">
+    <span className="pl-item-title">{privateImage?'隐私作品':media.title}</span>
+    <span className="pl-item-meta">
+     {offline?<span className="pl-offline-text">文件离线</span>:<>
+      {res&&<span className="card-res-pill">{res}</span>}
+      <span>{media.technical.container&&media.technical.container!=='未提供'?media.technical.container:'视频'}</span>
+      {media.watched?<span>· 已看完</span>:prog?<span>· 看到 {prog}</span>:null}
+      {media.nativeData?.userRating!=null&&<span className="card-rating-pill"><Star size={11} fill="currentColor"/>{media.nativeData.userRating}</span>}
+     </>}
+    </span>
+    <span className="pl-item-filename" title={media.filename}>{privateImage?'文件名已隐藏':media.filename}</span>
+   </span>
+  </button>
+  <div className="pl-item-actions">
+   <button type="button" aria-label={`查看详情 ${media.title}`} title="查看详情" onClick={onOpen}><ArrowUpRight size={15}/></button>
+   <button type="button" aria-label={`上移片单作品 ${index+1}`} title="上移" disabled={index===0} onClick={onMoveUp}><ChevronUp size={15}/></button>
+   <button type="button" aria-label={`下移片单作品 ${index+1}`} title="下移" disabled={index===total-1} onClick={onMoveDown}><ChevronDown size={15}/></button>
+   <button type="button" className="pl-remove-btn" aria-label={`从片单移除 ${media.title}`} title="从片单移除" onClick={onRemove}><X size={15}/></button>
+  </div>
+ </li>;
+}
 
 export type Playlist={id:string;name:string;ids:string[]};
 export type LivePlaylistOps={create:(name:string)=>Promise<void>;rename:(id:number,name:string)=>Promise<void>;remove:(id:number)=>Promise<void>;removeItems:(id:number,mediaIds:number[])=>Promise<void>;reorder:(id:number,mediaIds:number[])=>Promise<void>;playQueue?:(items:Media[])=>void;onError?:(message:string)=>void};
 export function Playlists({lists,setLists,selectedId,onSelect,items,actions,privacy,liveOps}:{lists:Playlist[];setLists:Dispatch<SetStateAction<Playlist[]>>;selectedId:string;onSelect:(id:string)=>void;items:readonly Media[];actions:MediaActions;privacy:boolean;liveOps?:LivePlaylistOps}){
- const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null);
+ const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null);
  const selected=lists.find(list=>list.id===selectedId)??lists[0];
- const filtered=selected?.ids.flatMap(id=>{const media=items.find(item=>item.id===id);return media&&(!query||[media.title,media.filename].some(value=>value.toLowerCase().includes(query.toLowerCase())))?[media]:[];})??[];
+ const allSelectedMedia=selected?.ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?[m]:[];})??[];
+ const filtered=allSelectedMedia.filter(media=>!query||[media.title,media.filename].some(value=>value.toLowerCase().includes(query.toLowerCase())));
  const pages=Math.max(1,Math.ceil(filtered.length/48)),current=Math.min(page,pages),visible=filtered.slice((current-1)*48,current*48);
  const toMediaIds=(ids:string[])=>ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?.nativeData?.mediaId?[m.nativeData.mediaId]:[];});
  const update=(ids:string[])=>{if(!selected)return;if(liveOps){const removed=selected.ids.filter(id=>!ids.includes(id));const task=removed.length?liveOps.removeItems(Number(selected.id),toMediaIds(removed)):liveOps.reorder(Number(selected.id),toMediaIds(ids));void task.then(()=>setSelection([])).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'片单更新失败'));return;}setUndo({list:structuredClone(selected),index:lists.indexOf(selected)});setLists(lists.map(list=>list.id===selected.id?{...list,ids}:list));setSelection([]);};
- return <><div className="actions"><Button className="primary" onClick={()=>{setName('');setDialog('create');}}><Plus size={15}/>新建片单</Button><Badge tone={liveOps?'green':''}>{liveOps?'LIVE · 持久化片单':'PREVIEW · 会话片单'}</Badge></div><div className="tabs">{lists.map(list=><Button key={list.id} aria-pressed={list.id===selected?.id} onClick={()=>{onSelect(list.id);setQuery('');setPage(1);setSelection([]);}}>{list.name} · {list.ids.length}</Button>)}</div>
- {undo&&!liveOps&&<Notice>片单更改可撤销。<Button onClick={()=>{setLists(previous=>previous.some(list=>list.id===undo.list.id)?previous.map(list=>list.id===undo.list.id?undo.list:list):previous.toSpliced(Math.min(undo.index,previous.length),0,undo.list));onSelect(undo.list.id);setUndo(null);}}><Undo2 size={14}/>撤销片单更改</Button></Notice>}
- {!selected?<Empty title="暂无片单">创建片单后，从作品卡片加入媒体。</Empty>:<><SectionTitle title={selected.name}><Button aria-label="重命名片单" onClick={()=>{setName(selected.name);setDialog('rename');}}><Pencil size={16}/></Button><Button aria-label="删除片单" onClick={()=>setDialog('delete')}><Trash2 size={16}/></Button>{selected.ids.length>0&&<Button onClick={()=>{const online=selected.ids.flatMap(id=>{const item=items.find(media=>media.id===id);return item?.fileState==='online'?[item]:[];});if(!online.length)return;if(liveOps?.playQueue)liveOps.playQueue(online);else actions.play(online[0]);}}><Play size={15}/>{liveOps?'原生播放片单':'模拟播放片单'}</Button>}</SectionTitle>
+
+ if(liveOps){
+  const playable=allSelectedMedia.filter(m=>m.fileState==='online');
+  const totalSeconds=allSelectedMedia.reduce((sum,m)=>sum+(m.nativeData?.durationSeconds??0),0);
+  const coverMedia=allSelectedMedia[0];
+  const playAll=(shuffle:boolean)=>{
+   if(!playable.length)return;
+   const queue=shuffle?[...playable].sort(()=>Math.random()-0.5):playable;
+   if(liveOps.playQueue)liveOps.playQueue(queue);
+   else actions.play(queue[0]);
+  };
+  return <section className="pl-inline-page">
+   <div className="pl-page-header">
+    <div className="pl-header-meta"><span className="pl-library-count">{lists.length} 个片单 · 仅保存在本机</span></div>
+    <form className="pl-create-form" onSubmit={event=>{event.preventDefault();const n=createName.trim();if(!n)return;void liveOps.create(n).then(()=>{setCreateName('');setQuery('');setPage(1);}).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'创建片单失败'));}}>
+     <input aria-label="播放列表名称" maxLength={80} placeholder="新建片单…" value={createName} onChange={e=>setCreateName(e.target.value)}/>
+     <Button className="primary" type="submit" disabled={!createName.trim()}><Plus size={15}/>新建片单</Button>
+    </form>
+   </div>
+   <nav className="pl-tab-strip" aria-label="播放列表">
+    {lists.length?lists.map(list=><button type="button" key={list.id} className={list.id===selected?.id?'selected':''} aria-pressed={list.id===selected?.id} onClick={()=>{onSelect(list.id);setQuery('');setPage(1);setSelection([]);setSelecting(false);setEditingName(false);setConfirmDelete(false);}}><ListVideo size={15}/><span>{list.name}</span><small>{list.ids.length}</small></button>):<span className="pl-no-lists">还没有播放列表，上方输入名称即可创建</span>}
+   </nav>
+   {!selected?<Empty title="暂无片单">在上方输入名称创建片单，再从视频卡片加入作品。</Empty>:<div className="pl-workspace-grid">
+    <aside className="pl-summary-card" aria-label="片单信息">
+     <LivePlaylistCover media={coverMedia} privateImage={Boolean(coverMedia&&privacy&&coverMedia.mediaType==='jav')} count={selected.ids.length}/>
+     <div className="pl-summary-heading">
+      <span className="pl-eyebrow"><ShieldCheck size={13}/>本地播放列表</span>
+      {editingName?<form className="pl-inline-rename" onSubmit={e=>{e.preventDefault();const n=name.trim();if(!n)return;void liveOps.rename(Number(selected.id),n).then(()=>setEditingName(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'重命名失败'));}}>
+       <input aria-label="片单名称" maxLength={80} autoFocus value={name} onChange={e=>setName(e.target.value)}/>
+       <div className="actions"><Button className="primary" type="submit" disabled={!name.trim()}>保存</Button><Button type="button" onClick={()=>setEditingName(false)}>取消</Button></div>
+      </form>:<><h3>{selected.name}</h3><small>{selected.ids.length} 个视频{playable.length<selected.ids.length?` · ${playable.length} 个可播放`:''}{totalSeconds>0?` · ${formatClock(totalSeconds)}`:''}</small></>}
+     </div>
+     <div className="pl-start-actions">
+      <Button className="primary" disabled={!playable.length} onClick={()=>playAll(false)}><Play size={15}/>播放全部</Button>
+      <Button disabled={!playable.length} onClick={()=>playAll(true)}><Shuffle size={15}/>随机播放</Button>
+     </div>
+     <div className="pl-manage-actions">
+      <Button aria-label="重命名片单" onClick={()=>{setName(selected.name);setEditingName(true);setConfirmDelete(false);}}><SquarePen size={14}/>重命名</Button>
+      {!confirmDelete?<Button className="danger-ghost" aria-label="删除片单" onClick={()=>setConfirmDelete(true)}><Trash2 size={14}/>删除列表</Button>:<><Button className="danger" onClick={()=>{void liveOps.remove(Number(selected.id)).then(()=>setConfirmDelete(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'删除片单失败'));}}>确认删除</Button><Button onClick={()=>setConfirmDelete(false)}>取消</Button></>}
+     </div>
+     <p className="pl-summary-note"><ShieldCheck size={14}/>片单操作仅修改列表顺序与引用，不改变原视频文件。</p>
+    </aside>
+    <section className="pl-videos-panel" aria-label="片单视频">
+     <div className="pl-videos-toolbar">
+      <span><List size={15}/>{query?`${filtered.length} 个搜索结果`:'片单顺序'}</span>
+      <label className="pl-search-wrap"><Search size={15}/><input aria-label="片单搜索" type="search" placeholder="搜索此片单" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);setSelection([]);}}/></label>
+     </div>
+     <div className="pl-bulk-row">
+      <Button aria-pressed={selecting} disabled={!visible.length} onClick={()=>{setSelecting(v=>!v);setSelection([]);}}><Check size={14}/>{selecting?'结束多选':'多选视频'}</Button>
+      {selecting&&<><span>已选 {selection.length} 项</span><Button onClick={()=>setSelection(visible.map(m=>m.id))}>选中本页</Button><Button disabled={!selection.length} onClick={()=>setSelection([])}>清空选择</Button><Button className="danger" disabled={!selection.length} onClick={()=>update(selected.ids.filter(id=>!selection.includes(id)))}><X size={14}/>移除所选（{selection.length}）</Button></>}
+     </div>
+     {filtered.length===0?<Empty title={query?'片单中没有匹配的作品':'片单等待你的第一部作品'}>从任意视频卡片或详情页点击“加入片单”。</Empty>:<ol className="pl-video-list">
+      {visible.map(media=>{
+       const idx=selected.ids.indexOf(media.id);
+       return <LivePlaylistItemRow key={media.id} media={media} index={idx} total={selected.ids.length} selecting={selecting} checked={selection.includes(media.id)} privateImage={privacy&&media.mediaType==='jav'} onToggle={()=>setSelection(prev=>prev.includes(media.id)?prev.filter(id=>id!==media.id):[...prev,media.id])} onPlay={()=>{const rest=playable.slice(Math.max(0,playable.findIndex(m=>m.id===media.id)));if(liveOps.playQueue&&rest.length)liveOps.playQueue(rest);else actions.play(media);}} onOpen={()=>actions.open(media)} onMoveUp={()=>update(selected.ids.toSpliced(idx-1,2,selected.ids[idx],selected.ids[idx-1]))} onMoveDown={()=>update(selected.ids.toSpliced(idx,2,selected.ids[idx+1],selected.ids[idx]))} onRemove={()=>update(selected.ids.filter(id=>id!==media.id))}/>;
+      })}
+     </ol>}
+     {pages>1&&<div className="pagination"><span>{filtered.length} 部作品</span><Button aria-label="上一页片单" disabled={current===1} onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></Button><span>{current} / {pages}</span><Button aria-label="下一页片单" disabled={current===pages} onClick={()=>setPage(current+1)}><ChevronRight size={16}/></Button></div>}
+    </section>
+   </div>}
+  </section>;
+ }
+
+ return <><div className="actions"><Button className="primary" onClick={()=>{setName('');setDialog('create');}}><Plus size={15}/>新建片单</Button><Badge>PREVIEW · 会话片单</Badge></div><div className="tabs">{lists.map(list=><Button key={list.id} aria-pressed={list.id===selected?.id} onClick={()=>{onSelect(list.id);setQuery('');setPage(1);setSelection([]);}}>{list.name} · {list.ids.length}</Button>)}</div>
+ {undo&&<Notice>片单更改可撤销。<Button onClick={()=>{setLists(previous=>previous.some(list=>list.id===undo.list.id)?previous.map(list=>list.id===undo.list.id?undo.list:list):previous.toSpliced(Math.min(undo.index,previous.length),0,undo.list));onSelect(undo.list.id);setUndo(null);}}><Undo2 size={14}/>撤销片单更改</Button></Notice>}
+ {!selected?<Empty title="暂无片单">创建片单后，从作品卡片加入媒体。</Empty>:<><SectionTitle title={selected.name}><Button aria-label="重命名片单" onClick={()=>{setName(selected.name);setDialog('rename');}}><Pencil size={16}/></Button><Button aria-label="删除片单" onClick={()=>setDialog('delete')}><Trash2 size={16}/></Button>{selected.ids.length>0&&<Button onClick={()=>{const online=selected.ids.flatMap(id=>{const item=items.find(media=>media.id===id);return item?.fileState==='online'?[item]:[];});if(!online.length)return;actions.play(online[0]);}}><Play size={15}/>模拟播放片单</Button>}</SectionTitle>
  <div className="library-toolbar"><label className="search"><input aria-label="片单搜索" placeholder="搜索当前片单" value={query} onChange={event=>{setQuery(event.target.value);setPage(1);setSelection([]);}}/></label><Button disabled={!visible.length} onClick={()=>setSelection(selection.length?[]:visible.map(media=>media.id))}>{selection.length?'取消选择':'选择本页'}</Button><Button disabled={!selection.length} onClick={()=>update(selected.ids.filter(id=>!selection.includes(id)))}>移除所选（{selection.length}）</Button></div>
  {filtered.length===0?<Empty title={query?'片单中没有匹配的作品':'片单等待你的第一部作品'}>从任意卡片或详情页加入作品。</Empty>:visible.map(media=>{const index=selected.ids.indexOf(media.id);return <article className="work-row" key={media.id}><input type="checkbox" aria-label={`选择片单作品 ${privacy&&media.mediaType==='jav'?'隐私作品':media.title}`} checked={selection.includes(media.id)} onChange={()=>setSelection(previous=>previous.includes(media.id)?previous.filter(id=>id!==media.id):[...previous,media.id])}/><span className="ordinal">{String(index+1).padStart(2,'0')}</span><PlaylistRowArt media={media} privateImage={privacy&&media.mediaType==='jav'}/><div className="grow"><button className="text-button" onClick={()=>actions.open(media)}>{privacy&&media.mediaType==='jav'?'隐私作品':media.title}</button><p>{media.duration} 分钟</p></div><Button aria-label={`上移片单作品 ${index+1}`} disabled={index===0} onClick={()=>update(selected.ids.toSpliced(index-1,2,selected.ids[index],selected.ids[index-1]))}><ArrowUp size={16}/></Button><Button aria-label={`下移片单作品 ${index+1}`} disabled={index===selected.ids.length-1} onClick={()=>update(selected.ids.toSpliced(index,2,selected.ids[index+1],selected.ids[index]))}><ArrowDown size={16}/></Button><Button onClick={()=>update(selected.ids.filter(id=>id!==media.id))}>移除</Button></article>;})}
  <div className="pagination"><span>{filtered.length} 部作品</span><Button aria-label="上一页片单" disabled={current===1} onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></Button><span>{current} / {pages}</span><Button aria-label="下一页片单" disabled={current===pages} onClick={()=>setPage(current+1)}><ChevronRight size={16}/></Button></div></>}
- {dialog&&<Modal title={dialog==='create'?'创建片单':dialog==='rename'?'重命名片单':'删除片单'} onClose={()=>setDialog('')}><Notice>{liveOps?'更新将直接写入本地数据库；不删除媒体文件。':'仅更新独立预览会话；删除与移除可撤销，不删除媒体文件。'}</Notice>{dialog==='delete'?<><p>删除「{selected?.name}」及片单引用？</p><Button className="danger" onClick={()=>{if(selected){if(liveOps){void liveOps.remove(Number(selected.id)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'删除片单失败'));}else{setUndo({list:structuredClone(selected),index:lists.indexOf(selected)});setLists(lists.filter(list=>list.id!==selected.id));}}setDialog('');}}>确认删除片单</Button></>:<form className="stack" onSubmit={event=>{event.preventDefault();if(liveOps){const task=dialog==='create'?liveOps.create(name.trim()):selected?liveOps.rename(Number(selected.id),name.trim()):Promise.resolve();void task.catch(err=>liveOps.onError?.(err instanceof Error?err.message:'保存片单失败'));setDialog('');setQuery('');setPage(1);return;}if(dialog==='create'){const id=crypto.randomUUID();setLists(previous=>[...previous,{id,name:name.trim(),ids:[]}]);onSelect(id);}else if(selected){setUndo({list:structuredClone(selected),index:lists.indexOf(selected)});setLists(lists.map(list=>list.id===selected.id?{...list,name:name.trim()}:list));}setDialog('');setQuery('');setPage(1);}}><label>{dialog==='create'?'创建片单':'片单名称'}<input required maxLength={60} value={name} onChange={event=>setName(event.target.value)}/></label><Button className="primary" type="submit" disabled={!name.trim()||lists.some(list=>list.name===name.trim()&&(dialog==='create'||list.id!==selected?.id))}>{dialog==='create'?'新建片单':'保存片单名称'}</Button></form>}</Modal>}
+ {dialog&&<Modal title={dialog==='create'?'创建片单':dialog==='rename'?'重命名片单':'删除片单'} onClose={()=>setDialog('')}><Notice>仅更新独立预览会话；删除与移除可撤销，不删除媒体文件。</Notice>{dialog==='delete'?<><p>删除「{selected?.name}」及片单引用？</p><Button className="danger" onClick={()=>{if(selected){setUndo({list:structuredClone(selected),index:lists.indexOf(selected)});setLists(lists.filter(list=>list.id!==selected.id));}setDialog('');}}>确认删除片单</Button></>:<form className="stack" onSubmit={event=>{event.preventDefault();if(dialog==='create'){const id=crypto.randomUUID();setLists(previous=>[...previous,{id,name:name.trim(),ids:[]}]);onSelect(id);}else if(selected){setUndo({list:structuredClone(selected),index:lists.indexOf(selected)});setLists(lists.map(list=>list.id===selected.id?{...list,name:name.trim()}:list));}setDialog('');setQuery('');setPage(1);}}><label>{dialog==='create'?'创建片单':'片单名称'}<input required maxLength={60} value={name} onChange={event=>setName(event.target.value)}/></label><Button className="primary" type="submit" disabled={!name.trim()||lists.some(list=>list.name===name.trim()&&(dialog==='create'||list.id!==selected?.id))}>{dialog==='create'?'新建片单':'保存片单名称'}</Button></form>}</Modal>}
  </>;
 }
