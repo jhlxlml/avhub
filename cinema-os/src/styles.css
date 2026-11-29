@@ -4907,3 +4907,102 @@ button.tag-chip.tag-chip-link:hover {
   height: 1px;
   background: color-mix(in srgb, var(--line) 85%, transparent);
 }
+
+/* Bottom-anchored balanced pagination bar */
+.library-workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 112px);
+}
+.pagination.live-pagination {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.pagination.live-pagination.is-single-page {
+  grid-template-columns: 1fr auto;
+}
+.pagination.live-pagination .pagination-summary {
+  justify-self: start;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pagination.live-pagination .pagination-nav-buttons {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+.pagination.live-pagination .pagination-nav-buttons .button {
+  min-height: 28px;
+  height: 28px;
+  width: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+}
+.pagination.live-pagination .pagination-nav-buttons .button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.pagination.live-pagination .pagination-nav-buttons .button:disabled {
+  opacity: 0.3;
+}
+.pagination.live-pagination .pagination-position {
+  min-width: 56px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pagination.live-pagination .pagination-tools {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pagination.live-pagination .pagination-jump-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pagination.live-pagination .pagination-jump-form input {
+  width: 56px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+  text-align: center;
+  border-radius: 8px;
+}
+.pagination.live-pagination .pagination-jump-form .button {
+  height: 32px;
+  min-height: 32px;
+  width: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
+.pagination.live-pagination .pagination-tools select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+@media (max-width: 720px) {
+  .pagination.live-pagination {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .pagination.live-pagination .pagination-summary,
+  .pagination.live-pagination .pagination-tools {
+    justify-self: center;
+  }
+}
