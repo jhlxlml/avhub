@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {FolderPlus,RefreshCw,Trash2} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
+import {FloatingPagination} from './FloatingPagination';
 import {fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges} from '../services/LiveCatalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -300,7 +301,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     </article>;
    })}
   </div>}
-  {recycleData.pages>1&&<div className="pagination"><Button disabled={recyclePage<=1} onClick={()=>setRecyclePage(p=>p-1)}>上一页</Button><span>{recycleData.page} / {recycleData.pages}</span><Button disabled={recyclePage>=recycleData.pages} onClick={()=>setRecyclePage(p=>p+1)}>下一页</Button></div>}
+  <FloatingPagination page={recycleData.page} pages={recycleData.pages} total={recycleData.total} pageSize={30} visibleCount={recycleData.items.length} disabled={recycleBusy} label="回收记录分页" onPageChange={p=>{setRecyclePage(p);window.scrollTo(0,0);}}/>
   </>}
 
   {tab==='states'&&<>
@@ -344,7 +345,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     </article>;
    })}
   </div>}
-  {stateData.pages>1&&<div className="pagination"><Button disabled={stateBusy||statePage<=1} onClick={()=>setStatePage(p=>p-1)}>上一页</Button><span>{stateData.page} / {stateData.pages}</span><Button disabled={stateBusy||statePage>=stateData.pages} onClick={()=>setStatePage(p=>p+1)}>下一页</Button></div>}
+  <FloatingPagination page={stateData.page} pages={stateData.pages} total={stateData.total} pageSize={30} visibleCount={visibleStateItems.length} disabled={stateBusy} label="文件状态分页" onPageChange={p=>{setStatePage(p);window.scrollTo(0,0);}}/>
 
   {sourceChanges.length>0&&<>
    <SectionTitle title={`来源变更待确认 (${sourceChanges.length})`}/>

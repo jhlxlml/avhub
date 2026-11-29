@@ -1,6 +1,7 @@
 import {useState,type Dispatch,type SetStateAction} from 'react';
 import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight,ListVideo,Shuffle,SquarePen,ShieldCheck,List,Search,Check,ChevronUp,ChevronDown,X,Star,Film,ArrowUpRight,GripVertical} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
+import {FloatingPagination} from '../components/FloatingPagination';
 import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import type {Media} from '../types/catalog';
@@ -151,7 +152,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
        return <LivePlaylistItemRow key={media.id} media={media} index={idx} total={selected.ids.length} selecting={selecting} checked={selection.includes(media.id)} privateImage={privacy&&media.mediaType==='jav'} draggable={canDrag} dragging={dragId===media.id} dragOver={dragOverId===media.id&&dragId!==media.id} onDragStart={()=>setDragId(media.id)} onDragOver={e=>{if(!canDrag||!dragId||dragId===media.id)return;e.preventDefault();setDragOverId(media.id);}} onDrop={()=>{if(!canDrag||!dragId||dragId===media.id)return;const from=selected.ids.indexOf(dragId),to=selected.ids.indexOf(media.id);setDragId(null);setDragOverId(null);if(from<0||to<0||from===to)return;const next=[...selected.ids];const [moved]=next.splice(from,1);next.splice(to,0,moved);update(next);}} onDragEnd={()=>{setDragId(null);setDragOverId(null);}} onToggle={()=>setSelection(prev=>prev.includes(media.id)?prev.filter(id=>id!==media.id):[...prev,media.id])} onPlay={()=>{const rest=playable.slice(Math.max(0,playable.findIndex(m=>m.id===media.id)));if(liveOps.playQueue&&rest.length)liveOps.playQueue(rest);else actions.play(media);}} onOpen={()=>actions.open(media)} onMoveUp={()=>update(selected.ids.toSpliced(idx-1,2,selected.ids[idx],selected.ids[idx-1]))} onMoveDown={()=>update(selected.ids.toSpliced(idx,2,selected.ids[idx+1],selected.ids[idx]))} onRemove={()=>update(selected.ids.filter(id=>id!==media.id))}/>;
       })}
      </ol>}
-     {pages>1&&<div className="pagination"><span>{filtered.length} 部作品</span><Button aria-label="上一页片单" disabled={current===1} onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></Button><span>{current} / {pages}</span><Button aria-label="下一页片单" disabled={current===pages} onClick={()=>setPage(current+1)}><ChevronRight size={16}/></Button></div>}
+     <FloatingPagination page={current} pages={pages} total={filtered.length} pageSize={48} visibleCount={visible.length} label="片单分页" prevLabel="上一页片单" nextLabel="下一页片单" onPageChange={p=>{setPage(p);window.scrollTo(0,0);}}/>
     </section>
    </div>}
   </section>;
