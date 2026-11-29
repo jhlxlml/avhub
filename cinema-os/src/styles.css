@@ -4570,10 +4570,16 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
   height: 22px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text) 18%, var(--surface));
+  background-image: none !important;
   border: 1px solid var(--line);
   cursor: pointer;
   flex-shrink: 0;
   transition: background 160ms ease, border-color 160ms ease;
+}
+.setting-row input[type="checkbox"]::before,
+.perm-toggle input[type="checkbox"]::before {
+  content: none !important;
+  display: none !important;
 }
 .setting-row input[type="checkbox"]::after {
   content: '';
@@ -4760,6 +4766,7 @@ button.tag-chip.tag-chip-link:hover {
   height: 19px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text) 18%, var(--surface));
+  background-image: none !important;
   border: 1px solid var(--line);
   cursor: pointer;
   flex-shrink: 0;
@@ -5099,4 +5106,63 @@ button.tag-chip.tag-chip-link:hover {
   .collection-actions.is-live-toolbar .live-toolbar-right {
     margin-left: 0;
   }
+}
+
+/* Media Root directory cards */
+.root-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr));
+  gap: 14px;
+}
+.root-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+}
+.root-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.root-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.root-card-title strong {
+  font-size: 15px;
+  font-weight: 600;
+  word-break: break-all;
+}
+.root-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.root-card-actions .button {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+.root-card-perms {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.root-card-perms .perm-toggle {
+  margin: 0;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.root-card-perms .perm-toggle:has(input:checked) {
+  color: var(--text);
 }

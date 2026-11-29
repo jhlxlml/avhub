@@ -243,21 +243,26 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    {scan.total>0&&<progress max={scan.total} value={scan.scanned}/>}
   </article>}
 
-  {!roots.length?<Empty title="暂无媒体目录">点击右上角“添加媒体目录”以接入本地视频。</Empty>:<div className="live-series-grid">
+  {!roots.length?<Empty title="暂无媒体目录">点击右上角“添加媒体目录”以接入本地视频。</Empty>:<div className="root-cards-grid">
    {roots.map(r=>{
     const p=rootPerms[String(r.id)]??{rename:false,recycle:false,permanentDelete:false};
     const online=Object.hasOwn(rootStatuses,r.id)?rootStatuses[r.id]:r.available;
-    return <article className="panel" key={r.id}>
-     <div className="section-heading"><strong>{r.path}</strong>{online!==null&&<Badge tone={online?'green':'amber'}>{online?'在线':'离线'}</Badge>}</div>
-     <div className="actions">
-      <Button disabled={scanBusy} onClick={()=>void onStartScan(r.id).catch(err=>notify(err instanceof Error?err.message:'扫描目录失败'))}>扫描此目录</Button>
-      <Button onClick={()=>void onRelocateRoot(r.id).then(res=>{if(res)notify('目录已重定位。');}).catch(err=>notify(err instanceof Error?err.message:'重定位失败'))}>重定位</Button>
-      <Button onClick={()=>void onRemoveRoot(r.id).then(()=>notify('已从媒体库移除目录（原文件未删除）。')).catch(err=>notify(err instanceof Error?err.message:'移除目录失败'))}>移除目录</Button>
+    return <article className="panel root-card" key={r.id}>
+     <div className="root-card-header">
+      <div className="root-card-title">
+       <strong title={r.path}>{r.path}</strong>
+       {online!==null&&<Badge tone={online?'green':'amber'}>{online?'在线':'离线'}</Badge>}
+      </div>
+      <div className="root-card-actions">
+       <Button disabled={scanBusy} onClick={()=>void onStartScan(r.id).catch(err=>notify(err instanceof Error?err.message:'扫描目录失败'))}>扫描此目录</Button>
+       <Button onClick={()=>void onRelocateRoot(r.id).then(res=>{if(res)notify('目录已重定位。');}).catch(err=>notify(err instanceof Error?err.message:'重定位失败'))}>重定位</Button>
+       <Button className="danger-ghost" onClick={()=>void onRemoveRoot(r.id).then(()=>notify('已从媒体库移除目录（原文件未删除）。')).catch(err=>notify(err instanceof Error?err.message:'移除目录失败'))}>移除目录</Button>
+      </div>
      </div>
-     <div className="actions">
-      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许重命名</label>
-      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.recycle} onChange={e=>void onSetPermission(r.id,p.rename,e.target.checked,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许移入系统回收站</label>
-      <label className="checkbox-line perm-toggle is-danger"><input type="checkbox" checked={p.permanentDelete} onChange={e=>void onSetPermission(r.id,p.rename,p.recycle,e.target.checked).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/>允许永久删除</label>
+     <div className="root-card-perms">
+      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/><span>允许重命名</span></label>
+      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.recycle} onChange={e=>void onSetPermission(r.id,p.rename,e.target.checked,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/><span>允许移入系统回收站</span></label>
+      <label className="checkbox-line perm-toggle is-danger"><input type="checkbox" checked={p.permanentDelete} onChange={e=>void onSetPermission(r.id,p.rename,p.recycle,e.target.checked).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/><span>允许永久删除</span></label>
      </div>
     </article>;
    })}
