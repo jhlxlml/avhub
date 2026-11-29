@@ -38,6 +38,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [statePicked,setStatePicked]=useState<number[]>([]);
  const [stateBusy,setStateBusy]=useState(false);
  const [confirmForgetIds,setConfirmForgetIds]=useState<number[]>([]);
+ const [stateHint,setStateHint]=useState<{text:string;needsScan:boolean}|null>(null);
  const [stateRev,setStateRev]=useState(0);
  const [sourceChanges,setSourceChanges]=useState<SourceChangeItem[]>([]);
  const [fileOps,setFileOps]=useState<FileOpItem[]>([]);
@@ -118,8 +119,10 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const runStateBatch=async(ids:number[],action:'recheck'|'forget')=>{
   if(!ids.length||stateBusy)return;
   setStateBusy(true);
-  let okCount=0,restoredCount=0;
+  setStateHint(null);
+  let okCount=0,restoredCount=0,reappearedCount=0;
   const removedIds:number[]=[];
+  const messages:string[]=[];
   const errors:string[]=[];
   try{
    for(const id of ids){
@@ -129,6 +132,10 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       okCount++;
       if(action==='forget')removedIds.push(id);
       else if(res.restored)restoredCount++;
+      else if(typeof res.message==='string'&&res.message){
+       if(/文件已出现|刷新媒体库/.test(res.message))reappearedCount++;
+       messages.push(res.message);
+      }
      }
     }catch(err){
      errors.push(err instanceof Error?err.message:'操作失败');
@@ -141,11 +148,20 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    setStatePicked(prev=>prev.filter(id=>!removedIds.includes(id)));
    refreshStates();
    onReload();
-   if(errors.length&&!okCount)notify(`操作失败：${errors[0]}`);
-   else if(action==='forget'){
+   const hasStillExists=errors.some(e=>/文件仍然存在|刷新媒体库/.test(e));
+   if(hasStillExists||reappearedCount>0){
+    const text=hasStillExists
+     ?`${errors.length} 个文件在磁盘上仍然存在，为保护数据不会移除记录；请点击右侧「重新扫描目录」将其恢复为正常状态。`
+     :`检测到 ${reappearedCount} 个原文件已重新出现在磁盘上，请点击右侧「重新扫描目录」恢复索引状态。`;
+    setStateHint({text,needsScan:true});
+    notify(text);
+   }else if(errors.length&&!okCount){
+    setStateHint({text:errors[0],needsScan:false});
+    notify(`操作失败：${errors[0]}`);
+   }else if(action==='forget'){
     notify(errors.length?`已移除 ${okCount} 条失效记录，失败 ${errors.length} 条（${errors[0]}）。`:`已移除 ${okCount} 条失效索引记录（原文件未删除）。`);
    }else{
-    notify(errors.length?`已核对 ${okCount} 项（恢复 ${restoredCount} 项），失败 ${errors.length} 项（${errors[0]}）。`:restoredCount>0?`已确认 ${restoredCount} 个原文件恢复，收藏、进度与片单保留。`:`已核对 ${okCount} 项文件状态，暂无恢复到原目录的文件。`);
+    notify(errors.length?`已核对 ${okCount} 项（恢复 ${restoredCount} 项），失败 ${errors.length} 项（${errors[0]}）。`:restoredCount>0?`已确认 ${restoredCount} 个原文件恢复，收藏、进度与片单保留。`:messages[0]||`已核对 ${okCount} 项文件状态，暂无恢复到原目录的文件。`);
    }
   }finally{
    setStateBusy(false);
@@ -294,6 +310,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     {stateChosenMissing.length>0&&<Button className="danger" disabled={stateBusy} onClick={()=>setConfirmForgetIds(stateChosenMissing.map(i=>i.id))}>批量移除记录 ({stateChosenMissing.length})</Button>}
    </div>
   </div>}
+  {stateHint&&<Notice tone={stateHint.needsScan?'info':'error'}>{stateHint.text}{stateHint.needsScan&&<Button className="primary" disabled={scanBusy} onClick={()=>{setStateHint(null);void onStartScan().catch(err=>notify(err instanceof Error?err.message:'启动扫描失败'));}}>立即重新扫描目录</Button>}<Button onClick={()=>setStateHint(null)}>关闭提示</Button></Notice>}
   {confirmForgetIds.length>0&&<Notice tone="error">确认从媒体库移除这 {confirmForgetIds.length} 条缺失索引记录？不会删除磁盘文件；文件恢复后重新扫描将作为新记录收录。<Button className="danger" disabled={stateBusy} onClick={()=>void runStateBatch(confirmForgetIds,'forget')}>确认移除记录</Button><Button disabled={stateBusy} onClick={()=>setConfirmForgetIds([])}>取消</Button></Notice>}
   {!stateData.items.length?<Empty title="暂无异常文件状态">所有已索引的视频文件均正常在位。</Empty>:<div className="live-series-grid">
    {stateData.items.map(item=>{
