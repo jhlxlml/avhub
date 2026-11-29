@@ -3960,3 +3960,23 @@ html[data-theme=light] .feature-hero:after { background:var(--screen-feature-scr
   .pl-summary-card { position: static; }
   .pl-item-main { grid-template-columns: 20px 120px minmax(0, 1fr); gap: 8px; }
 }
+
+/* Enhanced library pagination matching original AVHub */
+.pagination.live-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.pagination-summary { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pagination-nav-buttons { display: inline-flex; align-items: center; gap: 6px; }
+.pagination-nav-buttons .button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
+.pagination-position { font-size: 12px; color: var(--text); padding: 0 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pagination-tools { display: inline-flex; align-items: center; gap: 8px; }
+.pagination-jump-form { display: inline-flex; align-items: center; gap: 4px; }
+.pagination-jump-form input { width: 64px; height: 32px; padding: 0 8px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.pagination-jump-form .button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
+.pagination-tools select { height: 32px; min-height: 32px; padding: 0 24px 0 10px; font-size: 12px; width: auto; }

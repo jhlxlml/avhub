@@ -1,6 +1,7 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {Grid2X2,LayoutGrid,List,Folder,SlidersHorizontal,ChevronLeft,ChevronRight,ArrowDownWideNarrow,ArrowUpNarrowWide,X,RectangleHorizontal,RectangleVertical,SquarePen,Trash2,History,Play,Heart,Plus,Eye,FolderOpen,ExternalLink,FileCog,RefreshCw,Monitor,GalleryHorizontalEnd} from 'lucide-react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {Grid2X2,LayoutGrid,List,Folder,SlidersHorizontal,ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,ArrowRight,ArrowDownWideNarrow,ArrowUpNarrowWide,X,RectangleHorizontal,RectangleVertical,SquarePen,Trash2,History,Play,Heart,Plus,Eye,FolderOpen,ExternalLink,FileCog,RefreshCw,Monitor,GalleryHorizontalEnd} from 'lucide-react';
 import {Badge,Button,Empty,MediaCard,MoreMenu} from '../components/ui';
+import {usePreference} from '../hooks/usePreference';
 import {collectionSorts,orderCollection,resolutionOptions} from '../services/collectionOrder';
 import {liveSort,type LiveFacets,type LiveMediaQuery} from '../services/LiveCatalog';
 import {mediaLabels,type Media} from '../types/catalog';
@@ -8,6 +9,8 @@ export type MediaActions={open:(m:Media)=>void;play:(m:Media)=>void;playEpisode?
 export function Library({items,category,query,privacy,actions,onBatch,onCategory,onQueryChange,readOnly=false,cardOrientation='portrait',onCardOrientationChange,liveQuery,liveRevision=0,liveFacets,liveRoots,liveListFolders,liveListSeries,liveLoadSeriesDetail,onOpenRecycleRecords,onOpenRecentRecycle,onCardOpenExternal,onCardRevealFile,onCardToggleWatched,onCardFileAction,onCardScrape}:{items:readonly Media[];category:string;query:string;privacy:boolean;actions:MediaActions;onBatch:(ids:string[],action:string,selectedMedia?:Media[])=>void;onCategory:(category:string)=>void;onQueryChange:(query:string)=>void;readOnly?:boolean;embedded?:boolean;cardOrientation?:'portrait'|'landscape';onCardOrientationChange?:(next:'portrait'|'landscape')=>void;liveQuery?:(params:LiveMediaQuery,signal:AbortSignal)=>Promise<{items:Media[];total:number;page:number;pages:number}>;liveRevision?:number;liveFacets?:LiveFacets;liveRoots?:readonly {id:number;path:string;available:boolean|null}[];liveListFolders?:(rootId:number,folder:string,signal:AbortSignal)=>Promise<{name:string;folder:string;count:number}[]>;liveListSeries?:(q:string,page:number,signal:AbortSignal)=>Promise<{items:{id:number;title:string;count:number;availableCount:number}[];total:number;page:number;pages:number}>;liveLoadSeriesDetail?:(seriesId:number,season:string|null,page:number,signal:AbortSignal)=>Promise<{id:number;title:string;items:Media[];seasons:{season:number|null;count:number}[];total:number;page:number;pages:number}>;onOpenRecycleRecords?:()=>void;onOpenRecentRecycle?:()=>void;onCardOpenExternal?:(m:Media)=>void;onCardRevealFile?:(m:Media)=>void;onCardToggleWatched?:(m:Media)=>void;onCardFileAction?:(m:Media)=>void;onCardScrape?:(m:Media)=>void}){
  const initial={layout:'poster',sort:'added',direction:'desc',mediaKind:'',resolution:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',rootId:undefined as number|undefined,folder:'',format:'',durationBand:'',recursive:true,page:1,size:185,filters:false,folders:false,selection:[] as string[],art:false};
  const [views,setViews]=useState<Record<string,typeof initial>>({});
+ const [storedPageSize,setStoredPageSize]=usePreference<number>('library-page-size',48);
+ const pageSize=([24,48,96] as const).includes(storedPageSize as 24|48|96)?storedPageSize:48;
  const [selectMode,setSelectMode]=useState(false);
  const [sizeMenuOpen,setSizeMenuOpen]=useState(false);
  const sizeMenuRef=useRef<HTMLDivElement>(null);
@@ -68,7 +71,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   const watchValue=(['watched','unwatched'] as const).find(w=>w===watch);
   setLiveLoading(true);
   void liveQuery({
-   page,page_size:48,sort:mappedSort,
+   page,page_size:pageSize,sort:mappedSort,
    ...(query.trim()?{q:query.trim()}:{}),
    ...(viewValue?{view:viewValue}:{}),
    ...(kindValue?{kind:kindValue}:{}),
@@ -88,10 +91,13 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    ...(rootId!==undefined?{root_id:rootId,folder,recursive}:{}),
   },controller.signal).then(res=>setLiveResult(res)).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setLiveLoading(false);});
   return ()=>controller.abort();
- },[liveQuery,liveRevision,category,query,mediaKind,status,genre,actor,maker,label,series,date,resolution,watch,format,durationBand,sort,direction,page,rootId,folder,recursive]);
+ },[liveQuery,liveRevision,category,query,mediaKind,status,genre,actor,maker,label,series,date,resolution,watch,format,durationBand,sort,direction,page,pageSize,rootId,folder,recursive]);
  const filtered=useMemo(()=>liveQuery?[]:orderCollection(items.filter(m=>(category==='all'||category==='recent'||category==='unmatched'&&m.metadataStatus!=='matched'||category==='favorites'&&m.favorite||category==='continue'&&m.progress>0&&!m.watched||category==='history'&&m.lastPlayed>0||m.mediaType===category)&&(!collection||!mediaKind||m.mediaType===mediaKind)&&(!query||[m.title,m.originalTitle,m.mediaType==='jav'?`${m.number} ${m.maker} ${m.seriesName}`:'',...m.cast.map(a=>a.name)].some(s=>s.toLowerCase().includes(query.toLowerCase())))&&(!genre||m.genres.includes(genre))&&(!watch||(watch==='watched'?m.watched:!m.watched))&&(!status||m.metadataStatus===status)&&(!folder||m.folder===folder||recursive&&m.folder.startsWith(folder+'/'))&&(!format||m.technical.container.toLowerCase()===format)&&(!durationBand||(durationBand==='short'?m.duration>0&&m.duration<=30:durationBand==='medium'?m.duration>30&&m.duration<=90:m.duration>90))&&(!actor||m.cast.some(a=>a.name===actor))&&(!maker||m.mediaType==='jav'&&m.maker===maker)&&(!label||m.mediaType==='jav'&&m.label===label)&&(!series||m.mediaType==='jav'&&m.seriesName===series)&&(!date||m.mediaType==='jav'&&m.releaseDate>=date)),sort,direction,resolution),[liveQuery,items,category,mediaKind,query,genre,watch,status,actor,maker,label,series,date,sort,direction,resolution,folder,format,durationBand,recursive]);
  const totalCount=liveQuery?(liveResult?.total??0):filtered.length;
- const pages=liveQuery?Math.max(1,liveResult?.pages??1):Math.max(1,Math.ceil(filtered.length/48)),current=Math.min(page,pages),visible=liveQuery?(liveResult?.items??[]):filtered.slice((current-1)*48,current*48),javItems=items.filter(m=>m.mediaType==='jav');
+ const pages=liveQuery?Math.max(1,liveResult?.pages??1):Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),visible=liveQuery?(liveResult?.items??[]):filtered.slice((current-1)*pageSize,current*pageSize),javItems=items.filter(m=>m.mediaType==='jav');
+ const [jumpTarget,setJumpTarget]=useState(String(current));
+ useLayoutEffect(()=>setJumpTarget(String(current)),[current]);
+ const goPage=(next:number)=>{const clamped=Math.min(pages,Math.max(1,next));if(clamped===current)return;update({page:clamped,selection:[]});window.scrollTo(0,0);};
  const selection=view.selection.filter(id=>visible.some(m=>m.id===id));
 
  const conditions=[['mediaKind','媒体类型',mediaLabels[mediaKind as keyof typeof mediaLabels]??''],['resolution','分辨率',resolutionOptions.find(([value])=>value===resolution)?.[1]??resolution],['genre','类型标签',genre],['watch','观看状态',watch==='watched'?'已看':watch?'未看':''],['status','元数据',({matched:'已匹配',unmatched:'未刮削',conflict:'多来源冲突',failed:'匹配失败'} as Record<string,string>)[status]??status],['actor','演员',actor],['maker','片商',maker],['label','厂牌',label],['series','系列',series],['date','发行日期起',date],['folder','目录',folder],['format','格式',format.toUpperCase()],['durationBand','时长',({short:'30 分钟以内',medium:'30–90 分钟',long:'90 分钟以上'} as Record<string,string>)[durationBand]??''],['recursive','目录范围',folder&&!recursive?'仅当前目录':'']] as const;
@@ -169,7 +175,25 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   <div className={`poster-grid ${layout==='compact'?'compact':''} ${cardOrientation==='landscape'?'landscape-grid':''}`} style={{'--card-size':`${layout==='compact'?140:size}px`} as React.CSSProperties}>{selectedSeries.items.map(m=><MediaCard key={m.id} media={m} landscape={cardOrientation==='landscape'} privacy={privacy} onOpen={()=>actions.open(m)} onPlay={()=>actions.play(m)} onFavorite={()=>actions.favorite(m)} onPlaylist={()=>actions.playlist(m)} moreItems={cardMoreItems(m)} onOpenExternal={onCardOpenExternal?()=>onCardOpenExternal(m):undefined}/>)}</div>
  </>:seriesGroups.length===0?<Empty title="暂无剧集分组"/>:<div className="live-series-grid">{seriesGroups.map(group=><button className="panel" key={group.id} onClick={()=>{setSelectedSeason(null);setSelectedSeries({id:group.id,title:group.title,items:[],seasons:[]});}}><h3>{group.title}</h3><p>{group.availableCount} / {group.count} 集可用</p></button>)}</div>):<>
   {visible.length===0&&!liveLoading?<Empty/>:layout==='list'?<div className={`table-wrap ${liveLoading?'is-loading':''}`}><table><thead><tr><th>{readOnly?'资料':'选择'}</th><th>作品 / 番号</th><th>类型</th><th>文件状态</th><th>来源</th><th>操作</th></tr></thead><tbody>{visible.map(m=><tr key={m.id}><td>{readOnly?<Badge>只读</Badge>:<input type="checkbox" aria-label={`选择 ${privacy&&m.mediaType==='jav'?'隐私作品':m.title}`} checked={selection.includes(m.id)} onChange={()=>update({selection:selection.includes(m.id)?selection.filter(id=>id!==m.id):[...selection,m.id]})}/>}</td><td><button className="text-button" onClick={()=>actions.open(m)}>{privacy&&m.mediaType==='jav'?'已隐藏作品':m.mediaType==='jav'?`${m.number} · ${m.title}`:m.title}</button></td><td>{mediaLabels[m.mediaType]}</td><td>{m.fileState}</td><td>{m.provider}</td><td><Button onClick={()=>readOnly?actions.open(m):actions.favorite(m)}>{readOnly?'查看资料':m.favorite?'取消收藏':'收藏'}</Button></td></tr>)}</tbody></table></div>:<div className={`poster-grid ${layout==='compact'?'compact':''} ${cardOrientation==='landscape'||(jav&&art)?'landscape-grid':''} ${liveLoading?'is-loading':''}`} style={{'--card-size':`${layout==='compact'?140:size}px`} as React.CSSProperties}>{visible.map(m=><MediaCard key={m.id} media={m} landscape={cardOrientation==='landscape'||(jav&&art)} privacy={privacy} selected={selection.includes(m.id)} selectMode={selectMode} readOnly={readOnly} onSelect={readOnly?undefined:()=>update({selection:selection.includes(m.id)?selection.filter(id=>id!==m.id):[...selection,m.id]})} onOpen={()=>actions.open(m)} onPlay={()=>actions.play(m)} onFavorite={()=>actions.favorite(m)} onPlaylist={()=>actions.playlist(m)} moreItems={cardMoreItems(m)} onOpenExternal={onCardOpenExternal?()=>onCardOpenExternal(m):undefined}/>)}</div>}
-  <div className="pagination"><span>每页 48 部</span><Button aria-label="上一页" disabled={current===1} onClick={()=>{update({page:current-1,selection:[]});window.scrollTo(0,0);}}><ChevronLeft size={16}/></Button><span>{current} / {pages}</span><Button aria-label="下一页" disabled={current===pages} onClick={()=>{update({page:current+1,selection:[]});window.scrollTo(0,0);}}><ChevronRight size={16}/></Button></div>
+  <nav className="pagination live-pagination" aria-label="媒体库分页">
+   <span className="pagination-summary">共 {totalCount.toLocaleString('zh-CN')} 个视频</span>
+   <div className="pagination-nav-buttons">
+    <Button aria-label="首页" title="首页" disabled={current<=1||liveLoading} onClick={()=>goPage(1)}><ChevronsLeft size={16}/></Button>
+    <Button aria-label="上一页" title="上一页" disabled={current<=1||liveLoading} onClick={()=>goPage(current-1)}><ChevronLeft size={16}/></Button>
+    <span className="pagination-position">第 {current} / {pages} 页</span>
+    <Button aria-label="下一页" title="下一页" disabled={current>=pages||liveLoading} onClick={()=>goPage(current+1)}><ChevronRight size={16}/></Button>
+    <Button aria-label="末页" title="末页" disabled={current>=pages||liveLoading} onClick={()=>goPage(pages)}><ChevronsRight size={16}/></Button>
+   </div>
+   <div className="pagination-tools">
+    <form className="pagination-jump-form" aria-label="跳转页面" onSubmit={e=>{e.preventDefault();if(!liveLoading&&/^\d+$/.test(jumpTarget))goPage(Number(jumpTarget));}}>
+     <input aria-label="跳转页码" type="number" min={1} max={pages} disabled={liveLoading} value={jumpTarget} onChange={e=>setJumpTarget(e.target.value)}/>
+     <Button aria-label="跳转" title="跳转" type="submit" disabled={liveLoading||!/^\d+$/.test(jumpTarget)}><ArrowRight size={15}/></Button>
+    </form>
+    <select aria-label="每页数量" value={pageSize} disabled={liveLoading} onChange={e=>{setStoredPageSize(Number(e.target.value));update({page:1,selection:[]});window.scrollTo(0,0);}}>
+     {[24,48,96].map(n=><option key={n} value={n}>每页 {n} 个</option>)}
+    </select>
+   </div>
+  </nav>
  </>}
  </section>;
 }
