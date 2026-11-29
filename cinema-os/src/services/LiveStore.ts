@@ -5,7 +5,7 @@ import type {Playlist} from '../pages/Playlists';
 
 export type LiveRoot={id:number;path:string;available:boolean|null};
 
-export function useLiveStore(enabled:boolean,autoNext=false){
+export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const [ready,setReady]=useState(false);
  const [error,setError]=useState('');
  const [revision,setRevision]=useState(0);
@@ -27,13 +27,15 @@ export function useLiveStore(enabled:boolean,autoNext=false){
  const playQueueRef=useRef<Media[]>([]);
  const autoNextRef=useRef(autoNext);
  autoNextRef.current=autoNext;
+ const resumeRef=useRef(resume);
+ resumeRef.current=resume;
 
  const reload=useCallback(()=>setRevision(v=>v+1),[]);
 
  const launchPlay=useCallback(async(media:Media)=>{
   const native=media.nativeData;if(!native||playBusy.current)return;
   playBusy.current=true;
-  const start=!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
+  const start=resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
   try{
    if(playback?.session&&!playback.error)await closeLivePlayback(playback.session).catch(()=>{});
    setPlayback({mediaId:native.mediaId,title:media.title,phase:'starting'});

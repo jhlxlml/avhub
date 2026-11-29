@@ -2512,16 +2512,35 @@ def get_thumb(media_id: int, v: str | None = None, request: Request = None):
 @app.get("/thumbs/{media_id}/hd")
 def get_thumb_hd(media_id: int, v: str | None = None, request: Request = None):
     with read_connection() as db:
-        row = db.execute("SELECT path,duration,missing,custom_cover,updated_at FROM media WHERE id=?", (media_id,)).fetchone()
+        row = db.execute("SELECT path,duration,missing,custom_cover,updated_at,modified FROM media WHERE id=?", (media_id,)).fetchone()
     if not row:
         raise HTTPException(404, '视频不存在', headers={'Cache-Control':'no-store'})
     if row['custom_cover']:
         return get_thumb(media_id, v=v, request=request)
     hd_path = THUMBS / f"{media_id}.hd2.jpg"
-    if not valid_thumbnail(hd_path) and not row['missing'] and row['path'] and Path(row['path']).is_file():
+    legacy_hd = THUMBS / f"{media_id}.hd.jpg"
+    if legacy_hd.exists():
+        legacy_hd.unlink(missing_ok=True)
+    if row['missing']:
+        if hd_path.exists():
+            hd_path.unlink(missing_ok=True)
+        return get_thumb(media_id, v=v, request=request)
+    source_mtime = float(row['modified'] or 0)
+    hd_valid = valid_thumbnail(hd_path)
+    if hd_valid and source_mtime > 0:
+        try:
+            if hd_path.stat().st_mtime + 1 < source_mtime:
+                hd_valid = False
+        except OSError:
+            hd_valid = False
+    if not hd_valid and row['path'] and Path(row['path']).is_file():
         duration = float(row['duration'] or 0)
         seek = max(0, min(duration * .12, 60, max(0, duration - .05))) if duration > 0 else 0
         try:
+            existing_hd = sorted(THUMBS.glob('*.hd2.jpg'), key=lambda p: p.stat().st_mtime if p.exists() else 0)
+            for stale in existing_hd[:-199]:
+                if stale != hd_path:
+                    stale.unlink(missing_ok=True)
             handle, name = tempfile.mkstemp(prefix=f'{media_id}-hd-', suffix='.jpg', dir=THUMBS)
             os.close(handle)
             temp = Path(name)
@@ -2530,12 +2549,13 @@ def get_thumb_hd(media_id: int, v: str | None = None, request: Request = None):
                 scan_process(cmd, 15, None)
                 if valid_thumbnail(temp):
                     temp.replace(hd_path)
+                    hd_valid = True
             finally:
                 if temp.exists():
                     temp.unlink(missing_ok=True)
         except Exception:
             pass
-    if valid_thumbnail(hd_path):
+    if hd_valid and valid_thumbnail(hd_path):
         with artwork_readers.lock:
             try:
                 info = hd_path.stat()
