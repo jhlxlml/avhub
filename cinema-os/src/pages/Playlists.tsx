@@ -107,7 +107,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
   };
   return <section className="pl-inline-page">
    <div className="pl-page-header">
-    <div className="pl-header-meta"><span className="pl-library-count">{lists.length} 个片单 · 仅保存在本机</span></div>
+    <div className="pl-header-meta"><span className="pl-library-count">{lists.length} 个片单</span></div>
     <form className="pl-create-form" onSubmit={event=>{event.preventDefault();const n=createName.trim();if(!n)return;void liveOps.create(n).then(()=>{setCreateName('');setQuery('');setPage(1);}).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'创建片单失败'));}}>
      <input aria-label="播放列表名称" maxLength={80} placeholder="新建片单…" value={createName} onChange={e=>setCreateName(e.target.value)}/>
      <Button className="primary" type="submit" disabled={!createName.trim()}><Plus size={15}/>新建片单</Button>
@@ -120,7 +120,6 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
     <aside className="pl-summary-card" aria-label="片单信息">
      <LivePlaylistCover media={coverMedia} privateImage={Boolean(coverMedia&&privacy&&coverMedia.mediaType==='jav')} count={selected.ids.length}/>
      <div className="pl-summary-heading">
-      <span className="pl-eyebrow"><ShieldCheck size={13}/>本地播放列表</span>
       {editingName?<form className="pl-inline-rename" onSubmit={e=>{e.preventDefault();const n=name.trim();if(!n)return;void liveOps.rename(Number(selected.id),n).then(()=>setEditingName(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'重命名失败'));}}>
        <input aria-label="片单名称" maxLength={80} autoFocus value={name} onChange={e=>setName(e.target.value)}/>
        <div className="actions"><Button className="primary" type="submit" disabled={!name.trim()}>保存</Button><Button type="button" onClick={()=>setEditingName(false)}>取消</Button></div>
@@ -134,7 +133,6 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
       <Button aria-label="重命名片单" onClick={()=>{setName(selected.name);setEditingName(true);setConfirmDelete(false);}}><SquarePen size={14}/>重命名</Button>
       {!confirmDelete?<Button className="danger-ghost" aria-label="删除片单" onClick={()=>setConfirmDelete(true)}><Trash2 size={14}/>删除列表</Button>:<><Button className="danger" onClick={()=>{void liveOps.remove(Number(selected.id)).then(()=>setConfirmDelete(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'删除片单失败'));}}>确认删除</Button><Button onClick={()=>setConfirmDelete(false)}>取消</Button></>}
      </div>
-     <p className="pl-summary-note"><ShieldCheck size={14}/>片单操作仅修改列表顺序与引用，不改变原视频文件。</p>
     </aside>
     <section className="pl-videos-panel" aria-label="片单视频">
      <div className="pl-videos-toolbar">

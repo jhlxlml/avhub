@@ -144,7 +144,6 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
       <div className="cover-size-heading"><span>封面大小</span><strong>{coverSizePresets.reduce((best,p)=>Math.abs(p.value-size)<Math.abs(best.value-size)?p:best,coverSizePresets[1]).label}</strong></div>
       <input aria-label="卡片大小" type="range" min="160" max="300" step="20" value={Math.max(160,Math.min(300,size))} onChange={e=>update({size:Number(e.target.value)})}/>
       <div className="cover-size-presets">{coverSizePresets.map(p=><button type="button" key={p.label} aria-pressed={Math.abs(size-p.value)<=15} onClick={()=>update({size:p.value})}>{p.label}</button>)}</div>
-      <small>仅调整封面墙布局，不改变每页数量和视频画质。</small>
      </div>}
     </div>
     {onCardOrientationChange&&<Button className="live-icon-btn" aria-label="切换横竖封面" title={cardOrientation==='landscape'?'当前：横版 16:9（点击切换为竖版）':'当前：竖版 2:3（点击切换为横版）'} aria-pressed={cardOrientation==='landscape'} onClick={()=>onCardOrientationChange(cardOrientation==='landscape'?'portrait':'landscape')}>{cardOrientation==='landscape'?<RectangleHorizontal size={16}/>:<RectangleVertical size={16}/>}</Button>}
