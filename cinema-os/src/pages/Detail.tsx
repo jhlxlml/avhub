@@ -39,7 +39,7 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onS
    if(!cancelled)setMatchedRecord(matched);
    if(!matched?.assets?.length)return;
    const loaded=(await Promise.all(matched.assets.map(async asset=>{
-    const img=await window.cinemaScraper!.command({op:'image',id:matched.id,assetId:asset.id}).catch(()=>null) as {dataUrl?:unknown}|null;
+    const img=await window.cinemaScraper!.command({op:'image',id:matched.id,assetId:asset.id,optional:true}).catch(()=>null) as {dataUrl?:unknown}|null;
     if(!img||typeof img.dataUrl!=='string'||!img.dataUrl.startsWith('data:image/'))return null;
     const label=asset.variant==='original'?'完整封面':asset.variant==='thumbnail'?'来源缩略图':asset.role==='poster'?'海报':asset.role==='backdrop'?'横幅':'剧照';
     return {src:img.dataUrl,label,cover:asset.role==='poster'||asset.role==='backdrop'||asset.variant==='original'};

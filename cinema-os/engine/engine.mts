@@ -235,7 +235,9 @@ export class ScraperEngine{
    return {id:this.enqueue({kind:'images',provider:record.sources.at(-1)!.provider,mediaType:record.mediaType,query:'',recordId:id,recordRevision:expected,...(imageAssetIds?{imageAssetIds}:{})})};
   }
   if(op==='image'){
-   const record=this.state.records.find(record=>record.id===string(input.id,100)),asset=record?.assets.find(asset=>asset.id===string(input.assetId,100));if(!asset)throw new Error('图片记录不存在');return {dataUrl:this.cache.read(asset.url)};
+   const record=this.state.records.find(record=>record.id===string(input.id,100)),asset=record?.assets.find(asset=>asset.id===string(input.assetId,100));if(!asset)throw new Error('图片记录不存在');
+   if(input.optional===true&&!this.cache.has(asset.url))return {dataUrl:''};
+   return {dataUrl:this.cache.read(asset.url)};
   }
   if(op==='cache-asset'){
    const record=this.state.records.find(record=>record.id===string(input.id,100)),asset=record?.assets.find(asset=>asset.id===string(input.assetId,100));if(!asset)throw new Error('图片记录不存在');
