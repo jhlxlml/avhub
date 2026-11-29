@@ -4790,8 +4790,13 @@ button.tag-chip.tag-chip-link:hover {
 
 /* Sidebar Polish (1-5) */
 .sidebar {
+  padding-top: clamp(14px, 1.8vh, 20px);
+  padding-bottom: 14px;
   border-right: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
   transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), padding 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.brand {
+  margin-bottom: clamp(12px, 1.6vh, 18px);
 }
 [data-reduced="true"] .sidebar {
   transition: none;
@@ -4872,7 +4877,7 @@ button.tag-chip.tag-chip-link:hover {
 
 /* Collapsed sidebar viewport-adaptive rhythm & group dividers */
 .nav-collapsed .brand {
-  margin-bottom: clamp(14px, 2.4vh, 28px);
+  margin-bottom: clamp(10px, 1.4vh, 16px);
 }
 .nav-collapsed .sidebar nav button,
 .nav-collapsed .sidebar-bottom > button {
