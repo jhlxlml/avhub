@@ -113,7 +113,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=isObject(body)?JSON.stringify(body):undefined;
   }else if(method==='POST'&&url.pathname==='/api/storage/missing-artwork/cleanup'&&url.search===''){
    payload=isObject(body)?JSON.stringify(body):undefined;
-  }else if(method==='PUT'&&url.pathname==='/api/preferences'&&url.search===''){
+  }else if((method==='PUT'||method==='PATCH')&&url.pathname==='/api/preferences'&&url.search===''){
    if(!isObject(body))throw new Error('偏好设置参数无效');
    payload=JSON.stringify(body);
   }else if(method==='POST'&&/^\/api\/thumbnails\/(pause|resume)$/.test(url.pathname)&&url.search===''&&body===undefined){

@@ -18,7 +18,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  const [thumbStatus,setThumbStatus]=useState<Record<string,unknown>|null>(null);
  const [failedThumbs,setFailedThumbs]=useState<{id:number;title:string;reason:string}[]>([]);
  const [diagnostics,setDiagnostics]=useState<Record<string,unknown>|null>(null);
- const [serverPrefs,setServerPrefs]=useState<{mouseSeek:boolean;mouseSeekSeconds:number;loaded:boolean}>({mouseSeek:false,mouseSeekSeconds:10,loaded:false});
+ const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;loaded:boolean}>({mouseSeekSeconds:5,loaded:false});
  const [panelTick,setPanelTick]=useState(0);
 
  useEffect(()=>{
@@ -38,29 +38,28 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
     setFailedThumbs(list.flatMap(item=>{
      if(!item||typeof item!=='object'||Array.isArray(item))return [];
      const r=item as Record<string,unknown>;
-     const id=typeof r.id==='number'?r.id:0;
-     return id>0?[{id,title:typeof r.title==='string'&&r.title?r.title:`视频 #${id}`,reason:typeof r.last_error==='string'?r.last_error:typeof r.reason==='string'?r.reason:'抽帧失败'}]:[];
+     const id=typeof r.media_id==='number'?r.media_id:typeof r.id==='number'?r.id:0;
+     return id>0?[{id,title:typeof r.title==='string'&&r.title?r.title:`视频 #${id}`,reason:typeof r.last_error==='string'&&r.last_error?r.last_error:typeof r.reason==='string'?r.reason:'抽帧失败'}]:[];
     }));
    }).catch(()=>{});
   }else if(group==='诊断与关于'){
    void getLiveDiagnostics(controller.signal).then(setDiagnostics).catch(()=>{});
   }else if(group==='播放'){
    void getLivePreferences(controller.signal).then(raw=>{
-    setServerPrefs({
-     mouseSeek:Boolean(raw.mouse_seek_enabled),
-     mouseSeekSeconds:typeof raw.mouse_seek_seconds==='number'&&Number.isFinite(raw.mouse_seek_seconds)?raw.mouse_seek_seconds:10,
-     loaded:true,
-    });
+    const vals=raw.values&&typeof raw.values==='object'&&!Array.isArray(raw.values)?raw.values as Record<string,unknown>:{};
+    const sec=typeof vals.mouseSeekSeconds==='number'&&Number.isFinite(vals.mouseSeekSeconds)?vals.mouseSeekSeconds:5;
+    setServerPrefs({mouseSeekSeconds:sec,loaded:true});
    }).catch(()=>{});
   }
   return ()=>controller.abort();
  },[liveMode,group,panelTick]);
 
- const saveMouseSeek=async(enabled:boolean,seconds:number)=>{
+ const saveMouseSeek=async(seconds:number)=>{
+  const clamped=Math.max(1,Math.min(120,Math.round(seconds)));
   setLiveBusy(true);
   try{
-   await saveLivePreferences({mouse_seek_enabled:enabled,mouse_seek_seconds:Math.max(1,Math.min(120,seconds))});
-   setServerPrefs({mouseSeek:enabled,mouseSeekSeconds:seconds,loaded:true});
+   await saveLivePreferences({mouseSeekSeconds:clamped});
+   setServerPrefs({mouseSeekSeconds:clamped,loaded:true});
    notify('播放偏好已保存到本地服务。');
   }catch(err){notify(err instanceof Error?err.message:'保存播放偏好失败');}
   finally{setLiveBusy(false);}
@@ -98,8 +97,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
   <div className="setting-row"><div><h3>{liveMode?'自动播放下一集':'模拟自动下一部'}</h3><p>{liveMode?'剧集播完后自动切换到下一集。':'计时结束后按队列切换；不启动真实播放。'}</p></div><input aria-label={liveMode?'自动播放下一集':'模拟自动下一部'} type="checkbox" checked={playback.autoNext} onChange={event=>playback.setAutoNext(event.target.checked)}/></div>
   <div className="setting-row"><div><h3>继续上次进度</h3><p>{liveMode?'下次打开自动从上次位置继续播放':'演示偏好'}</p></div><input aria-label="继续上次进度" type="checkbox" checked={playback.resume} onChange={e=>playback.setResume(e.target.checked)}/></div>
   {liveMode&&serverPrefs.loaded&&<>
-   <div className="setting-row"><div><h3>鼠标侧键跳播</h3><p>同步到 AVHub 本地播放偏好。</p></div><input aria-label="鼠标侧键跳播" type="checkbox" disabled={liveBusy} checked={serverPrefs.mouseSeek} onChange={e=>void saveMouseSeek(e.target.checked,serverPrefs.mouseSeekSeconds)}/></div>
-   <div className="setting-row"><div><h3>侧键跳播步长（秒）</h3><p>1–120 秒</p></div><div className="actions"><input aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||10}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeek,serverPrefs.mouseSeekSeconds)}>保存步长</Button></div></div>
+   <div className="setting-row"><div><h3>鼠标侧键跳播步长（秒）</h3><p>同步到 AVHub 本地播放偏好（1–120 秒）。</p></div><div className="actions"><input aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||5}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeekSeconds)}>保存步长</Button></div></div>
   </>}
   {!liveMode&&<><div className="setting-row"><div><h3>鼠标侧键跳播模拟</h3><p>在模拟视频区域使用侧键改变演示进度。</p></div><input aria-label="鼠标侧键跳播模拟" type="checkbox" checked={playback.mouseSeek} onChange={event=>playback.setMouseSeek(event.target.checked)}/></div><label>截图目录标签<input aria-label="截图目录标签" maxLength={200} value={playback.screenshotFolder} onChange={event=>playback.setScreenshotFolder(event.target.value)}/></label></>}
   <label>播放质量策略<select value={quality} onChange={e=>setQuality(e.target.value)}><option value="original">原始质量 · 禁止有损转换</option><option value="compatibility" disabled>有损兼容播放 · 尚未接入，需单独确认</option></select></label>
@@ -112,17 +110,25 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  {group==='图片处理'&&<><Notice>示例图片包含原创 SVG 与生成的场景图片。只读快照可展示用户明确选择的本地图片；裁切、翻译、图片下载后端尚未接入。</Notice><p>完整封面、竖版海报、横幅与剧照拥有独立字段，不用裁切海报替代原图存档。</p></>}
  {group==='存储与缓存'&&<>{liveMode?<>
   {dataLoc&&<div className="setting-row"><div><h3>应用数据目录</h3><p>{dataLoc.current}</p></div><Button onClick={()=>void runLiveAppCommand('data-folder').catch(err=>notify(err instanceof Error?err.message:'无法打开数据目录'))}>打开数据目录</Button></div>}
-  {storageInfo?<dl className="facts">
-   <div><dt>数据库体积</dt><dd>{formatBytes(storageInfo.database_bytes)}</dd></div>
-   <div><dt>缩略图缓存</dt><dd>{formatBytes(storageInfo.thumbnails_bytes)}</dd></div>
-   <div><dt>自定义封面</dt><dd>{formatBytes(storageInfo.covers_bytes)}</dd></div>
-   <div><dt>转封装缓存</dt><dd>{formatBytes(storageInfo.remux_bytes)}</dd></div>
-   <div><dt>可用磁盘空间</dt><dd>{formatBytes(storageInfo.free_bytes)}</dd></div>
-  </dl>:<Notice>正在读取存储统计…</Notice>}
-  <div className="actions">
-   <Button className="primary" disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{await cleanupLiveStorage({});notify('已安全清理过期与可回收缓存（保留原视频与活跃读取）。');setPanelTick(t=>t+1);}catch(err){notify(err instanceof Error?err.message:'清理缓存失败');}finally{setLiveBusy(false);}}}>清理可回收缓存</Button>
-   <Button disabled={liveBusy} onClick={()=>setPanelTick(t=>t+1)}>刷新统计</Button>
-  </div>
+  {storageInfo?(()=>{
+   const cats=(storageInfo.categories&&typeof storageInfo.categories==='object'&&!Array.isArray(storageInfo.categories)?storageInfo.categories:{}) as Record<string,{bytes?:number;files?:number}>;
+   const cleanup=(storageInfo.cleanup&&typeof storageInfo.cleanup==='object'&&!Array.isArray(storageInfo.cleanup)?storageInfo.cleanup:null) as {files?:number;bytes?:number;token?:string;rollback_days?:number|null;protected_note?:string}|null;
+   return <>
+    <dl className="facts">
+     <div><dt>应用数据合计</dt><dd>{formatBytes(storageInfo.total_bytes)}</dd></div>
+     <div><dt>媒体库数据库</dt><dd>{formatBytes(cats.database?.bytes)}</dd></div>
+     <div><dt>视频缩略图</dt><dd>{formatBytes(cats.thumbnails?.bytes)}</dd></div>
+     <div><dt>手动封面</dt><dd>{formatBytes(cats.covers?.bytes)}</dd></div>
+     <div><dt>无损播放副本</dt><dd>{formatBytes(cats['native-cache']?.bytes)}</dd></div>
+     <div><dt>备份与暂存</dt><dd>{formatBytes(cats.backups?.bytes)}</dd></div>
+    </dl>
+    {cleanup&&<p>可安全清理 {cleanup.files??0} 个应用文件（约 {formatBytes(cleanup.bytes)}）{cleanup.protected_note?` · ${cleanup.protected_note}`:''}</p>}
+    <div className="actions">
+     <Button className="primary" disabled={liveBusy||!cleanup?.token||!cleanup?.files} onClick={async()=>{if(!cleanup?.token)return;setLiveBusy(true);try{const res=await cleanupLiveStorage({token:cleanup.token,rollback_days:cleanup.rollback_days??null});notify(`已清理 ${Number(res.removed??0)} 个文件，释放约 ${formatBytes(res.freed_bytes)}。`);setPanelTick(t=>t+1);}catch(err){notify(err instanceof Error?err.message:'清理缓存失败');}finally{setLiveBusy(false);}}}>清理可回收缓存</Button>
+     <Button disabled={liveBusy} onClick={()=>setPanelTick(t=>t+1)}>刷新统计</Button>
+    </div>
+   </>;
+  })():<Notice>正在读取存储统计…</Notice>}
   <Notice>所有衍生缓存归属应用数据目录，清理过程受活跃读取与播放保护，不会触碰原始视频文件。</Notice>
  </>:<><label>模拟缓存容量 · {capacity} MB<input type="range" min="512" max="8192" step="512" value={capacity} onChange={e=>setCapacity(Number(e.target.value))}/></label><Notice>演示容量设置，不读取磁盘。实际清理须由具有缓存归属与活跃读取保护的服务执行。</Notice></>}</>}
  {group==='快捷键'&&<dl className="facts"><div><dt>搜索</dt><dd>Ctrl / Cmd + K</dd></div><div><dt>关闭对话框</dt><dd>Escape</dd></div><div><dt>模拟播放 / 暂停</dt><dd>Space（非表单控件）</dd></div><div><dt>模拟跳播</dt><dd>← / →</dd></div><div><dt>键盘导航</dt><dd>Tab / Shift + Tab</dd></div></dl>}
@@ -139,12 +145,19 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
    <Button onClick={()=>void runLiveAppCommand('project-page').catch(err=>notify(err instanceof Error?err.message:'无法打开项目主页'))}>打开项目主页</Button>
    <Button onClick={()=>setPanelTick(t=>t+1)}>刷新诊断</Button>
   </div>}
-  {liveMode&&(diagnostics?<dl className="facts">
-   <div><dt>应用版本</dt><dd>{String(diagnostics.version??'未知')}</dd></div>
-   <div><dt>构建标识</dt><dd>{String(diagnostics.build_id??'未知')}</dd></div>
-   <div><dt>媒体总数</dt><dd>{String((diagnostics.counts as Record<string,unknown>|undefined)?.media??diagnostics.media_count??'未知')}</dd></div>
-   <div><dt>FFmpeg</dt><dd>{String((diagnostics.tools as Record<string,unknown>|undefined)?.ffmpeg??diagnostics.ffmpeg??'已检测')}</dd></div>
-  </dl>:<Empty title="正在读取运行诊断"/>)}
+  {liveMode&&(diagnostics?(()=>{
+   const build=(diagnostics.build&&typeof diagnostics.build==='object'&&!Array.isArray(diagnostics.build)?diagnostics.build:{}) as Record<string,unknown>;
+   const tools=(diagnostics.tools&&typeof diagnostics.tools==='object'&&!Array.isArray(diagnostics.tools)?diagnostics.tools:{}) as Record<string,unknown>;
+   const pb=(diagnostics.playback&&typeof diagnostics.playback==='object'&&!Array.isArray(diagnostics.playback)?diagnostics.playback:{}) as Record<string,unknown>;
+   return <dl className="facts">
+    <div><dt>应用版本</dt><dd>{String(build.version??'未知')} · API {String(build.api_protocol??'-')}</dd></div>
+    <div><dt>服务构建</dt><dd>{String(build.build_id??'未知')}</dd></div>
+    <div><dt>运行模式</dt><dd>{String(diagnostics.mode??'未知')} · Python {String(diagnostics.python??'-')}</dd></div>
+    <div><dt>实际数据目录</dt><dd>{String(diagnostics.data_dir??'未知')}</dd></div>
+    <div><dt>FFmpeg / FFprobe</dt><dd>{String(tools.ffmpeg??'已检测')} / {String(tools.ffprobe??'已检测')}</dd></div>
+    <div><dt>临时播放缓存</dt><dd>{formatBytes(pb.cache_bytes)}</dd></div>
+   </dl>;
+  })():<Empty title="正在读取运行诊断"/>)}
   {!liveMode&&<Notice>C6 真实刮削与 C7 正式整合不在本轮范围。</Notice>}
  </>}
  <PreviewDesktopTools group={group} count={count}/></div></div></>;

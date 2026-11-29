@@ -66,7 +66,7 @@ function App(){
  useEffect(()=>{setHomeReady(true);},[]);
  const go=(page:string,id?:string)=>{if(page===route.page&&id===route.id)return;scrolls.current.set(`${route.page}:${route.id||''}`,window.scrollY);routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});setRoute({page,id});if(['all','jav','movie','series','anime','documentary','other','favorites','continue','history','recent','unmatched'].includes(page)){setLastLibrary(page);}requestAnimationFrame(()=>window.scrollTo(0,scrolls.current.get(`${page}:${id||''}`)||0));};
  const back=()=>{const prior=routeHistory.current.pop();setRoute(prior?.route||{page:'home'});if(prior)setLastLibrary(prior.library);requestAnimationFrame(()=>{window.scrollTo(0,prior?.scroll||0);const opener=route.id?document.querySelector<HTMLButtonElement>(`[data-media-id="${CSS.escape(route.id)}"] .card-title`):null;if(opener?.checkVisibility())opener.focus({preventScroll:true});});};
- const media=route.id?(liveMode?(live.items.find(item=>item.id===route.id)??(detailItem?.id===route.id?detailItem:undefined)):catalog.detail(route.id)):undefined;
+ const media=route.id?(liveMode?((detailItem?.id===route.id?detailItem:undefined)??live.items.find(item=>item.id===route.id)):catalog.detail(route.id)):undefined;
  const detailMediaId=liveMode&&route.page==='detail'&&route.id?.startsWith('live:media:')?Number(route.id.slice('live:media:'.length)):media?.nativeData?.mediaId;
  useEffect(()=>{
   if(!liveMode||route.page!=='detail'||!detailMediaId||!Number.isSafeInteger(detailMediaId))return;

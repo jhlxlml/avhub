@@ -341,7 +341,7 @@ export async function getLiveFailedThumbnails(signal:AbortSignal){return object(
 export async function retryLiveThumbnail(mediaId:number,frameTime?:number){return object(await mutateLive('POST',`/api/media/${mediaId}/thumbnail/retry`,frameTime!==undefined?{frame_time:frameTime}:{}));}
 export async function getLiveDiagnostics(signal:AbortSignal){return object(await readLive('/api/diagnostics',signal));}
 export async function getLivePreferences(signal:AbortSignal){return object(await readLive('/api/preferences',signal));}
-export async function saveLivePreferences(patch:Record<string,unknown>){return object(await mutateLive('PUT','/api/preferences',patch));}
+export async function saveLivePreferences(values:Record<string,unknown>){return object(await mutateLive('PATCH','/api/preferences',{values,updated_at:Date.now()}));}
 export async function getLiveRootStatuses(ids:number[],signal:AbortSignal){
  if(!ids.length)return {} as Record<number,boolean>;
  const raw=array(await readLive(`/api/roots/status?ids=${ids.join(',')}`,signal));
