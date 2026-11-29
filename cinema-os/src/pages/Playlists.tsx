@@ -1,5 +1,5 @@
 import {useState,type Dispatch,type SetStateAction} from 'react';
-import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight,ListVideo,Shuffle,SquarePen,ShieldCheck,List,Search,Check,ChevronUp,ChevronDown,X,Star,Film,ArrowUpRight} from 'lucide-react';
+import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight,ListVideo,Shuffle,SquarePen,ShieldCheck,List,Search,Check,ChevronUp,ChevronDown,X,Star,Film,ArrowUpRight,GripVertical} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
 import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
@@ -35,14 +35,14 @@ function LivePlaylistCoverImg({media,privateImage}:{media:Media;privateImage:boo
 function LivePlaylistCover({media,privateImage,count}:{media?:Media;privateImage:boolean;count:number}){
  return <div className="pl-hero-cover">{media?<LivePlaylistCoverImg media={media} privateImage={privateImage}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div>;
 }
-function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,onToggle,onPlay,onOpen,onMoveUp,onMoveDown,onRemove}:{media:Media;index:number;total:number;selecting:boolean;checked:boolean;privateImage:boolean;onToggle:()=>void;onPlay:()=>void;onOpen:()=>void;onMoveUp:()=>void;onMoveDown:()=>void;onRemove:()=>void}){
+function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,draggable,dragging,dragOver,onDragStart,onDragOver,onDrop,onDragEnd,onToggle,onPlay,onOpen,onMoveUp,onMoveDown,onRemove}:{media:Media;index:number;total:number;selecting:boolean;checked:boolean;privateImage:boolean;draggable?:boolean;dragging?:boolean;dragOver?:boolean;onDragStart?:()=>void;onDragOver?:(e:React.DragEvent)=>void;onDrop?:()=>void;onDragEnd?:()=>void;onToggle:()=>void;onPlay:()=>void;onOpen:()=>void;onMoveUp:()=>void;onMoveDown:()=>void;onRemove:()=>void}){
  const resolved=useLiveArtwork(media);
  const src=resolved.landscape||resolved.poster||resolved.backdrop;
  const dur=formatClock(media.nativeData?.durationSeconds??0);
  const res=resolutionTag(media.technical.resolution);
  const prog=formatClock(media.nativeData?.progressSeconds??0);
  const offline=media.fileState==='missing';
- return <li className={`pl-video-row ${offline?'is-offline':''}`} onContextMenu={e=>{
+ return <li className={`pl-video-row ${offline?'is-offline':''} ${dragging?'is-dragging':''} ${dragOver?'is-drag-over':''}`} draggable={draggable} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} onContextMenu={e=>{
   if(selecting)return;
   openContextMenu(e,[
    ...(!offline?[{label:'立即播放',icon:Play,onSelect:onPlay}]:[]),
@@ -52,6 +52,7 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,o
    {label:'从片单移除',icon:Trash2,danger:true,onSelect:onRemove,dividerBefore:true},
   ]);
  }}>
+  {draggable&&<span className="pl-drag-handle" aria-hidden="true" title="拖动调整顺序"><GripVertical size={15}/></span>}
   {selecting&&<input type="checkbox" className="pl-pick" aria-label={`选择片单作品 ${privateImage?'隐私作品':media.title}`} checked={checked} onChange={onToggle}/>}
   <button type="button" className="pl-item-main" disabled={offline} onClick={selecting?onToggle:onPlay}>
    <span className="pl-index">{index+1}</span>
@@ -85,7 +86,7 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,o
 export type Playlist={id:string;name:string;ids:string[]};
 export type LivePlaylistOps={create:(name:string)=>Promise<void>;rename:(id:number,name:string)=>Promise<void>;remove:(id:number)=>Promise<void>;removeItems:(id:number,mediaIds:number[])=>Promise<void>;reorder:(id:number,mediaIds:number[])=>Promise<void>;playQueue?:(items:Media[])=>void;onError?:(message:string)=>void};
 export function Playlists({lists,setLists,selectedId,onSelect,items,actions,privacy,liveOps}:{lists:Playlist[];setLists:Dispatch<SetStateAction<Playlist[]>>;selectedId:string;onSelect:(id:string)=>void;items:readonly Media[];actions:MediaActions;privacy:boolean;liveOps?:LivePlaylistOps}){
- const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null);
+ const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null),[dragId,setDragId]=useState<string|null>(null),[dragOverId,setDragOverId]=useState<string|null>(null);
  const selected=lists.find(list=>list.id===selectedId)??lists[0];
  const allSelectedMedia=selected?.ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?[m]:[];})??[];
  const filtered=allSelectedMedia.filter(media=>!query||[media.title,media.filename].some(value=>value.toLowerCase().includes(query.toLowerCase())));
@@ -146,7 +147,8 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
      {filtered.length===0?<Empty title={query?'片单中没有匹配的作品':'片单等待你的第一部作品'}>从任意视频卡片或详情页点击“加入片单”。</Empty>:<ol className="pl-video-list">
       {visible.map(media=>{
        const idx=selected.ids.indexOf(media.id);
-       return <LivePlaylistItemRow key={media.id} media={media} index={idx} total={selected.ids.length} selecting={selecting} checked={selection.includes(media.id)} privateImage={privacy&&media.mediaType==='jav'} onToggle={()=>setSelection(prev=>prev.includes(media.id)?prev.filter(id=>id!==media.id):[...prev,media.id])} onPlay={()=>{const rest=playable.slice(Math.max(0,playable.findIndex(m=>m.id===media.id)));if(liveOps.playQueue&&rest.length)liveOps.playQueue(rest);else actions.play(media);}} onOpen={()=>actions.open(media)} onMoveUp={()=>update(selected.ids.toSpliced(idx-1,2,selected.ids[idx],selected.ids[idx-1]))} onMoveDown={()=>update(selected.ids.toSpliced(idx,2,selected.ids[idx+1],selected.ids[idx]))} onRemove={()=>update(selected.ids.filter(id=>id!==media.id))}/>;
+       const canDrag=!selecting&&!query&&selected.ids.length>1;
+       return <LivePlaylistItemRow key={media.id} media={media} index={idx} total={selected.ids.length} selecting={selecting} checked={selection.includes(media.id)} privateImage={privacy&&media.mediaType==='jav'} draggable={canDrag} dragging={dragId===media.id} dragOver={dragOverId===media.id&&dragId!==media.id} onDragStart={()=>setDragId(media.id)} onDragOver={e=>{if(!canDrag||!dragId||dragId===media.id)return;e.preventDefault();setDragOverId(media.id);}} onDrop={()=>{if(!canDrag||!dragId||dragId===media.id)return;const from=selected.ids.indexOf(dragId),to=selected.ids.indexOf(media.id);setDragId(null);setDragOverId(null);if(from<0||to<0||from===to)return;const next=[...selected.ids];const [moved]=next.splice(from,1);next.splice(to,0,moved);update(next);}} onDragEnd={()=>{setDragId(null);setDragOverId(null);}} onToggle={()=>setSelection(prev=>prev.includes(media.id)?prev.filter(id=>id!==media.id):[...prev,media.id])} onPlay={()=>{const rest=playable.slice(Math.max(0,playable.findIndex(m=>m.id===media.id)));if(liveOps.playQueue&&rest.length)liveOps.playQueue(rest);else actions.play(media);}} onOpen={()=>actions.open(media)} onMoveUp={()=>update(selected.ids.toSpliced(idx-1,2,selected.ids[idx],selected.ids[idx-1]))} onMoveDown={()=>update(selected.ids.toSpliced(idx,2,selected.ids[idx+1],selected.ids[idx]))} onRemove={()=>update(selected.ids.filter(id=>id!==media.id))}/>;
       })}
      </ol>}
      {pages>1&&<div className="pagination"><span>{filtered.length} 部作品</span><Button aria-label="上一页片单" disabled={current===1} onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></Button><span>{current} / {pages}</span><Button aria-label="下一页片单" disabled={current===pages} onClick={()=>setPage(current+1)}><ChevronRight size={16}/></Button></div>}

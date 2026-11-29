@@ -34,6 +34,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [picked,setPicked]=useState<string[]>([]);
  const [recycleBusy,setRecycleBusy]=useState(false);
  const [stateFilter,setStateFilter]=useState<'all'|'missing'|'recycled'|'review'|'pending'>('all');
+ const [stateQuery,setStateQuery]=useState('');
  const [statePage,setStatePage]=useState(1);
  const [stateData,setStateData]=useState<{items:FileStateItem[];total:number;page:number;pages:number}>({items:[],total:0,page:1,pages:1});
  const [statePicked,setStatePicked]=useState<number[]>([]);
@@ -112,8 +113,10 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   return ()=>controller.abort();
  },[active,revision,stateRev,stateFilter,statePage]);
 
- const stateSelectable=stateData.items.filter(item=>item.status!=='pending');
- const stateChosen=stateData.items.filter(item=>statePicked.includes(item.id));
+ const stateNeedle=stateQuery.trim().toLowerCase();
+ const visibleStateItems=stateNeedle?stateData.items.filter(item=>item.title.toLowerCase().includes(stateNeedle)||item.path.toLowerCase().includes(stateNeedle)):stateData.items;
+ const stateSelectable=visibleStateItems.filter(item=>item.status!=='pending');
+ const stateChosen=visibleStateItems.filter(item=>statePicked.includes(item.id));
  const stateChosenRecheckable=stateChosen.filter(item=>!item.source_change_id&&!item.recycle_id&&item.status!=='pending');
  const stateChosenMissing=stateChosen.filter(item=>item.status==='missing'||(item.status==='recycled'&&!item.recycle_id));
 
@@ -217,10 +220,10 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
 
  return <section className="library-workspace">
   <div className="tabs management-tabs" role="tablist" aria-label="媒体管理分组">
-   <Button role="tab" aria-selected={tab==='roots'} aria-pressed={tab==='roots'} onClick={()=>setTab('roots')}>目录与权限 ({roots.length})</Button>
-   <Button role="tab" aria-selected={tab==='states'} aria-pressed={tab==='states'} onClick={()=>setTab('states')}>文件状态{stateData.total>0?` (${stateData.total})`:''}</Button>
-   <Button role="tab" aria-selected={tab==='recycle'} aria-pressed={tab==='recycle'} onClick={()=>setTab('recycle')}>回收记录{recycleData.total>0?` (${recycleData.total})`:''}</Button>
-   <Button role="tab" aria-selected={tab==='ops'} aria-pressed={tab==='ops'} onClick={()=>setTab('ops')}>操作日志{fileOps.length>0?` (${fileOps.length})`:''}</Button>
+   <Button role="tab" aria-selected={tab==='roots'} aria-pressed={tab==='roots'} onClick={()=>setTab('roots')}>目录与权限<span className="tab-count" aria-hidden="true">{roots.length}</span></Button>
+   <Button role="tab" aria-selected={tab==='states'} aria-pressed={tab==='states'} onClick={()=>setTab('states')}>文件状态{stateData.total>0&&<span className="tab-count is-amber" aria-hidden="true">{stateData.total}</span>}</Button>
+   <Button role="tab" aria-selected={tab==='recycle'} aria-pressed={tab==='recycle'} onClick={()=>setTab('recycle')}>回收记录{recycleData.total>0&&<span className="tab-count" aria-hidden="true">{recycleData.total}</span>}</Button>
+   <Button role="tab" aria-selected={tab==='ops'} aria-pressed={tab==='ops'} onClick={()=>setTab('ops')}>操作日志{fileOps.length>0&&<span className="tab-count" aria-hidden="true">{fileOps.length}</span>}</Button>
   </div>
   {tab==='roots'&&<>
   <SectionTitle title="媒体目录整理权限（默认只读）">
@@ -302,6 +305,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
 
   {tab==='states'&&<>
   <SectionTitle title={`文件状态管理${stateData.total?` (${stateData.total})`:''}`}>
+   <input aria-label="筛选文件路径" placeholder="按目录或文件名过滤本页…" value={stateQuery} onChange={e=>setStateQuery(e.target.value)}/>
    <select aria-label="文件状态筛选" value={stateFilter} onChange={e=>{setStateFilter(e.target.value as typeof stateFilter);setStatePage(1);setStatePicked([]);}}>
     <option value="all">全部异常状态</option>
     <option value="missing">文件缺失</option>
@@ -323,8 +327,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   </div>}
   {stateHint&&<Notice tone={stateHint.needsScan?'info':'error'}>{stateHint.text}{stateHint.needsScan&&<Button className="primary" disabled={scanBusy} onClick={()=>{setStateHint(null);void onStartScan().catch(err=>notify(err instanceof Error?err.message:'启动扫描失败'));}}>立即重新扫描目录</Button>}<Button onClick={()=>setStateHint(null)}>关闭提示</Button></Notice>}
   {confirmForgetIds.length>0&&<Notice tone="error">确认从媒体库移除这 {confirmForgetIds.length} 条缺失索引记录？不会删除磁盘文件；文件恢复后重新扫描将作为新记录收录。<Button className="danger" disabled={stateBusy} onClick={()=>void runStateBatch(confirmForgetIds,'forget')}>确认移除记录</Button><Button disabled={stateBusy} onClick={()=>setConfirmForgetIds([])}>取消</Button></Notice>}
-  {!stateData.items.length?<Empty title="暂无异常文件状态">所有已索引的视频文件均正常在位。</Empty>:<div className="live-series-grid">
-   {stateData.items.map(item=>{
+  {!visibleStateItems.length?<Empty title={stateData.items.length?'当前筛选无匹配记录':'暂无异常文件状态'}>{stateData.items.length?'请调整目录或文件名筛选词。':'所有已索引的视频文件均正常在位。'}</Empty>:<div className="live-series-grid">
+   {visibleStateItems.map(item=>{
     const disabled=stateBusy||item.status==='pending';
     return <article className="panel" key={item.id}>
      <div className="section-heading">

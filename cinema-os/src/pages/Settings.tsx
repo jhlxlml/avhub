@@ -11,7 +11,7 @@ const formatBytes=(bytes:unknown)=>typeof bytes==='number'&&Number.isFinite(byte
 
 export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckUpdates,playback,homePinned,onHomeUnpin,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
  const groups=liveMode?liveGroups:previewGroups;
- const [group,setGroup]=useState(groups[0]),[capacity,setCapacity]=useState(2048),[proxy,setProxy]=useState(''),[savedProxy,setSavedProxy]=useState(''),[quality,setQuality]=useState('original');
+ const [group,setGroup]=useState(groups[0]),[groupFilter,setGroupFilter]=useState(''),[capacity,setCapacity]=useState(2048),[proxy,setProxy]=useState(''),[savedProxy,setSavedProxy]=useState(''),[quality,setQuality]=useState('original');
  const [liveBusy,setLiveBusy]=useState(false);
  const [dataLoc,setDataLoc]=useState<{current:string;default:string;next:string;locked:boolean}|null>(null);
  const [storageInfo,setStorageInfo]=useState<Record<string,unknown>|null>(null);
@@ -77,7 +77,10 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
   await saveLivePlaybackPref({mouseSeekSeconds:clamped},{mouseSeekSeconds:clamped});
  };
 
- return <><div className="settings-layout"><nav aria-label="设置分组">{groups.map(g=><button key={g} className={group===g?'active':''} onClick={()=>setGroup(g)}>{g}</button>)}</nav><div className="settings-content"><SectionTitle title={group}/>
+ const groupKeywords:Record<string,string>={'通用与外观':'主题 暗黑 亮色 动画 隐私 语言','首页':'轮播 精选 过渡 悬停 固定','播放':'连播 跳播 截图 侧键 mpv 进度 画质','字幕':'字号 颜色 背景 样式','快捷键':'键盘 旋转 缩放 截图','媒体库与封面':'抽帧 失败 重试 缩略图','存储与缓存':'数据目录 缓存 清理 空间','数据备份':'导出 恢复 备份','诊断与关于':'版本 更新 日志 诊断'};
+ const visibleGroups=groupFilter.trim()?groups.filter(g=>g.includes(groupFilter.trim())||(groupKeywords[g]??'').toLowerCase().includes(groupFilter.trim().toLowerCase())):groups;
+
+ return <><div className="settings-layout"><nav aria-label="设置分组"><input className="settings-search" aria-label="筛选设置分组" placeholder="筛选设置…" value={groupFilter} onChange={e=>setGroupFilter(e.target.value)}/>{visibleGroups.map(g=><button key={g} className={group===g?'active':''} onClick={()=>setGroup(g)}>{g}</button>)}</nav><div className="settings-content"><SectionTitle title={group}/>
  {(group==='通用'||group==='通用与外观')&&<>
   <div className="setting-row"><div><h3>{liveMode?'本地实时媒体库':'独立预览环境'}</h3><p>{liveMode?'已连接本地 AVHub 服务，媒体与播放偏好实时保存。':'偏好只保存在 cinema-os-v2 命名空间。'}</p></div><Badge tone="green">{liveMode?'LIVE':'PREVIEW'}</Badge></div>
   <div className="setting-row"><div><h3>界面语言</h3><p>中文优先排版</p></div><span>简体中文</span></div>
