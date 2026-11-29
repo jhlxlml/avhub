@@ -33,13 +33,19 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [picked,setPicked]=useState<string[]>([]);
  const [recycleBusy,setRecycleBusy]=useState(false);
  const [stateFilter,setStateFilter]=useState<'all'|'missing'|'recycled'|'review'|'pending'>('all');
- const [fileStates,setFileStates]=useState<FileStateItem[]>([]);
+ const [statePage,setStatePage]=useState(1);
+ const [stateData,setStateData]=useState<{items:FileStateItem[];total:number;page:number;pages:number}>({items:[],total:0,page:1,pages:1});
+ const [statePicked,setStatePicked]=useState<number[]>([]);
+ const [stateBusy,setStateBusy]=useState(false);
+ const [confirmForgetIds,setConfirmForgetIds]=useState<number[]>([]);
+ const [stateRev,setStateRev]=useState(0);
  const [sourceChanges,setSourceChanges]=useState<SourceChangeItem[]>([]);
  const [fileOps,setFileOps]=useState<FileOpItem[]>([]);
  const [confirmDeleteIds,setConfirmDeleteIds]=useState<string[]>([]);
 
  const scanBusy=Boolean(scan&&['discovering','scanning','cancelling','running'].includes(scan.status));
- const refreshAll=()=>{setRecycleRefresh(true);setLocalRev(v=>v+1);};
+ const refreshAll=()=>{setRecycleRefresh(true);setLocalRev(v=>v+1);setStateRev(v=>v+1);};
+ const refreshStates=()=>setStateRev(v=>v+1);
 
  useEffect(()=>{
   if(!active)return;
@@ -58,16 +64,6 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     }):[];
     setRecycleData({items,total:typeof res.total==='number'?res.total:items.length,page:typeof res.page==='number'?res.page:1,pages:typeof res.pages==='number'?res.pages:1});
     setPicked(prev=>prev.filter(id=>items.some(i=>i.id===id)));
-   }).catch(()=>{}),
-   getLiveFileStates(stateFilter,controller.signal,1).then(res=>{
-    const items=Array.isArray(res.items)?res.items.flatMap(entry=>{
-     if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
-     const r=entry as Record<string,unknown>;
-     const id=typeof r.id==='number'?r.id:0;
-     if(!id)return [];
-     return [{id,title:typeof r.title==='string'&&r.title?r.title:typeof r.name==='string'?r.name:`#${id}`,path:typeof r.path==='string'?r.path:'',status:typeof r.status==='string'?r.status:'missing',source_change_id:typeof r.source_change_id==='string'?r.source_change_id:null,recycle_id:typeof r.recycle_id==='string'?r.recycle_id:null}];
-    }):[];
-    setFileStates(items);
    }).catch(()=>{}),
    getLiveSourceChanges(controller.signal,1).then(res=>{
     const items=Array.isArray(res.items)?res.items.flatMap(entry=>{
@@ -91,7 +87,70 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    }).catch(()=>{}),
   ]);
   return ()=>controller.abort();
- },[active,revision,localRev,roots.length,recyclePage,recycleQuery,stateFilter]);
+ },[active,revision,localRev,roots.length,recyclePage,recycleQuery]);
+
+ useEffect(()=>{
+  if(!active)return;
+  const controller=new AbortController();
+  void getLiveFileStates(stateFilter,controller.signal,statePage).then(res=>{
+   if(controller.signal.aborted)return;
+   const items=Array.isArray(res.items)?res.items.flatMap(entry=>{
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+    const r=entry as Record<string,unknown>;
+    const id=typeof r.id==='number'?r.id:0;
+    if(!id)return [];
+    return [{id,title:typeof r.title==='string'&&r.title?r.title:typeof r.name==='string'?r.name:`#${id}`,path:typeof r.path==='string'?r.path:'',status:typeof r.status==='string'?r.status:'missing',source_change_id:typeof r.source_change_id==='string'?r.source_change_id:null,recycle_id:typeof r.recycle_id==='string'?r.recycle_id:null}];
+   }):[];
+   const pages=typeof res.pages==='number'?Math.max(1,res.pages):1;
+   const total=typeof res.total==='number'?res.total:items.length;
+   setStateData({items,total,page:typeof res.page==='number'?res.page:statePage,pages});
+   setStatePicked(prev=>prev.filter(id=>items.some(i=>i.id===id)));
+   if(statePage>pages)setStatePage(pages);
+  }).catch(()=>{});
+  return ()=>controller.abort();
+ },[active,revision,stateRev,stateFilter,statePage]);
+
+ const stateSelectable=stateData.items.filter(item=>item.status!=='pending');
+ const stateChosen=stateData.items.filter(item=>statePicked.includes(item.id));
+ const stateChosenRecheckable=stateChosen.filter(item=>!item.source_change_id&&!item.recycle_id&&item.status!=='pending');
+ const stateChosenMissing=stateChosen.filter(item=>item.status==='missing');
+
+ const runStateBatch=async(ids:number[],action:'recheck'|'forget')=>{
+  if(!ids.length||stateBusy)return;
+  setStateBusy(true);
+  let okCount=0,restoredCount=0;
+  const removedIds:number[]=[];
+  const errors:string[]=[];
+  try{
+   for(const id of ids){
+    try{
+     const res=await fileOpLive({action,id});
+     if(res&&res.ok===true){
+      okCount++;
+      if(action==='forget')removedIds.push(id);
+      else if(res.restored)restoredCount++;
+     }
+    }catch(err){
+     errors.push(err instanceof Error?err.message:'操作失败');
+    }
+   }
+   if(removedIds.length){
+    setStateData(prev=>({...prev,items:prev.items.filter(i=>!removedIds.includes(i.id)),total:Math.max(0,prev.total-removedIds.length)}));
+   }
+   setConfirmForgetIds([]);
+   setStatePicked(prev=>prev.filter(id=>!removedIds.includes(id)));
+   refreshStates();
+   onReload();
+   if(errors.length&&!okCount)notify(`操作失败：${errors[0]}`);
+   else if(action==='forget'){
+    notify(errors.length?`已移除 ${okCount} 条失效记录，失败 ${errors.length} 条（${errors[0]}）。`:`已移除 ${okCount} 条失效索引记录（原文件未删除）。`);
+   }else{
+    notify(errors.length?`已核对 ${okCount} 项（恢复 ${restoredCount} 项），失败 ${errors.length} 项（${errors[0]}）。`:restoredCount>0?`已确认 ${restoredCount} 个原文件恢复，收藏、进度与片单保留。`:`已核对 ${okCount} 项文件状态，暂无恢复到原目录的文件。`);
+   }
+  }finally{
+   setStateBusy(false);
+  }
+ };
 
  const selectable=recycleData.items.filter(item=>!['offline','review','pending'].includes(item.status));
  const chosen=recycleData.items.filter(item=>picked.includes(item.id));
@@ -215,26 +274,44 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   </div>}
   {recycleData.pages>1&&<div className="pagination"><Button disabled={recyclePage<=1} onClick={()=>setRecyclePage(p=>p-1)}>上一页</Button><span>{recycleData.page} / {recycleData.pages}</span><Button disabled={recyclePage>=recycleData.pages} onClick={()=>setRecyclePage(p=>p+1)}>下一页</Button></div>}
 
-  <SectionTitle title={`文件状态管理${fileStates.length?` (${fileStates.length})`:''}`}>
-   <select aria-label="文件状态筛选" value={stateFilter} onChange={e=>setStateFilter(e.target.value as typeof stateFilter)}>
+  <SectionTitle title={`文件状态管理${stateData.total?` (${stateData.total})`:''}`}>
+   <select aria-label="文件状态筛选" value={stateFilter} onChange={e=>{setStateFilter(e.target.value as typeof stateFilter);setStatePage(1);setStatePicked([]);}}>
     <option value="all">全部异常状态</option>
     <option value="missing">文件缺失</option>
     <option value="recycled">已移入系统回收站</option>
     <option value="review">待核对</option>
     <option value="pending">操作中</option>
    </select>
-   <Button onClick={refreshAll}><RefreshCw size={15}/>刷新状态</Button>
+   <Button disabled={stateBusy} onClick={refreshStates}><RefreshCw size={15}/>刷新状态</Button>
   </SectionTitle>
-  {!fileStates.length?<Empty title="暂无异常文件状态">所有已索引的视频文件均正常在位。</Empty>:<div className="live-series-grid">
-   {fileStates.map(item=><article className="panel" key={item.id}>
-    <div className="section-heading"><strong>{item.title}</strong><Badge tone="amber">{item.source_change_id?'来源变更待确认':fileStateLabels[item.status]||item.status}</Badge></div>
-    <p>{item.path}</p>
-    <div className="actions">
-     {!item.source_change_id&&!item.recycle_id&&<Button disabled={item.status==='pending'} onClick={async()=>{try{const res=await fileOpLive({action:'recheck',id:item.id});onReload();refreshAll();notify(res&&res.restored?'已确认原文件恢复，收藏、进度与片单保留。':typeof res?.message==='string'?res.message:'已核对文件状态。');}catch(err){notify(err instanceof Error?err.message:'核对恢复失败');}}}>核对恢复</Button>}
-     {item.status==='missing'&&<Button className="danger" onClick={async()=>{try{await fileOpLive({action:'forget',id:item.id});onReload();refreshAll();notify('已移除失效索引记录（原文件未删除）。');}catch(err){notify(err instanceof Error?err.message:'移除记录失败');}}}>仅移除记录</Button>}
-    </div>
-   </article>)}
+  {stateData.items.length>0&&<div className="result-bar">
+   <span>已选 {stateChosen.length} / {stateSelectable.length} 项（本页 · 共 {stateData.total} 项）</span>
+   <div className="actions">
+    <Button disabled={stateBusy||!stateSelectable.length} onClick={()=>setStatePicked(stateSelectable.map(i=>i.id))}>全选本页</Button>
+    <Button disabled={stateBusy||!stateSelectable.length} onClick={()=>setStatePicked(prev=>stateSelectable.filter(i=>!prev.includes(i.id)).map(i=>i.id))}>反选本页</Button>
+    <Button disabled={stateBusy||!stateChosen.length} onClick={()=>setStatePicked([])}>取消选择</Button>
+    {stateChosenRecheckable.length>0&&<Button disabled={stateBusy} onClick={()=>void runStateBatch(stateChosenRecheckable.map(i=>i.id),'recheck')}>批量核对恢复 ({stateChosenRecheckable.length})</Button>}
+    {stateChosenMissing.length>0&&<Button className="danger" disabled={stateBusy} onClick={()=>setConfirmForgetIds(stateChosenMissing.map(i=>i.id))}>批量移除记录 ({stateChosenMissing.length})</Button>}
+   </div>
   </div>}
+  {confirmForgetIds.length>0&&<Notice tone="error">确认从媒体库移除这 {confirmForgetIds.length} 条缺失索引记录？不会删除磁盘文件；文件恢复后重新扫描将作为新记录收录。<Button className="danger" disabled={stateBusy} onClick={()=>void runStateBatch(confirmForgetIds,'forget')}>确认移除记录</Button><Button disabled={stateBusy} onClick={()=>setConfirmForgetIds([])}>取消</Button></Notice>}
+  {!stateData.items.length?<Empty title="暂无异常文件状态">所有已索引的视频文件均正常在位。</Empty>:<div className="live-series-grid">
+   {stateData.items.map(item=>{
+    const disabled=stateBusy||item.status==='pending';
+    return <article className="panel" key={item.id}>
+     <div className="section-heading">
+      <label className="checkbox-line"><input type="checkbox" disabled={disabled} checked={statePicked.includes(item.id)} onChange={e=>setStatePicked(prev=>e.target.checked?[...new Set([...prev,item.id])]:prev.filter(id=>id!==item.id))}/><strong>{item.title}</strong></label>
+      <Badge tone="amber">{item.source_change_id?'来源变更待确认':fileStateLabels[item.status]||item.status}</Badge>
+     </div>
+     <p>{item.path}</p>
+     <div className="actions">
+      {!item.source_change_id&&!item.recycle_id&&<Button disabled={disabled} onClick={()=>void runStateBatch([item.id],'recheck')}>核对恢复</Button>}
+      {item.status==='missing'&&<Button className="danger" disabled={stateBusy} onClick={()=>void runStateBatch([item.id],'forget')}>仅移除记录</Button>}
+     </div>
+    </article>;
+   })}
+  </div>}
+  {stateData.pages>1&&<div className="pagination"><Button disabled={stateBusy||statePage<=1} onClick={()=>setStatePage(p=>p-1)}>上一页</Button><span>{stateData.page} / {stateData.pages}</span><Button disabled={stateBusy||statePage>=stateData.pages} onClick={()=>setStatePage(p=>p+1)}>下一页</Button></div>}
 
   {sourceChanges.length>0&&<>
    <SectionTitle title={`来源变更待确认 (${sourceChanges.length})`}/>
