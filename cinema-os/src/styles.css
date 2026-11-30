@@ -5646,22 +5646,29 @@ html[data-theme=light] .feature-hero::after {
 .settings-filter-box {
   position: relative;
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 11px;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
   border-radius: 999px;
   background: var(--field);
   border: 1px solid var(--border);
   color: var(--dim);
+  flex: 0 1 210px;
   min-width: 170px;
-  transition: border-color var(--motion-fast), background var(--motion-fast);
+  transition: border-color var(--motion-fast), background var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.settings-filter-box > svg {
+  flex-shrink: 0;
 }
 
 .settings-filter-box:focus-within {
   border-color: var(--accent-border);
   background: var(--surface);
   color: var(--text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .settings-filter-box input {
@@ -5670,7 +5677,9 @@ html[data-theme=light] .feature-hero::after {
   padding: 0 !important;
   height: 100%;
   min-height: 0 !important;
-  width: 132px;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
   font-size: 12.5px;
   color: var(--text);
   outline: none;
@@ -5680,7 +5689,71 @@ html[data-theme=light] .feature-hero::after {
 .settings-filter-box .search-clear-btn {
   position: static;
   transform: none;
-  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.settings-search-hit {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.settings-search-hit:last-child {
+  border-bottom: 0;
+}
+
+.settings-search-hit:hover {
+  background: var(--field);
+}
+
+.settings-search-hit-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.settings-search-hit-copy strong {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.settings-search-hit-copy span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-search-hit-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim);
+  flex-shrink: 0;
+}
+
+.settings-search-empty {
+  padding: 28px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.settings-search-empty p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .settings-stage {

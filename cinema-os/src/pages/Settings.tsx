@@ -1,5 +1,5 @@
 import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
-import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,RefreshCw,Download,Upload,ExternalLink,Search,X} from 'lucide-react';
+import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,RefreshCw,Download,Upload,ExternalLink,Search,X,ChevronRight} from 'lucide-react';
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
 import {chooseLiveFolder,cleanupLiveStorage,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails} from '../services/LiveCatalog';
@@ -7,13 +7,40 @@ import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
 
 const liveTabs=[
- {id:'外观与首页',icon:Palette,keywords:'主题 暗黑 亮色 动画 隐私 语言 首页 轮播 精选 过渡 悬停 固定'},
- {id:'播放',icon:PlayCircle,keywords:'连播 跳播 截图 侧键 mpv 进度 画质 下一集'},
- {id:'字幕',icon:Subtitles,keywords:'字号 颜色 背景 样式 预览 透明度'},
- {id:'存储与备份',icon:HardDrive,keywords:'数据目录 缓存 清理 空间 抽帧 封面 失败 重试 导出 恢复 备份'},
- {id:'快捷键',icon:Keyboard,keywords:'键盘 旋转 缩放 截图 全屏 搜索 返回'},
- {id:'关于',icon:Info,keywords:'版本 更新 日志 诊断 关于 信息'},
+ {id:'外观与首页',icon:Palette},
+ {id:'播放',icon:PlayCircle},
+ {id:'字幕',icon:Subtitles},
+ {id:'存储与备份',icon:HardDrive},
+ {id:'快捷键',icon:Keyboard},
+ {id:'关于',icon:Info},
 ] as const;
+
+type LiveTabId=(typeof liveTabs)[number]['id'];
+
+const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:string}[]=[
+ {tab:'外观与首页',title:'界面主题',desc:'石墨夜色 / 温暖纸色',keywords:'主题 暗黑 亮色 深色 浅色 外观 配色 石墨 温暖 纸色'},
+ {tab:'外观与首页',title:'减少动画',desc:'同步尊重系统 prefers-reduced-motion',keywords:'动画 动效 过渡 性能 减少'},
+ {tab:'外观与首页',title:'JAV 隐私展示',desc:'即时隐藏标题番号并模糊封面',keywords:'隐私 模糊 封面 番号 隐藏'},
+ {tab:'外观与首页',title:'首页精选轮播',desc:'自动切换、切换间隔、淡入叠化与悬停暂停',keywords:'首页 轮播 精选 切换 间隔 淡入 过渡 悬停 聚焦 固定'},
+ {tab:'播放',title:'自动播放下一个视频',desc:'播完自动切至同目录或同剧集下一项',keywords:'连播 自动 下一集 下一部 队列 播放'},
+ {tab:'播放',title:'连播切换范围',desc:'同目录 / 同剧集',keywords:'连播 范围 目录 剧集 队列 播放'},
+ {tab:'播放',title:'继续上次进度',desc:'打开视频时自动接续上次播放位置',keywords:'进度 续播 记忆 播放'},
+ {tab:'播放',title:'跳播模式',desc:'快速 / 智能 / 精确帧定位策略',keywords:'跳播 快进 拖动 mpv 关键帧 精确 智能 快速'},
+ {tab:'播放',title:'鼠标侧键跳播步长',desc:'1–120 秒',keywords:'鼠标 侧键 步长 快进 快退 秒'},
+ {tab:'播放',title:'原分辨率截图目录（C 键）',desc:'设置独立播放窗口截图保存路径',keywords:'截图 目录 路径 保存 原分辨率 c键'},
+ {tab:'播放',title:'画质策略',desc:'原始文件无损直出，禁止静默有损转码',keywords:'画质 无损 原画 转码'},
+ {tab:'字幕',title:'字幕字号',desc:'22px–38px，下次启动独立播放窗口生效',keywords:'字幕 字号 大小 字体 预览'},
+ {tab:'字幕',title:'字幕颜色',desc:'纯净白 / 暖黄色 / 浅蓝色',keywords:'字幕 颜色 白色 黄色 蓝色'},
+ {tab:'字幕',title:'字幕背景不透明度',desc:'0% 无底色，最高 85%',keywords:'字幕 背景 透明 不透明度 底色 对比度'},
+ {tab:'存储与备份',title:'应用存储分布与缓存清理',desc:'查看数据库、缩略图、封面与无损缓存占用',keywords:'存储 空间 缓存 清理 数据库 缩略图 封面 占用'},
+ {tab:'存储与备份',title:'应用数据目录',desc:'打开本地数据目录位置',keywords:'数据 目录 路径 文件夹 存储'},
+ {tab:'存储与备份',title:'封面抽帧队列',desc:'暂停/恢复后台抽帧任务与失败重试',keywords:'抽帧 缩略图 封面 队列 失败 重试 暂停'},
+ {tab:'存储与备份',title:'数据备份与恢复',desc:'导出数据库 (.db) / 完整包 (.zip) 或从备份恢复',keywords:'备份 导出 恢复 导入 数据库 zip db'},
+ {tab:'快捷键',title:'独立 MPV 播放窗口快捷键',desc:'播放/暂停、快进快退、音量、旋转画面、缩放与截图',keywords:'快捷键 键盘 mpv 旋转 缩放 音量 静音 截图 全屏 字幕 关闭'},
+ {tab:'快捷键',title:'媒体库与全局导航快捷键',desc:'Ctrl+K 全局搜索、Ctrl+B 侧栏、Alt+← 返回、Esc 关闭',keywords:'快捷键 搜索 指令 侧栏 返回 退出 导航'},
+ {tab:'关于',title:'检查更新与项目主页',desc:'Cinema OS 2.0 版本信息与更新检查',keywords:'关于 版本 更新 主页 cinema os'},
+ {tab:'关于',title:'运行环境诊断',desc:'API 协议、构建指纹、Python、FFmpeg/FFprobe 与缓存状态',keywords:'诊断 环境 ffmpeg ffprobe python 构建 版本 日志 关于'},
+];
 
 const previewGroups=['通用','外观','首页','媒体库','播放','字幕','JAV 刮削','通用影视刮削','代理与网络','图片处理','存储与缓存','隐私','快捷键','性能','任务与日志','数据备份','关于'];
 const formatBytes=(bytes:unknown)=>typeof bytes==='number'&&Number.isFinite(bytes)?(bytes>=1024*1024*1024?`${(bytes/1024/1024/1024).toFixed(2)} GB`:`${(bytes/1024/1024).toFixed(1)} MB`):'0 MB';
@@ -114,22 +141,38 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
 
  if(liveMode){
   const q=groupFilter.trim().toLowerCase();
-  const visibleLiveTabs=q?liveTabs.filter(t=>t.id.toLowerCase().includes(q)||t.keywords.toLowerCase().includes(q)):liveTabs;
+  const searchHits=q?liveSearchIndex.filter(item=>item.tab.toLowerCase().includes(q)||item.title.toLowerCase().includes(q)||item.desc.toLowerCase().includes(q)||item.keywords.toLowerCase().includes(q)):[];
 
   return <section className="settings-shell-live">
    <div className="settings-topbar">
     <nav className="settings-pill-nav" aria-label="设置分组">
-     {visibleLiveTabs.map(({id,icon:Icon})=><button key={id} type="button" className={group===id?'active':''} onClick={()=>setGroup(id)}><Icon size={15}/><span>{id}</span></button>)}
+     {liveTabs.map(({id,icon:Icon})=><button key={id} type="button" className={!q&&group===id?'active':''} onClick={()=>{setGroup(id);setGroupFilter('');}}><Icon size={15}/><span>{id}</span></button>)}
     </nav>
-    <label className="settings-filter-box">
+    <div className="settings-filter-box">
      <Search size={14}/>
-     <input aria-label="筛选设置分组" placeholder="搜索设置…" value={groupFilter} onChange={e=>{const v=e.target.value;setGroupFilter(v);const hit=liveTabs.find(t=>t.id.toLowerCase().includes(v.trim().toLowerCase())||t.keywords.toLowerCase().includes(v.trim().toLowerCase()));if(hit&&v.trim())setGroup(hit.id);}}/>
+     <input aria-label="筛选设置分组" placeholder="搜索设置…" value={groupFilter} onChange={e=>setGroupFilter(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){setGroupFilter('');}else if(e.key==='Enter'&&searchHits.length){setGroup(searchHits[0].tab);setGroupFilter('');}}}/>
      {groupFilter&&<button type="button" className="search-clear-btn" aria-label="清空设置筛选" onClick={()=>setGroupFilter('')}><X size={12}/></button>}
-    </label>
+    </div>
    </div>
 
    <div className="settings-stage">
-    {group==='外观与首页'&&<>
+    {q&&<div className="settings-group">
+     <div className="settings-group-head">
+      <h2 className="settings-group-title">搜索结果 · {searchHits.length} 项</h2>
+      <button type="button" className="text-button" onClick={()=>setGroupFilter('')}>清空搜索</button>
+     </div>
+     {searchHits.length?<div className="settings-card">
+      {searchHits.map(hit=><button key={`${hit.tab}-${hit.title}`} type="button" className="settings-search-hit" onClick={()=>{setGroup(hit.tab);setGroupFilter('');}}>
+       <div className="settings-search-hit-copy"><strong>{hit.title}</strong><span>{hit.desc}</span></div>
+       <div className="settings-search-hit-meta"><Badge>{hit.tab}</Badge><ChevronRight size={14}/></div>
+      </button>)}
+     </div>:<div className="settings-card settings-search-empty">
+      <p>未找到与「{groupFilter.trim()}」匹配的设置项</p>
+      <Button onClick={()=>setGroupFilter('')}>清空搜索</Button>
+     </div>}
+    </div>}
+
+    {!q&&group==='外观与首页'&&<>
      <div className="settings-group">
       <div className="settings-group-head">
        <h2 className="settings-group-title">界面外观</h2>
@@ -181,7 +224,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      </div>
     </>}
 
-    {group==='播放'&&<>
+    {!q&&group==='播放'&&<>
      <div className="settings-group">
       <h2 className="settings-group-title">播放行为</h2>
       <div className="settings-card">
@@ -202,7 +245,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      </div>
     </>}
 
-    {group==='字幕'&&<>
+    {!q&&group==='字幕'&&<>
      <div className="settings-group">
       <h2 className="settings-group-title">字幕外观预览</h2>
       <div className="subtitle-cinema-stage">
@@ -220,7 +263,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      </div>
     </>}
 
-    {group==='存储与备份'&&<>
+    {!q&&group==='存储与备份'&&<>
      <div className="settings-group">
       <div className="settings-group-head">
        <h2 className="settings-group-title">应用存储分布</h2>
@@ -281,7 +324,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      </div>}
     </>}
 
-    {group==='快捷键'&&<>
+    {!q&&group==='快捷键'&&<>
      <div className="settings-group">
       <h2 className="settings-group-title">独立 MPV 播放窗口</h2>
       <div className="settings-card">
@@ -296,7 +339,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      </div>
     </>}
 
-    {group==='关于'&&<>
+    {!q&&group==='关于'&&<>
      <div className="settings-about-hero">
       <div>
        <div className="about-mark">AV<span>HUB</span></div>
