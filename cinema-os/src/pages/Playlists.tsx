@@ -137,7 +137,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
     <section className="pl-videos-panel" aria-label="片单视频">
      <div className="pl-videos-toolbar">
       <span><List size={15}/>{query?`${filtered.length} 个搜索结果`:'片单顺序'}</span>
-      <label className="pl-search-wrap"><Search size={15}/><input aria-label="片单搜索" type="search" placeholder="搜索此片单" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);setSelection([]);}}/></label>
+      <div className="pl-search-wrap"><Search size={15}/><input aria-label="片单搜索" placeholder="搜索此片单" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);setSelection([]);}}/>{query&&<button type="button" className="search-clear-btn" aria-label="清空片单搜索" onClick={()=>{setQuery('');setPage(1);setSelection([]);}}><X size={12}/></button>}</div>
      </div>
      <div className="pl-bulk-row">
       <Button aria-pressed={selecting} disabled={!visible.length} onClick={()=>{setSelecting(v=>!v);setSelection([]);}}><Check size={14}/>{selecting?'结束多选':'多选视频'}</Button>

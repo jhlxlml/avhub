@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {FolderPlus,RefreshCw,Trash2} from 'lucide-react';
+import {FolderPlus,RefreshCw,Search,Trash2,X} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
 import {fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges} from '../services/LiveCatalog';
@@ -289,7 +289,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
 
   {tab==='recycle'&&<>
   <SectionTitle title={`回收记录${recycleData.total?` (${recycleData.total})`:''}`}>
-   <input aria-label="搜索回收记录" placeholder="搜索文件名或原目录" value={recycleQuery} onChange={e=>{setRecycleQuery(e.target.value);setRecyclePage(1);}}/>
+   <div className="inline-search-box"><Search size={14}/><input aria-label="搜索回收记录" placeholder="搜索文件名或原目录" value={recycleQuery} onChange={e=>{setRecycleQuery(e.target.value);setRecyclePage(1);}}/>{recycleQuery&&<button type="button" className="search-clear-btn" aria-label="清空回收记录搜索" onClick={()=>{setRecycleQuery('');setRecyclePage(1);}}><X size={12}/></button>}</div>
    <Button disabled={recycleBusy} onClick={refreshAll}><RefreshCw size={15}/>核对回收站</Button>
    <Button onClick={()=>void fileOpLive({action:'recycle-bin'}).catch(err=>notify(err instanceof Error?err.message:'无法打开系统回收站'))}><Trash2 size={15}/>打开系统回收站</Button>
   </SectionTitle>
@@ -329,7 +329,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
 
   {tab==='states'&&<>
   <SectionTitle title={`文件状态管理${stateData.total?` (${stateData.total})`:''}`}>
-   <input aria-label="筛选文件路径" placeholder="按目录或文件名过滤本页…" value={stateQuery} onChange={e=>setStateQuery(e.target.value)}/>
+   <div className="inline-search-box"><Search size={14}/><input aria-label="筛选文件路径" placeholder="按目录或文件名过滤本页…" value={stateQuery} onChange={e=>setStateQuery(e.target.value)}/>{stateQuery&&<button type="button" className="search-clear-btn" aria-label="清空路径筛选" onClick={()=>setStateQuery('')}><X size={12}/></button>}</div>
    <select aria-label="文件状态筛选" value={stateFilter} onChange={e=>{setStateFilter(e.target.value as typeof stateFilter);setStatePage(1);setStatePicked([]);}}>
     <option value="all">全部异常状态</option>
     <option value="missing">文件缺失</option>

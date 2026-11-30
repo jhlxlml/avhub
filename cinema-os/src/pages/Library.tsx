@@ -166,12 +166,27 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
     </div>
    </div>
    <div className="filter-drawer-body">
+    <div className="drawer-field-group">
+     <span className="drawer-field-label">观看状态</span>
+     <div className="drawer-chip-group" role="group" aria-label="观看状态">
+      {([['','全部'],['watched','已看'],['unwatched','未看']] as const).map(([v,t])=><button key={v} type="button" aria-pressed={watch===v} onClick={()=>update({watch:v})}>{t}</button>)}
+     </div>
+    </div>
+    <div className="drawer-field-group">
+     <span className="drawer-field-label">时长</span>
+     <div className="drawer-chip-group" role="group" aria-label="时长筛选">
+      {([['','全部'],['short','≤30 分'],['medium','30–90 分'],['long','≥90 分']] as const).map(([v,t])=><button key={v} type="button" aria-pressed={durationBand===v} onClick={()=>update({durationBand:v})}>{t}</button>)}
+     </div>
+    </div>
+    <div className="drawer-field-group">
+     <span className="drawer-field-label">元数据</span>
+     <div className="drawer-chip-group" role="group" aria-label="元数据">
+      {([['','全部'],['matched','已匹配'],['unmatched','未刮削'],['conflict','冲突'],['failed','失败']] as const).map(([v,t])=><button key={v} type="button" aria-pressed={status===v} onClick={()=>update({status:v})}>{t}</button>)}
+     </div>
+    </div>
     {(category==='all'||collection)&&<label>媒体类型<select aria-label="媒体类型筛选" value={mediaKind} onChange={event=>update({mediaKind:event.target.value,...(event.target.value!=='jav'?{actor:'',maker:'',label:'',series:'',date:''}:{})})}><option value="">全部类型</option>{Object.entries(mediaLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
     <label>文件格式<select aria-label="文件格式" value={format} onChange={event=>update({format:event.target.value})}><option value="">全部格式</option>{(liveFacets?.formats.length?liveFacets.formats:Array.from(new Set(items.map(media=>media.technical.container.toLowerCase())))).map(value=><option key={value} value={value}>{value.toUpperCase()}</option>)}</select></label>
-    <label>时长<select aria-label="时长筛选" value={durationBand} onChange={event=>update({durationBand:event.target.value})}><option value="">全部时长</option><option value="short">30 分钟以内</option><option value="medium">30–90 分钟</option><option value="long">90 分钟以上</option></select></label>
     <label>类型标签<select aria-label="类型标签" value={genre} onChange={e=>update({genre:e.target.value})}><option value="">全部标签</option>{(liveFacets?.genres.length?liveFacets.genres:Array.from(new Set(items.flatMap(item=>item.genres)))).map(g=><option key={g}>{g}</option>)}</select></label>
-    <label>观看状态<select aria-label="观看状态" value={watch} onChange={e=>update({watch:e.target.value})}><option value="">全部状态</option><option value="watched">已看</option><option value="unwatched">未看</option></select></label>
-    <label>元数据<select aria-label="元数据" value={status} onChange={e=>update({status:e.target.value})}><option value="">全部匹配状态</option><option value="matched">已匹配</option><option value="unmatched">未刮削</option><option value="conflict">多来源冲突</option><option value="failed">匹配失败</option></select></label>
     {jav&&<>
      <label>演员<select aria-label="演员" value={actor} onChange={e=>update({actor:e.target.value})}><option value="">全部演员</option>{(liveFacets?.actors.length?liveFacets.actors:Array.from(new Set(javItems.flatMap(m=>m.cast.map(a=>a.name))))).map(a=><option key={a}>{a}</option>)}</select></label>
      <label>片商<select aria-label="片商" value={maker} onChange={e=>update({maker:e.target.value})}><option value="">全部片商</option>{(liveFacets?.makers.length?liveFacets.makers:Array.from(new Set(javItems.map(m=>m.maker))).filter(Boolean)).map(a=><option key={a}>{a}</option>)}</select></label>
