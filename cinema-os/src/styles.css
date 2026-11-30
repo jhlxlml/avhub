@@ -5523,3 +5523,59 @@ html[data-theme=light] .feature-hero::after {
   color: var(--accent);
   flex-shrink: 0;
 }
+
+/* Detail Hero single-row actions & About section synopsis layout */
+.detail-intro {
+  max-width: min(920px, 100%);
+}
+.detail-main-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.detail-main-actions > .button,
+.detail-main-actions > .more-trigger {
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 13px;
+}
+.detail-main-actions > .more-trigger.is-compact {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--screen-text);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.detail-main-actions > .more-trigger.is-compact:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+@media (max-width: 820px) {
+  .detail-main-actions {
+    flex-wrap: wrap;
+  }
+}
+.detail-about-meta .detail-overview {
+  margin: 0 0 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.detail-about-meta .detail-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.75;
+  max-width: 65ch;
+}
+.detail-about-meta .overview-toggle {
+  margin-top: 8px;
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--accent);
+  background: transparent;
+  border-color: var(--border-strong);
+}
