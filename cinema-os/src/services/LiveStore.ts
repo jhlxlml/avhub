@@ -199,19 +199,28 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[playback]);
 
  const toggleFavorite=useCallback(async(media:Media)=>{
-  const id=media.nativeData?.mediaId;if(!id)return;
-  syncItem(await setLiveFavorite(id,!media.favorite));
- },[syncItem]);
+  const id=media.nativeData?.mediaId;if(!id)return null;
+  const updated=await setLiveFavorite(id,!media.favorite);
+  syncItem(updated);
+  reload();
+  return updated;
+ },[syncItem,reload]);
 
  const toggleWatched=useCallback(async(media:Media)=>{
-  const id=media.nativeData?.mediaId;if(!id)return;
-  syncItem(await setLiveWatched(id,!media.watched));
- },[syncItem]);
+  const id=media.nativeData?.mediaId;if(!id)return null;
+  const updated=await setLiveWatched(id,!media.watched);
+  syncItem(updated);
+  reload();
+  return updated;
+ },[syncItem,reload]);
 
  const updateRating=useCallback(async(media:Media,rating:number|null)=>{
-  const id=media.nativeData?.mediaId;if(!id)return;
-  syncItem(await setLiveRating(id,rating));
- },[syncItem]);
+  const id=media.nativeData?.mediaId;if(!id)return null;
+  const updated=await setLiveRating(id,rating);
+  syncItem(updated);
+  reload();
+  return updated;
+ },[syncItem,reload]);
 
  const bindCatalog=useCallback(async(media:Media,payload:Record<string,unknown>)=>{
   const id=media.nativeData?.mediaId;if(!id)return null;

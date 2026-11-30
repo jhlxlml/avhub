@@ -5278,15 +5278,15 @@ html[data-theme=light] .feature-hero::after {
     linear-gradient(180deg, rgba(9, 15, 19, 0.52) 0%, transparent 28%);
 }
 
-/* Interactive 5-Star Rating Control */
+/* Interactive 5-Star Rating Control (borderless, blends into hero) */
 .star-rating-bar {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px 8px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
-  border: 1px solid var(--border-strong);
+  gap: 1px;
+  padding: 0 4px;
+  height: 36px;
+  background: transparent;
+  border: 0;
 }
 .star-btn {
   display: inline-flex;
@@ -5296,18 +5296,19 @@ html[data-theme=light] .feature-hero::after {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 50%;
   background: transparent;
-  color: var(--dim);
+  color: rgba(237, 241, 238, 0.38);
   cursor: pointer;
   transition: color 130ms ease, transform 120ms var(--ease-spring), background 130ms ease;
 }
 .star-btn:hover {
-  background: var(--hover);
-  transform: scale(1.14);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--rating);
+  transform: scale(1.16);
 }
 .star-btn.is-active {
-  color: var(--rating);
+  color: #f0c975;
 }
 
 /* Horizontal Home Actors Strip & Detail Cast Cards */
