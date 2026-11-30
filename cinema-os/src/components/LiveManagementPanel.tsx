@@ -219,7 +219,25 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   }
  };
 
+ const onlineRootsCount=roots.filter(r=>(Object.hasOwn(rootStatuses,r.id)?rootStatuses[r.id]:r.available)!==false).length;
  return <section className="library-workspace">
+  <div className="mgmt-health-strip" role="region" aria-label="媒体库健康概览">
+   <button type="button" className={`mgmt-health-card ${tab==='roots'?'is-active':''}`} onClick={()=>setTab('roots')}>
+    <span className="mgmt-health-label">媒体目录</span>
+    <strong className="mgmt-health-value">{onlineRootsCount} / {roots.length}</strong>
+    <small>{roots.length===0?'尚未添加目录':onlineRootsCount===roots.length?'全部在线':'含离线目录'}</small>
+   </button>
+   <button type="button" className={`mgmt-health-card ${tab==='states'?'is-active':''} ${stateData.total>0?'is-warn':''}`} onClick={()=>setTab('states')}>
+    <span className="mgmt-health-label">异常文件状态</span>
+    <strong className="mgmt-health-value">{stateData.total}</strong>
+    <small>{stateData.total>0?'点击核对或批量清理':'所有文件正常在位'}</small>
+   </button>
+   <button type="button" className={`mgmt-health-card ${tab==='recycle'?'is-active':''}`} onClick={()=>setTab('recycle')}>
+    <span className="mgmt-health-label">回收记录</span>
+    <strong className="mgmt-health-value">{recycleData.total}</strong>
+    <small>{recycleData.total>0?'可查看恢复或清除':'回收记录为空'}</small>
+   </button>
+  </div>
   <div className="tabs management-tabs" role="tablist" aria-label="媒体管理分组">
    <Button role="tab" aria-selected={tab==='roots'} aria-pressed={tab==='roots'} onClick={()=>setTab('roots')}>目录与权限<span className="tab-count" aria-hidden="true">{roots.length}</span></Button>
    <Button role="tab" aria-selected={tab==='states'} aria-pressed={tab==='states'} onClick={()=>setTab('states')}>文件状态{stateData.total>0&&<span className="tab-count is-amber" aria-hidden="true">{stateData.total}</span>}</Button>
