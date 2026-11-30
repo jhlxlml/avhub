@@ -5166,3 +5166,82 @@ button.tag-chip.tag-chip-link:hover {
 .root-card-perms .perm-toggle:has(input:checked) {
   color: var(--text);
 }
+
+/* Stitch Taste-Design Calibration: Typography, Tactile Feedback, Tinted Elevation & Motion */
+.workspace-title,
+.detail-intro h1,
+.hero-copy h1 {
+  letter-spacing: -0.025em;
+}
+.section-heading h2 {
+  letter-spacing: -0.015em;
+}
+.detail-description,
+.hero-description {
+  max-width: 65ch;
+}
+.card-res-pill,
+.detail-spec-pill,
+.hero-res-pill,
+.detail-number,
+.pagination-summary,
+.pagination-position,
+.nav-number,
+.tab-count,
+.card-meta-specs,
+.pl-item-dur,
+.pl-index {
+  font-variant-numeric: tabular-nums;
+}
+.detail-number,
+.card-res-pill,
+.detail-spec-pill,
+.hero-res-pill {
+  font-family: var(--font-mono);
+}
+
+/* Tactile push feedback & hairline elevation without neon glow */
+.button,
+.sidebar nav button,
+.sidebar-bottom > button {
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast), transform 110ms var(--ease-spring), box-shadow var(--motion-fast);
+}
+.button:active:not(:disabled),
+.sidebar nav button:active:not(:disabled),
+.sidebar-bottom > button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.panel {
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.media-card .poster {
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--motion-normal), box-shadow var(--motion-normal);
+}
+.media-card:hover .poster {
+  box-shadow: var(--shadow-md);
+}
+
+/* Subtle GPU-only staggered entrance for first-fold cards */
+@keyframes card-reveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.poster-grid > .media-card {
+  animation: card-reveal 240ms var(--ease-spring) backwards;
+}
+.poster-grid > .media-card:nth-child(1) { animation-delay: 0ms; }
+.poster-grid > .media-card:nth-child(2) { animation-delay: 18ms; }
+.poster-grid > .media-card:nth-child(3) { animation-delay: 36ms; }
+.poster-grid > .media-card:nth-child(4) { animation-delay: 54ms; }
+.poster-grid > .media-card:nth-child(5) { animation-delay: 72ms; }
+.poster-grid > .media-card:nth-child(6) { animation-delay: 90ms; }
+.poster-grid > .media-card:nth-child(7) { animation-delay: 108ms; }
+.poster-grid > .media-card:nth-child(8) { animation-delay: 126ms; }
+.poster-grid > .media-card:nth-child(n+9) { animation-delay: 140ms; }
+[data-reduced="true"] .poster-grid > .media-card,
+[data-reduced="true"] .button:active {
+  animation: none;
+  transform: none;
+}
