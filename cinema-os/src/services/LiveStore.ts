@@ -42,9 +42,9 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   const start=resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
   try{
    const current=playbackRef.current;
-   if(current?.session&&!current.error)await closeLivePlayback(current.session).catch(()=>{});
-   setPlayback({mediaId:native.mediaId,title:media.title,phase:'starting'});
-   const res=await playLive(native.mediaId,start,false);
+   const canReuse=Boolean(current?.session&&!current.error);
+   setPlayback({session:canReuse?current!.session:undefined,mediaId:native.mediaId,title:media.title,phase:'starting'});
+   const res=await playLive(native.mediaId,start,false,canReuse);
    setPlayback(active=>active?.mediaId===native.mediaId?{...active,session:res.session||active.session,phase:'ready'}:active);
   }catch(err){
    setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});

@@ -21,6 +21,55 @@ export class IndependentPlayer{
   private activityState=new WeakMap<Session,string>();
   constructor(private deps:Deps){}
   get hasSession(){return this.active!==null;}
+  canSwitch(){return Boolean(this.active&&this.active.ready&&!this.active.closing&&!this.active.stopped&&!this.active.failed&&!['closed','error'].includes(this.active.client.snapshot.phase));}
+  async switchMedia(mediaId:number,start:number,paused=false,preloadedPrefs?:any){
+    const s=this.active;
+    if(!s||!this.canSwitch()){
+      if(s)await this.close().catch(()=>{});
+      return this.open(mediaId,start,paused,preloadedPrefs);
+    }
+    const oldOwner=s.owner,newOwner=randomBytes(16).toString('hex');
+    let acquired=false;
+    try{
+      const [,source,memory]=await Promise.all([
+        this.save(s,false).catch(()=>{}),
+        this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner:newOwner}).then(res=>{acquired=true;return res;}),
+        this.deps.api(`/api/media/${mediaId}/playback-state`),
+      ]);
+      if(this.active!==s||s.closing||s.stopped||['closed','error'].includes(s.client.snapshot.phase))throw new Error('独立播放会话已关闭');
+      const externalSubtitles=(memory.external_subtitles??[]).map((v:any)=>String(v.path));
+      s.mediaId=mediaId;s.title=String(source.title);s.owner=newOwner;s.memory=memory;s.externalSubtitles=externalSubtitles;
+      s.ended=false;s.memoryRetired=false;s.lastMemory='';s.started=performance.now();
+      s.client.snapshot.phase='starting';
+      void this.activity(s,true).catch(()=>this.deps.log('native-independent-priority-not-saved'));
+      await s.client.command(['set_property','start',String(start)]);
+      await s.client.command(['loadfile',String(source.path),'replace']);
+      void Promise.all([
+        s.client.command(['script-message-to','avhub_ui','title',s.title]).catch(()=>{}),
+        s.client.command(['set_property','window-minimized',false]).catch(()=>{}),
+        s.client.command(['set_property','pause',paused]).catch(()=>{}),
+      ]);
+      void this.deps.api(`/api/native-read/${oldOwner}`,'DELETE').catch(()=>{});
+      if(memory.audio!==null||memory.subtitle!==null||memory.delay!==0){
+        void (async()=>{
+          try{
+            await new Promise(resolve=>setTimeout(resolve,120));
+            if(this.active!==s||s.mediaId!==mediaId||s.closing)return;
+            const tracks=await s.client.command(['get_property','track-list']) as any[];
+            for(const [kind,choice] of [['audio',memory.audio],['sub',memory.subtitle]] as const){const id=nativeTrackChoice(tracks,kind,choice);if(id!==undefined)await s.client.command(['set_property',kind==='audio'?'aid':'sid',id]);}
+            if(memory.subtitle&&!memory.subtitle.startsWith('embedded:')&&externalSubtitles.includes(memory.subtitle))await s.client.command(['sub-add',memory.subtitle,'select']);
+            await s.client.command(['set_property','sub-delay',memory.delay]);
+          }catch{}
+        })();
+      }
+      this.publish(s);this.deps.log('native-player-switch engine=mpv presentation=independent source=original');
+      return {session:s.client.session,presentation:'independent'};
+    }catch{
+      if(acquired&&s.owner!==newOwner)void this.deps.api(`/api/native-read/${newOwner}`,'DELETE').catch(()=>{});
+      await this.close(true).catch(()=>{});
+      return this.open(mediaId,start,paused,preloadedPrefs);
+    }
+  }
   async prepareOpen(){
     const s=this.active;if(!s)return;
     if(s.stopped&&s.ready)throw new Error('播放窗口已关闭，请先重试保存或处理会话清理');
@@ -38,7 +87,7 @@ export class IndependentPlayer{
     if(s.ready&&s.client.snapshot.phase==='ended'&&s.client.endReason==='natural'&&!s.ended){s.ended=true;this.event(s,'ended');}
     if(!s.publishTimer)s.publishTimer=setTimeout(()=>{s.publishTimer=undefined;if(this.active===s&&!s.closing)this.deps.send('avhub:native-state',this.view(s));},200);
   }
-  async open(mediaId:number,start:number,paused=false){
+  async open(mediaId:number,start:number,paused=false,preloadedPrefs?:any){
     if(this.active)throw new Error('请先关闭当前独立播放器');this.cancelled=false;
     const owner=randomBytes(16).toString('hex');let s:Session|undefined;
     try{
@@ -48,15 +97,16 @@ export class IndependentPlayer{
         if(parentStat.isSymbolicLink()||parentReal!==path.join(dataReal,'native-inputs'))throw new Error('独立播放器配置目录含外部链接');
         return mkdtemp(path.join(parent,'session-'));
       };
-      const [source,prefs,memory,item,shaderCache,sessionDir]=await Promise.all([this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner}),this.deps.api('/api/preferences'),this.deps.api(`/api/media/${mediaId}/playback-state`),this.deps.api(`/api/media/${mediaId}`),prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('native-shader-cache-unavailable');return undefined;}),prepareSessionDir()]);
+      const [source,prefs,memory,shaderCache,sessionDir]=await Promise.all([this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner}),preloadedPrefs?Promise.resolve(preloadedPrefs):this.deps.api('/api/preferences'),this.deps.api(`/api/media/${mediaId}/playback-state`),prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('native-shader-cache-unavailable');return undefined;}),prepareSessionDir()]);
       if(this.cancelled){void rm(sessionDir,{recursive:true,force:true}).catch(()=>{});throw new Error('独立播放启动已取消');}
+      const externalSubtitles=(memory.external_subtitles??[]).map((v:any)=>String(v.path));
       const client=new MpvClient(()=>{if(s)this.publish(s);},()=>{if(s&&this.active===s&&!s.closing)void this.close().catch(error=>this.event(s!,'error',String(error.message)));},args=>{
         if(!s||this.active!==s||s.closing||args.length!==2||args[0]!=='avhub')return;
         if(args[1]==='screenshot')void this.capture(s).catch(()=>{});
         else if(args[1]==='next'||args[1]==='previous')this.event(s,String(args[1]));
       });
       client.snapshot.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';
-      s={client,mediaId,title:String(source.title),owner,shaderCache,directory:sessionDir,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles:(item.external_subtitles??[]).map((v:any)=>String(v.path)),memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
+      s={client,mediaId,title:String(source.title),owner,shaderCache,directory:sessionDir,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles,memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
       this.active=s;
       s.theme??=nativeThemeColors(prefs.values?.appearance);
       const initialTheme=s.theme;
@@ -72,7 +122,7 @@ export class IndependentPlayer{
       const restore=async()=>{
         const tracks=await client.command(['get_property','track-list']) as any[];
         for(const [kind,choice] of [['audio',memory.audio],['sub',memory.subtitle]] as const){const id=nativeTrackChoice(tracks,kind,choice);if(id!==undefined)await client.command(['set_property',kind==='audio'?'aid':'sid',id]);}
-        if(memory.subtitle&&!memory.subtitle.startsWith('embedded:')&&item.external_subtitles?.some((v:any)=>v.path===memory.subtitle))await client.command(['sub-add',memory.subtitle,'select']);
+        if(memory.subtitle&&!memory.subtitle.startsWith('embedded:')&&externalSubtitles.includes(memory.subtitle))await client.command(['sub-add',memory.subtitle,'select']);
         await client.command(['set_property','sub-delay',memory.delay]);
       };
       const audio=prefs.values?.audio||{volume:1,muted:false},style=subtitleStyle(prefs.values?.subtitleAppearance??defaultSubtitleAppearance);

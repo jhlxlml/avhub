@@ -15,7 +15,7 @@ declare global {
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
-   play?:(mediaId:number,start?:number,paused?:boolean)=>Promise<unknown>;
+   play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean)=>Promise<unknown>;
    showPlayback?:(session:string)=>Promise<unknown>;
    closePlayback?:(session:string)=>Promise<unknown>;
    onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
@@ -108,10 +108,10 @@ export function liveSort(sort:string,direction:string){
  return `${sort}_${direction}`;
 }
 
-export async function playLive(mediaId:number,start=0,paused=false){
+export async function playLive(mediaId:number,start=0,paused=false,replace=false){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.play)throw new Error('原生播放桥接尚未就绪');
- const result=object(await bridge.play(mediaId,start,paused));
+ const result=object(await bridge.play(mediaId,start,paused,replace));
  return {session:text(result.session)};
 }
 export async function showLivePlayback(session:string){

@@ -363,12 +363,21 @@ def thumbnail(path: Path, media_id: int, duration: float, force: bool = False, c
 def sidecar_subtitles(path: Path) -> list[dict[str, str]]:
     supported = SUB_EXTENSIONS
     prefix = (path.stem + ".").casefold()
+    matches: list[tuple[str, str]] = []
     try:
-        matches = [item for item in path.parent.iterdir()
-                   if item.name.casefold().startswith(prefix) and item.suffix.lower() in supported and item.is_file()]
+        with os.scandir(path.parent) as entries:
+            for entry in entries:
+                name = entry.name
+                if name.casefold().startswith(prefix) and os.path.splitext(name)[1].lower() in supported:
+                    try:
+                        if entry.is_file():
+                            matches.append((name, entry.path))
+                    except OSError:
+                        continue
     except OSError:
         return []
-    return [{"name": item.name, "path": str(item)} for item in sorted(matches, key=lambda item: item.name.casefold())]
+    matches.sort(key=lambda item: item[0].casefold())
+    return [{"name": name, "path": full} for name, full in matches]
 
 
 def next_media_id(db):
@@ -1963,7 +1972,9 @@ def media_record(media_id: int):
 @app.get('/api/media/{media_id}/playback-state')
 def get_media_playback_state(media_id:int):
     item=one_media(media_id)
-    with read_connection() as db:return media_playback_state.read(db,item,item['external_subtitles'])
+    with read_connection() as db:
+        state=media_playback_state.read(db,item,item['external_subtitles'])
+    return {**state,'external_subtitles':item['external_subtitles']}
 
 
 class MediaPlaybackStateInput(BaseModel):

@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  restoreBackup:():Promise<unknown>=>ipcRenderer.invoke('cinema:restore-backup'),
  cancel:(id:string):Promise<void>=>ipcRenderer.invoke('cinema:cancel',id),
  playbackStatus:():Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'status'}),
- play:(mediaId:number,start=0,paused=false):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused}),
+ play:(mediaId:number,start=0,paused=false,replace=false):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused,replace}),
  showPlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'show',session}),
  closePlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'close',session}),
  onPlaybackState:(listener:(value:unknown)=>void)=>subscribe('avhub:native-state',listener),

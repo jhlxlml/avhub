@@ -228,9 +228,9 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(!input||typeof input!=='object'||!('action' in input)||typeof input.action!=='string')throw new Error('原生播放请求无效');
   if(input.action==='status')return playback('status');
   if(input.action==='open'){
-   const body=input as {mediaId?:unknown;start?:unknown;paused?:unknown};
-   if(!Number.isSafeInteger(body.mediaId)||Number(body.mediaId)<1||typeof body.start!=='number'||!Number.isFinite(body.start)||body.start<0||body.start>1e8||(body.paused!==undefined&&typeof body.paused!=='boolean'))throw new Error('原生播放参数无效');
-   return playback('open',{mediaId:body.mediaId,start:body.start,paused:body.paused===true});
+   const body=input as {mediaId?:unknown;start?:unknown;paused?:unknown;replace?:unknown};
+   if(!Number.isSafeInteger(body.mediaId)||Number(body.mediaId)<1||typeof body.start!=='number'||!Number.isFinite(body.start)||body.start<0||body.start>1e8||(body.paused!==undefined&&typeof body.paused!=='boolean')||(body.replace!==undefined&&typeof body.replace!=='boolean'))throw new Error('原生播放参数无效');
+   return playback('open',{mediaId:body.mediaId,start:body.start,paused:body.paused===true,replace:body.replace===true});
   }
   if(input.action==='show'||input.action==='close'){
    const session=(input as {session?:unknown}).session;

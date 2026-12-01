@@ -521,6 +521,7 @@ async function waitForBackend(child: ChildProcess): Promise<void> {
 
 function createWindow(): BrowserWindow {
   const url = `http://127.0.0.1:${backendPort}`;
+  setTimeout(()=>{void nativePlayer.status().catch(()=>{});},250);
   if(!isPackaged&&process.argv.includes('--cinema-read-only'))return cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input),(owner,kind)=>chooseDirectory(owner,kind==='screenshots'?'screenshots':'media'),{
     mediaAction:async(mediaId,action)=>{
       const response=await fetch(`${url}/api/media/${mediaId}/native-path`,{headers:{'X-AVHub-Token':sessionToken},signal:AbortSignal.timeout(5000)});
