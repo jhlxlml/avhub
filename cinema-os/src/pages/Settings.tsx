@@ -5,6 +5,7 @@ import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
 import {chooseLiveFolder,cleanupLiveStorage,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails} from '../services/LiveCatalog';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
+import {THEMES} from '../theme';
 
 const liveTabs=[
  {id:'外观与首页',icon:Palette},
@@ -18,7 +19,7 @@ const liveTabs=[
 type LiveTabId=(typeof liveTabs)[number]['id'];
 
 const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:string}[]=[
- {tab:'外观与首页',title:'界面主题',desc:'石墨夜色 / 温暖纸色',keywords:'主题 暗黑 亮色 深色 浅色 外观 配色 石墨 温暖 纸色'},
+ {tab:'外观与首页',title:'界面主题',desc:'8 款深色影院与浅色美术馆主题',keywords:'主题 皮肤 暗黑 亮色 深色 浅色 外观 配色 石墨 温暖 纸色 午夜 星海 胶片 琥珀 霓虹 极光 绯红 樱雾 晨光 晴空 蔚蓝'},
  {tab:'外观与首页',title:'减少动画',desc:'同步尊重系统 prefers-reduced-motion',keywords:'动画 动效 过渡 性能 减少'},
  {tab:'外观与首页',title:'JAV 隐私展示',desc:'即时隐藏标题番号并模糊封面',keywords:'隐私 模糊 封面 番号 隐藏'},
  {tab:'外观与首页',title:'首页精选轮播',desc:'自动切换、切换间隔、淡入叠化与悬停暂停',keywords:'首页 轮播 精选 切换 间隔 淡入 过渡 悬停 聚焦 固定'},
@@ -180,28 +181,22 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
       </div>
       <div className="settings-card">
        <div className="theme-picker-grid" role="radiogroup" aria-label="界面主题">
-        <button type="button" className={`theme-preview-card is-dark ${theme==='dark'?'is-selected':''}`} aria-pressed={theme==='dark'} onClick={()=>setTheme('dark')}>
-         <div className="theme-mini-window">
-          <div className="theme-mini-rail"><i/><i/><i/></div>
-          <div className="theme-mini-body"><div className="theme-mini-hero"/><div className="theme-mini-cards"><i/><i/><i/></div></div>
+        {THEMES.map(item=><button key={item.id} type="button" className={`theme-preview-card is-${item.mode} ${theme===item.id?'is-selected':''}`} aria-pressed={theme===item.id} onClick={()=>setTheme(item.id)}>
+         <div className="theme-mini-window" style={{background:item.preview.bg}}>
+          <div className="theme-mini-rail" style={{background:item.preview.rail}}><i style={{background:item.preview.accent}}/><i/><i/></div>
+          <div className="theme-mini-body">
+           <div className="theme-mini-hero" style={{background:`linear-gradient(135deg, ${item.preview.heroFrom}, ${item.preview.heroTo})`}}>
+            <span className="theme-mini-pill" style={{background:item.preview.accent}}/>
+           </div>
+           <div className="theme-mini-cards"><i style={{background:item.preview.card}}/><i style={{background:item.preview.card}}/><i style={{background:item.preview.card}}/></div>
+          </div>
          </div>
          <div className="theme-preview-meta">
-          <strong>石墨夜色</strong>
-          <small>低眩光深色影院</small>
-          {theme==='dark'&&<span className="theme-check"><Check size={13}/></span>}
+          <strong>{item.name}</strong>
+          <small>{item.desc}</small>
+          {theme===item.id&&<span className="theme-check" style={{background:item.preview.accent,color:item.mode==='light'?'#ffffff':'#101416'}}><Check size={12}/></span>}
          </div>
-        </button>
-        <button type="button" className={`theme-preview-card is-light ${theme==='light'?'is-selected':''}`} aria-pressed={theme==='light'} onClick={()=>setTheme('light')}>
-         <div className="theme-mini-window">
-          <div className="theme-mini-rail"><i/><i/><i/></div>
-          <div className="theme-mini-body"><div className="theme-mini-hero"/><div className="theme-mini-cards"><i/><i/><i/></div></div>
-         </div>
-         <div className="theme-preview-meta">
-          <strong>温暖纸色</strong>
-          <small>通透日间美术馆</small>
-          {theme==='light'&&<span className="theme-check"><Check size={13}/></span>}
-         </div>
-        </button>
+        </button>)}
        </div>
        <div className="setting-row"><div><h3>减少动画</h3><p>同步尊重系统 prefers-reduced-motion</p></div><input aria-label="减少动画" type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/></div>
        <div className="setting-row"><div><h3>JAV 隐私展示</h3><p>即时隐藏标题番号并模糊封面</p></div><input aria-label="JAV 隐私展示" type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/></div>
@@ -381,7 +376,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
   <Notice>未连接正式服务。主媒体库的影片、演员、评分和任务均为合成示例。用户选择的资料在侧栏“只读快照”独立预览。</Notice>
  </>}
  {group==='首页'&&<>{homePinned&&<Notice>当前固定作品：{homePinned}。<Button onClick={onHomeUnpin}>恢复每日精选</Button></Notice>}<div className="setting-row"><div><h3>自动切换精选作品</h3><p>按候选顺序循环展示。</p></div><input type="checkbox" aria-label="自动切换精选作品" checked={homeRotation.enabled} onChange={event=>setHomeRotation(value=>({...value,enabled:event.target.checked}))}/></div><div className="setting-row"><div><h3>自动切换间隔</h3><p>5–120 秒</p></div><label className="rotation-interval"><input type="range" aria-label="精选自动切换间隔" min="5" max="120" step="1" value={homeRotation.seconds} onChange={event=>setHomeRotation(value=>({...value,seconds:Number(event.target.value)}))}/><output>{homeRotation.seconds} 秒</output></label></div><div className="setting-row"><div><h3>精选切换效果</h3><p>淡入叠化或直接切换</p></div><select aria-label="精选切换效果" value={homeRotation.transition} onChange={event=>setHomeRotation(value=>({...value,transition:event.target.value==='none'?'none':'fade'}))}><option value="fade">淡入叠化</option><option value="none">直接切换</option></select></div><div className="setting-row"><div><h3>淡入过渡时长</h3><p>100–1500 毫秒</p></div><label className="rotation-interval"><input type="range" aria-label="精选淡入过渡时长" min="100" max="1500" step="50" disabled={homeRotation.transition==='none'} value={homeRotation.transitionMs} onChange={event=>setHomeRotation(value=>({...value,transitionMs:Number(event.target.value)}))}/><output>{homeRotation.transitionMs} 毫秒</output></label></div><div className="setting-row"><div><h3>鼠标悬停时暂停</h3></div><input type="checkbox" aria-label="鼠标悬停时暂停精选轮播" checked={homeRotation.pauseOnHover} onChange={event=>setHomeRotation(value=>({...value,pauseOnHover:event.target.checked}))}/></div><div className="setting-row"><div><h3>操作精选按钮时暂停</h3></div><input type="checkbox" aria-label="焦点位于精选区域时暂停轮播" checked={homeRotation.pauseOnFocus} onChange={event=>setHomeRotation(value=>({...value,pauseOnFocus:event.target.checked}))}/></div><Button onClick={()=>setHomeRotation({...homeRotationDefaults})}>恢复轮播默认设置</Button></>}
- {group==='外观'&&<><div className="setting-row"><div><h3>界面主题</h3><p>石墨夜色 / 温暖纸色</p></div><select aria-label="界面主题" value={theme} onChange={e=>setTheme(e.target.value)}><option value="dark">石墨夜色</option><option value="light">温暖纸色</option></select></div><div className="setting-row"><div><h3>减少动画</h3><p>同时尊重系统 prefers-reduced-motion。</p></div><input aria-label="减少动画" type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/></div><div className="theme-swatch"><i/><i/><i/><i/></div></>}
+ {group==='外观'&&<><div className="setting-row"><div><h3>界面主题</h3><p>8 款深色影院与浅色美术馆主题</p></div><select aria-label="界面主题" value={theme} onChange={e=>setTheme(e.target.value)}>{THEMES.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div><div className="setting-row"><div><h3>减少动画</h3><p>同时尊重系统 prefers-reduced-motion。</p></div><input aria-label="减少动画" type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/></div><div className="theme-swatch"><i/><i/><i/><i/></div></>}
  {(group==='媒体库'||group==='性能')&&<>
   <div className="setting-row"><div><h3>合成目录规模</h3><p>重新生成独立示例，不读取视频。当前个人预览状态会重置。</p></div><select aria-label="合成目录规模" value={count} onChange={e=>setCount(Number(e.target.value))}>{[100,500,1000,5000].map(n=><option key={n}>{n}</option>)}</select></div>
   <Notice>媒体墙每页最多 48 个卡片，图片懒加载。不会一次向 DOM 插入全部 5000 项。</Notice>
