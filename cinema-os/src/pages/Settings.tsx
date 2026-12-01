@@ -177,7 +177,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      <div className="settings-group">
       <div className="settings-group-head">
        <h2 className="settings-group-title">界面外观</h2>
-       <Badge tone="green">本地实时媒体库</Badge>
+       <Badge tone="green">本地媒体库</Badge>
       </div>
       <div className="settings-card">
        <div className="theme-picker-grid" role="radiogroup" aria-label="界面主题">
@@ -230,7 +230,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      </div>
 
      <div className="settings-group">
-      <h2 className="settings-group-title">独立 MPV 引擎控制</h2>
+      <h2 className="settings-group-title">播放器控制</h2>
       <div className="settings-card">
        <div className="setting-row"><div><h3>跳播模式</h3><p>拖动进度条与快进时的帧定位策略</p></div><div className="segmented-inline" role="group" aria-label="跳播模式">{([['fast','快速'],['smart','智能'],['exact','精确']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvSeekPolicy===val} onClick={()=>void saveLivePlaybackPref({mpvSeekPolicy:val},{mpvSeekPolicy:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>鼠标侧键跳播步长</h3><p>1–120 秒</p></div><div className="actions"><input className="compact-num-input" aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||5}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeekSeconds)}>保存</Button></div></div>
@@ -251,7 +251,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
      <div className="settings-group">
       <h2 className="settings-group-title">字体与对比度</h2>
       <div className="settings-card">
-       <div className="setting-row"><div><h3>字幕字号</h3><p>下次启动独立播放窗口生效</p></div><div className="segmented-inline" role="group" aria-label="字幕字号">{([22,26,30,34,38] as const).map(sz=><button key={sz} type="button" disabled={liveBusy} aria-pressed={serverPrefs.subtitleSize===sz} onClick={()=>void saveLivePlaybackPref({subtitleAppearance:{size:sz,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{subtitleSize:sz})}>{sz}px</button>)}</div></div>
+       <div className="setting-row"><div><h3>字幕字号</h3><p>下次打开视频生效</p></div><div className="segmented-inline" role="group" aria-label="字幕字号">{([22,26,30,34,38] as const).map(sz=><button key={sz} type="button" disabled={liveBusy} aria-pressed={serverPrefs.subtitleSize===sz} onClick={()=>void saveLivePlaybackPref({subtitleAppearance:{size:sz,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{subtitleSize:sz})}>{sz}px</button>)}</div></div>
        <div className="setting-row"><div><h3>字幕颜色</h3></div><div className="color-swatch-row" role="group" aria-label="字幕颜色">{([['#ffffff','纯净白'],['#ffe38a','暖黄色'],['#9de7ff','浅蓝色']] as const).map(([hex,label])=><button key={hex} type="button" className={`color-swatch-btn ${serverPrefs.subtitleColor===hex?'is-selected':''}`} aria-label={label} aria-pressed={serverPrefs.subtitleColor===hex} title={label} disabled={liveBusy} onClick={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:hex,background:serverPrefs.subtitleBg}},{subtitleColor:hex})}><span style={{background:hex}}/></button>)}</div></div>
        <div className="setting-row"><div><h3>字幕背景不透明度</h3><p>0% 无底色，最高 85%</p></div><label className="rotation-interval"><input aria-label="字幕背景不透明度" type="range" min="0" max="0.85" step="0.05" disabled={liveBusy} value={serverPrefs.subtitleBg} onChange={e=>setServerPrefs(prev=>({...prev,subtitleBg:Number(e.target.value)}))} onMouseUp={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{})} onTouchEnd={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{})}/><output>{Math.round(serverPrefs.subtitleBg*100)}%</output></label></div>
       </div>
@@ -321,7 +321,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
 
     {!q&&group==='快捷键'&&<>
      <div className="settings-group">
-      <h2 className="settings-group-title">独立 MPV 播放窗口</h2>
+      <h2 className="settings-group-title">播放窗口快捷键</h2>
       <div className="settings-card">
        {mpvShortcuts.map(([action,keys])=><div className="setting-row is-compact-row" key={action}><div><h3>{action}</h3></div><KeyCombo keys={keys}/></div>)}
       </div>

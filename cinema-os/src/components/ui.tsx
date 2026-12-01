@@ -61,7 +61,7 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
  return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onContextMenu={e=>{
   if(selectMode)return;
   const items=[
-   ...(!readOnly||live?[{label:live||readOnly?'原生播放':'模拟播放',icon:Play,onSelect:onPlay}]:[]),
+   ...(!readOnly||live?[{label:live||readOnly?'播放':'模拟播放',icon:Play,onSelect:onPlay}]:[]),
    {label:'查看详情',icon:ArrowUpRight,onSelect:onOpen},
    ...(!readOnly||live?[
     {label:media.favorite?'取消收藏':'收藏',icon:Heart,onSelect:onFavorite},
@@ -79,7 +79,7 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
    {remainLabel&&<span className="poster-remaining">{remainLabel}</span>}
    {durationClock&&<span className="poster-duration">{durationClock}</span>}
   </button>{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onClick={e=>{if(e.shiftKey){e.preventDefault();onSelect(true);}}} onChange={()=>onSelect(false)}/>}
-  {(!readOnly||live)&&!selectMode&&<div className="card-tools"><Button aria-label={live||readOnly?'原生播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
+  {(!readOnly||live)&&!selectMode&&<div className="card-tools"><Button aria-label={live||readOnly?'播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
   {media.progress>0&&<div className="watch-line"><i style={{width:`${media.progress}%`}}/></div>}</div>
   {live?<div className="card-footer-live">
    <div className="card-title-row">

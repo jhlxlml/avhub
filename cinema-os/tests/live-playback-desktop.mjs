@@ -39,8 +39,8 @@ try{
  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'全部媒体',exact:true}).click();
  await expect(page.locator('.media-card')).toHaveCount(2,{timeout:15000});
  await page.locator('.card-title',{hasText:'C7-1 Playback Sample 1'}).click();
- await expect(page.getByRole('button',{name:'原生播放',exact:true}).first()).toBeVisible();
- await page.getByRole('button',{name:'原生播放',exact:true}).first().click();
+ await expect(page.getByRole('button',{name:'播放',exact:true}).first()).toBeVisible();
+ await page.getByRole('button',{name:'播放',exact:true}).first().click();
  await expect(page.locator('.playback-dock')).toContainText('C7-1 Playback Sample 1',{timeout:20000});
  await expect.poll(async()=>app.evaluate(()=>globalThis.__cinemaTestMpv?.snapshot?.phase)).toBe('ready');
  await page.waitForTimeout(3500);

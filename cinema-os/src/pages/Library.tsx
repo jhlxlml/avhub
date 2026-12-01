@@ -117,7 +117,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const hasAdvancedConditions=selectedConditions.some(([key])=>key!=='resolution');
  const showConditionsBar=liveQuery?(Boolean(query)||(filters&&selectedConditions.length>0)):(Boolean(query)||selectedConditions.length>0);
  const cardMoreItems=(m:Media)=>liveQuery?[
-  {label:'原生播放',icon:Play,onSelect:()=>actions.play(m)},
+  {label:'播放',icon:Play,onSelect:()=>actions.play(m)},
   {label:m.favorite?'取消收藏':'收藏',icon:Heart,onSelect:()=>actions.favorite(m)},
   ...(onCardToggleWatched?[{label:m.watched?'标为未看':'标为已看',icon:Eye,onSelect:()=>onCardToggleWatched(m)}]:[]),
   {label:'加入片单',icon:Plus,onSelect:()=>actions.playlist(m)},
