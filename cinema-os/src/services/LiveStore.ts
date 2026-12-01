@@ -119,24 +119,35 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   setError('');
   void (async()=>{
    try{
-    await readLive('/api/health',controller.signal);
-    const [rootsRaw,mediaPage1,continueRaw,favRaw,historyRaw,actorsRes,facetsRes,plRaw,recycleRaw,scanRaw]=await Promise.all([
+    const secondaryPromise=Promise.all([
+     fetchLiveActors(controller.signal).catch(()=>[] as LiveActor[]),
+     fetchLiveFacets(controller.signal).catch(()=>({formats:[],genres:[],makers:[],labels:[],series:[],actors:[]})),
+     readLive('/api/playlists',controller.signal).catch(()=>null),
+     readLive('/api/recycle-records?page=1',controller.signal).catch(()=>null),
+    ]);
+    const [,rootsRaw,mediaPage1,continueRaw,favRaw,historyRaw,scanRaw]=await Promise.all([
+     readLive('/api/health',controller.signal),
      readLive('/api/roots',controller.signal),
      readLive('/api/media?page=1&page_size=120&sort=added',controller.signal),
      readLive('/api/media?page=1&page_size=12&view=continue&sort=recent',controller.signal).catch(()=>null),
      readLive('/api/media?page=1&page_size=12&favorite=true&sort=added',controller.signal).catch(()=>null),
      readLive('/api/media?page=1&page_size=12&view=history&sort=recent',controller.signal).catch(()=>null),
-     fetchLiveActors(controller.signal).catch(()=>[] as LiveActor[]),
-     fetchLiveFacets(controller.signal).catch(()=>({formats:[],genres:[],makers:[],labels:[],series:[],actors:[]})),
-     readLive('/api/playlists',controller.signal),
-     readLive('/api/recycle-records?page=1',controller.signal),
      readLive('/api/scan',controller.signal).catch(()=>null),
     ]);
+    if(controller.signal.aborted)return;
     const parsedRoots=liveRoots(rootsRaw);
     setRoots(parsedRoots);
+    const first=livePage(mediaPage1);
+    setItems(first.items.map(adaptLiveMedia));
+    setHomeContinue(continueRaw?livePage(continueRaw).items.map(adaptLiveMedia):[]);
+    setHomeFavorites(favRaw?livePage(favRaw).items.map(adaptLiveMedia):[]);
+    setHomeHistory(historyRaw?livePage(historyRaw).items.map(adaptLiveMedia):[]);
+    if(scanRaw)setScan(liveScanStatus(scanRaw));
+    setReady(true);
+
     if(parsedRoots.length){
-     const permsRaw=await readLive(`/api/file-permissions?ids=${parsedRoots.map(r=>r.id).join(',')}`,controller.signal).catch(()=>[]);
-     if(Array.isArray(permsRaw)){
+     void readLive(`/api/file-permissions?ids=${parsedRoots.map(r=>r.id).join(',')}`,controller.signal).then(permsRaw=>{
+      if(controller.signal.aborted||!Array.isArray(permsRaw))return;
       const map:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>={};
       for(const row of permsRaw){
        if(row&&typeof row==='object'&&!Array.isArray(row)){
@@ -146,29 +157,28 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
        }
       }
       setRootPerms(map);
-     }
+     }).catch(()=>{});
     }
-    const first=livePage(mediaPage1);
-    setItems(first.items.map(adaptLiveMedia));
-    setHomeContinue(continueRaw?livePage(continueRaw).items.map(adaptLiveMedia):[]);
-    setHomeFavorites(favRaw?livePage(favRaw).items.map(adaptLiveMedia):[]);
-    setHomeHistory(historyRaw?livePage(historyRaw).items.map(adaptLiveMedia):[]);
+
+    const [actorsRes,facetsRes,plRaw,recycleRaw]=await secondaryPromise;
+    if(controller.signal.aborted)return;
     setActors(actorsRes);
     setFacets(facetsRes);
-    if(scanRaw)setScan(liveScanStatus(scanRaw));
-    const pls=livePlaylists(plRaw);
-    setPlaylistMeta(pls);
-    const plDetails=await Promise.all(pls.map(async pl=>{
-     try{
-      const d=livePlaylistDetail(await readLive(`/api/playlists/${pl.id}?page=1&page_size=100`,controller.signal));
-      const adapted=d.items.map(adaptLiveMedia);
-      return {playlist:{id:String(pl.id),name:pl.name,ids:adapted.map(m=>m.id)},media:adapted};
-     }catch{return {playlist:{id:String(pl.id),name:pl.name,ids:[]},media:[] as Media[]};}
-    }));
-    setPlaylists(plDetails.map(entry=>entry.playlist));
-    setPlaylistItems(Array.from(new Map(plDetails.flatMap(entry=>entry.media).map(m=>[m.id,m])).values()));
-    setRecycleRecords(liveRecycleRecords(recycleRaw).items);
-    setReady(true);
+    if(recycleRaw)setRecycleRecords(liveRecycleRecords(recycleRaw).items);
+    if(plRaw){
+     const pls=livePlaylists(plRaw);
+     setPlaylistMeta(pls);
+     const plDetails=await Promise.all(pls.map(async pl=>{
+      try{
+       const d=livePlaylistDetail(await readLive(`/api/playlists/${pl.id}?page=1&page_size=100`,controller.signal));
+       const adapted=d.items.map(adaptLiveMedia);
+       return {playlist:{id:String(pl.id),name:pl.name,ids:adapted.map(m=>m.id)},media:adapted};
+      }catch{return {playlist:{id:String(pl.id),name:pl.name,ids:[]},media:[] as Media[]};}
+     }));
+     if(controller.signal.aborted)return;
+     setPlaylists(plDetails.map(entry=>entry.playlist));
+     setPlaylistItems(Array.from(new Map(plDetails.flatMap(entry=>entry.media).map(m=>[m.id,m])).values()));
+    }
    }catch(err){
     if(!controller.signal.aborted)setError(err instanceof Error?err.message:'连接本地服务失败');
    }
@@ -177,7 +187,11 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[enabled,revision]);
 
  const syncItem=useCallback((updated:Media)=>{
+  const replace=(list:Media[])=>list.some(item=>item.id===updated.id)?list.map(item=>item.id===updated.id?updated:item):list;
   setItems(prev=>prev.some(item=>item.id===updated.id)?prev.map(item=>item.id===updated.id?updated:item):[...prev,updated]);
+  setHomeContinue(prev=>updated.watched?prev.filter(item=>item.id!==updated.id):replace(prev));
+  setHomeFavorites(prev=>updated.favorite?(prev.some(item=>item.id===updated.id)?prev.map(item=>item.id===updated.id?updated:item):[updated,...prev].slice(0,12)):prev.filter(item=>item.id!==updated.id));
+  setHomeHistory(prev=>replace(prev));
  },[]);
 
  const loadDetail=useCallback(async(mediaId:number,signal:AbortSignal)=>{
@@ -202,25 +216,22 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   const id=media.nativeData?.mediaId;if(!id)return null;
   const updated=await setLiveFavorite(id,!media.favorite);
   syncItem(updated);
-  reload();
   return updated;
- },[syncItem,reload]);
+ },[syncItem]);
 
  const toggleWatched=useCallback(async(media:Media)=>{
   const id=media.nativeData?.mediaId;if(!id)return null;
   const updated=await setLiveWatched(id,!media.watched);
   syncItem(updated);
-  reload();
   return updated;
- },[syncItem,reload]);
+ },[syncItem]);
 
  const updateRating=useCallback(async(media:Media,rating:number|null)=>{
   const id=media.nativeData?.mediaId;if(!id)return null;
   const updated=await setLiveRating(id,rating);
   syncItem(updated);
-  reload();
   return updated;
- },[syncItem,reload]);
+ },[syncItem]);
 
  const bindCatalog=useCallback(async(media:Media,payload:Record<string,unknown>)=>{
   const id=media.nativeData?.mediaId;if(!id)return null;

@@ -36,6 +36,12 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const jav=category==='jav'||collection&&mediaKind==='jav';
  const [liveResult,setLiveResult]=useState<{items:Media[];total:number;page:number;pages:number}|null>(null);
  const [liveLoading,setLiveLoading]=useState(false);
+ const [debouncedQuery,setDebouncedQuery]=useState(query);
+ useEffect(()=>{
+  if(!liveQuery||!query.trim()){setDebouncedQuery(query);return;}
+  const timer=setTimeout(()=>setDebouncedQuery(query),160);
+  return ()=>clearTimeout(timer);
+ },[liveQuery,query]);
  const [liveSubFolders,setLiveSubFolders]=useState<{name:string;folder:string;count:number}[]>([]);
  const [seriesMode,setSeriesMode]=useState(false);
  const [seriesGroups,setSeriesGroups]=useState<{id:number;title:string;count:number;availableCount:number}[]>([]);
@@ -75,7 +81,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   setLiveLoading(true);
   void liveQuery({
    page,page_size:pageSize,sort:mappedSort,
-   ...(query.trim()?{q:query.trim()}:{}),
+   ...(debouncedQuery.trim()?{q:debouncedQuery.trim()}:{}),
    ...(viewValue?{view:viewValue}:{}),
    ...(kindValue?{kind:kindValue}:{}),
    ...(mediaTypeValue?{media_type:mediaTypeValue}:{}),
@@ -94,10 +100,15 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    ...(rootId!==undefined?{root_id:rootId,folder,recursive}:{}),
   },controller.signal).then(res=>setLiveResult(res)).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setLiveLoading(false);});
   return ()=>controller.abort();
- },[liveQuery,liveRevision,category,query,mediaKind,status,genre,actor,maker,label,series,date,resolution,watch,format,durationBand,sort,direction,page,pageSize,rootId,folder,recursive]);
+ },[liveQuery,liveRevision,category,debouncedQuery,mediaKind,status,genre,actor,maker,label,series,date,resolution,watch,format,durationBand,sort,direction,page,pageSize,rootId,folder,recursive]);
  const filtered=useMemo(()=>liveQuery?[]:orderCollection(items.filter(m=>(category==='all'||category==='recent'||category==='unmatched'&&m.metadataStatus!=='matched'||category==='favorites'&&m.favorite||category==='continue'&&m.progress>0&&!m.watched||category==='history'&&m.lastPlayed>0||m.mediaType===category)&&(!collection||!mediaKind||m.mediaType===mediaKind)&&(!query||[m.title,m.originalTitle,m.mediaType==='jav'?`${m.number} ${m.maker} ${m.seriesName}`:'',...m.cast.map(a=>a.name)].some(s=>s.toLowerCase().includes(query.toLowerCase())))&&(!genre||m.genres.includes(genre))&&(!watch||(watch==='watched'?m.watched:!m.watched))&&(!status||m.metadataStatus===status)&&(!folder||m.folder===folder||recursive&&m.folder.startsWith(folder+'/'))&&(!format||m.technical.container.toLowerCase()===format)&&(!durationBand||(durationBand==='short'?m.duration>0&&m.duration<=30:durationBand==='medium'?m.duration>30&&m.duration<=90:m.duration>90))&&(!actor||m.cast.some(a=>a.name===actor))&&(!maker||m.mediaType==='jav'&&m.maker===maker)&&(!label||m.mediaType==='jav'&&m.label===label)&&(!series||m.mediaType==='jav'&&m.seriesName===series)&&(!date||m.mediaType==='jav'&&m.releaseDate>=date)),sort,direction,resolution),[liveQuery,items,category,mediaKind,query,genre,watch,status,actor,maker,label,series,date,sort,direction,resolution,folder,format,durationBand,recursive]);
+ const liveSyncedItems=useMemo(()=>{
+  if(!liveQuery||!liveResult)return [];
+  const byId=new Map(items.map(item=>[item.id,item]));
+  return liveResult.items.map(item=>byId.get(item.id)??item);
+ },[liveQuery,liveResult,items]);
  const totalCount=liveQuery?(liveResult?.total??0):filtered.length;
- const pages=liveQuery?Math.max(1,liveResult?.pages??1):Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),visible=liveQuery?(liveResult?.items??[]):filtered.slice((current-1)*pageSize,current*pageSize),javItems=items.filter(m=>m.mediaType==='jav');
+ const pages=liveQuery?Math.max(1,liveResult?.pages??1):Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),visible=liveQuery?liveSyncedItems:filtered.slice((current-1)*pageSize,current*pageSize),javItems=items.filter(m=>m.mediaType==='jav');
  const goPage=(next:number)=>{const clamped=Math.min(pages,Math.max(1,next));if(clamped===current)return;update({page:clamped,selection:[]});window.scrollTo(0,0);};
  const selection=view.selection.filter(id=>visible.some(m=>m.id===id));
 

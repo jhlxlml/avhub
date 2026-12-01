@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttributes} from 'react';
+import {memo,useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttributes} from 'react';
 import {X,ArrowUpRight,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
 import {openContextMenu} from './ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
@@ -47,7 +47,7 @@ function resolutionTag(resolution:string){
  if(shortEdge>0)return 'SD';
  return '';
 }
-export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:(shiftKey?:boolean)=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
+export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:(shiftKey?:boolean)=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
  const media=useLiveArtwork(rawMedia);
  const hidden=privacy&&media.mediaType==='jav';
  const live=media.dataOrigin==='live';
@@ -99,4 +99,4 @@ export function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPla
   </>}
   {media.mediaType==='jav'&&(!live||media.sourceRecords.length>0||media.parts.length>1)&&<div className="card-provenance">{media.parts.length} 段聚合 <span>·</span> {media.sourceRecords.length} 个{media.dataOrigin==='snapshot'?'资料来源':live?'来源':'合成来源'}</div>}
  </article>;
-}
+});

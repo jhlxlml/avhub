@@ -42,25 +42,32 @@ export class IndependentPlayer{
     if(this.active)throw new Error('请先关闭当前独立播放器');this.cancelled=false;
     const owner=randomBytes(16).toString('hex');let s:Session|undefined;
     try{
-      const [source,prefs,memory,item,shaderCache]=await Promise.all([this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner}),this.deps.api('/api/preferences'),this.deps.api(`/api/media/${mediaId}/playback-state`),this.deps.api(`/api/media/${mediaId}`),prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('native-shader-cache-unavailable');return undefined;})]);
-      if(this.cancelled)throw new Error('独立播放启动已取消');
+      const prepareSessionDir=async()=>{
+        const parent=path.join(this.deps.data(),'native-inputs');await mkdir(parent,{recursive:true});
+        const [parentStat,parentReal,dataReal]=await Promise.all([lstat(parent),realpath(parent),realpath(this.deps.data())]);
+        if(parentStat.isSymbolicLink()||parentReal!==path.join(dataReal,'native-inputs'))throw new Error('独立播放器配置目录含外部链接');
+        return mkdtemp(path.join(parent,'session-'));
+      };
+      const [source,prefs,memory,item,shaderCache,sessionDir]=await Promise.all([this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner}),this.deps.api('/api/preferences'),this.deps.api(`/api/media/${mediaId}/playback-state`),this.deps.api(`/api/media/${mediaId}`),prepareNativeShaderCache(this.deps.data()).catch(()=>{this.deps.log('native-shader-cache-unavailable');return undefined;}),prepareSessionDir()]);
+      if(this.cancelled){void rm(sessionDir,{recursive:true,force:true}).catch(()=>{});throw new Error('独立播放启动已取消');}
       const client=new MpvClient(()=>{if(s)this.publish(s);},()=>{if(s&&this.active===s&&!s.closing)void this.close().catch(error=>this.event(s!,'error',String(error.message)));},args=>{
         if(!s||this.active!==s||s.closing||args.length!==2||args[0]!=='avhub')return;
         if(args[1]==='screenshot')void this.capture(s).catch(()=>{});
         else if(args[1]==='next'||args[1]==='previous')this.event(s,String(args[1]));
       });
       client.snapshot.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';
-      s={client,mediaId,title:String(source.title),owner,shaderCache,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles:(item.external_subtitles??[]).map((v:any)=>String(v.path)),memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
+      s={client,mediaId,title:String(source.title),owner,shaderCache,directory:sessionDir,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles:(item.external_subtitles??[]).map((v:any)=>String(v.path)),memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
       this.active=s;
-      await this.activity(s,true);
-      const parent=path.join(this.deps.data(),'native-inputs');await mkdir(parent,{recursive:true});
-      if((await lstat(parent)).isSymbolicLink()||await realpath(parent)!==path.join(await realpath(this.deps.data()),'native-inputs'))throw new Error('独立播放器配置目录含外部链接');
-      s.directory=await mkdtemp(path.join(parent,'session-'));const input=path.join(s.directory,'input.conf');
-      await writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5),{encoding:'utf8',flag:'wx'});
       s.theme??=nativeThemeColors(prefs.values?.appearance);
       const initialTheme=s.theme;
-      const controller=path.join(s.directory,'avhub_ui.lua');await writeFile(controller,independentControllerForTheme(initialTheme,client.snapshot.seekPolicy),{encoding:'utf8',flag:'wx'});
+      const input=path.join(sessionDir,'input.conf');
+      const controller=path.join(sessionDir,'avhub_ui.lua');
       s.themeSent=nativeColorsJson(initialTheme);
+      await Promise.all([
+        this.activity(s,true),
+        writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5),{encoding:'utf8',flag:'wx'}),
+        writeFile(controller,independentControllerForTheme(initialTheme,client.snapshot.seekPolicy),{encoding:'utf8',flag:'wx'}),
+      ]);
       if(this.cancelled)throw new Error('独立播放启动已取消');
       const restore=async()=>{
         const tracks=await client.command(['get_property','track-list']) as any[];

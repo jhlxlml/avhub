@@ -4,14 +4,63 @@ import type {RecordItem,Snapshot} from '../../engine/contracts.mjs';
 import {readLive} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
+const MAX_ART_CACHE=320;
+const artCache=new Map<string,string>();
+const inFlightArt=new Map<string,Promise<string>>();
 const scraperCoverCache=new Map<string,string>();
+let scraperSnapCache:{at:number;promise:Promise<Snapshot>}|null=null;
+
+function getCachedArt(key:string){
+ const hit=artCache.get(key);
+ if(hit===undefined)return '';
+ artCache.delete(key);
+ artCache.set(key,hit);
+ return hit;
+}
+
+function setCachedArt(key:string,value:string){
+ if(artCache.has(key))artCache.delete(key);
+ else if(artCache.size>=MAX_ART_CACHE){
+  const oldest=artCache.keys().next().value;
+  if(oldest!==undefined)artCache.delete(oldest);
+ }
+ artCache.set(key,value);
+}
+
+function fetchArtOnce(target:string,signal:AbortSignal){
+ const existing=inFlightArt.get(target);
+ if(existing)return existing;
+ const promise=readLive(target,signal).then(value=>{
+  if(typeof value==='string'&&value.startsWith('data:image/')){
+   setCachedArt(target,value);
+   return value;
+  }
+  return '';
+ }).catch(()=>'').finally(()=>{
+  if(inFlightArt.get(target)===promise)inFlightArt.delete(target);
+ });
+ inFlightArt.set(target,promise);
+ return promise;
+}
+
+function getScraperSnapshot(){
+ const now=Date.now();
+ if(scraperSnapCache&&now-scraperSnapCache.at<15000)return scraperSnapCache.promise;
+ const promise=(window.cinemaScraper!.command({op:'snapshot'}) as Promise<Snapshot>).catch(err=>{
+  if(scraperSnapCache?.promise===promise)scraperSnapCache=null;
+  throw err;
+ });
+ scraperSnapCache={at:now,promise};
+ return promise;
+}
 
 export function useLiveArtwork(media:Media,preferOriginal?:boolean):Media;
 export function useLiveArtwork(media?:Media,preferOriginal?:boolean):Media|undefined;
 export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefined{
  const url=media?.dataOrigin==='live'&&!media.poster?media.nativeData?.thumbnailUrl||'':'';
- const [loaded,setLoaded]=useState('');
- const [scraperArt,setScraperArt]=useState('');
+ const target=url?(preferOriginal?url.replace(/(\?|$)/,'/hd$1'):url):'';
+ const [loaded,setLoaded]=useState(()=>target?getCachedArt(target):'');
+ const [scraperArt,setScraperArt]=useState(()=>preferOriginal&&media?.dataOrigin==='live'?(scraperCoverCache.get(media.id)??''):'');
  const mediaNum=media?.mediaType==='jav'?media.number:'';
  useEffect(()=>{
   if(!preferOriginal||!media||media.dataOrigin!=='live'||!window.cinemaScraper){setScraperArt('');return;}
@@ -22,9 +71,8 @@ export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefine
   const rec=recognizeQuery(rawCode,'jav');
   const targetNorm=rec.normalizedNumber.toUpperCase();
   const targetTitle=media.title.trim().toLowerCase();
-  void window.cinemaScraper.command({op:'snapshot'}).then(async value=>{
+  void getScraperSnapshot().then(async snap=>{
    if(cancelled)return;
-   const snap=value as Snapshot;
    const matched=snap.records?.find((r:RecordItem)=>{
     const num=typeof r.fields.number==='string'?r.fields.number.replace(/[^A-Za-z0-9]/g,'').toUpperCase():'';
     const norm=typeof r.fields.normalizedNumber==='string'?r.fields.normalizedNumber.toUpperCase():num;
@@ -43,15 +91,17 @@ export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefine
   return ()=>{cancelled=true;};
  },[preferOriginal,media?.id,media?.dataOrigin,media?.title,media?.mediaType,mediaNum]);
  useEffect(()=>{
-  if(!url){setLoaded('');return;}
+  if(!target){setLoaded('');return;}
+  const cached=getCachedArt(target);
+  if(cached){setLoaded(cached);return;}
   setLoaded('');
+  let cancelled=false;
   const controller=new AbortController();
-  const target=preferOriginal?url.replace(/(\?|$)/,'/hd$1'):url;
-  void readLive(target,controller.signal).then(value=>{
-   if(typeof value==='string'&&value.startsWith('data:image/'))setLoaded(value);
-  }).catch(()=>{});
-  return ()=>controller.abort();
- },[media?.id,url,preferOriginal]);
+  void fetchArtOnce(target,controller.signal).then(value=>{
+   if(!cancelled&&value)setLoaded(value);
+  });
+  return ()=>{cancelled=true;controller.abort();};
+ },[target]);
  if(!media)return media;
  const art=scraperArt||loaded;
  if(!art)return media;

@@ -6390,23 +6390,29 @@ html[data-color-scheme=light] .feature-hero::after {
   margin-top: 8px;
 }
 
-/* Ambient Atmospheric Glow for Colored Themes */
+/* Ambient Atmospheric Glow for Colored Themes (non-fixed for 60fps+ scrolling) */
 html[data-theme=midnight] .workspace,
 html[data-theme=amber] .workspace,
 html[data-theme=violet] .workspace,
 html[data-theme=crimson] .workspace {
   background-image:
-    radial-gradient(ellipse 68% 42% at 22% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 68%),
-    radial-gradient(ellipse 46% 36% at 88% 8%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 64%);
-  background-attachment: fixed;
+    radial-gradient(ellipse 68% 420px at 22% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 68%),
+    radial-gradient(ellipse 46% 340px at 88% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 64%);
+  background-repeat: no-repeat;
 }
 
 html[data-theme=sakura] .workspace,
 html[data-theme=ocean] .workspace {
   background-image:
-    radial-gradient(ellipse 65% 42% at 18% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 65%),
-    radial-gradient(ellipse 45% 34% at 86% 6%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 62%);
-  background-attachment: fixed;
+    radial-gradient(ellipse 65% 420px at 18% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 65%),
+    radial-gradient(ellipse 45% 320px at 86% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 62%);
+  background-repeat: no-repeat;
+}
+
+/* Skip off-screen layout/paint for large media grids */
+.media-grid .media-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 .theme-mini-hero {

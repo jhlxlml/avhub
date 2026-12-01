@@ -123,7 +123,7 @@ export class MpvClient {
     this.startupStage='ipc';const deadline=Date.now()+10000;let connectAttempts=0;
     while(!this.closed&&Date.now()<deadline){
       try{this.socket=await new Promise<Socket>((resolve,reject)=>{const socket=connect(pipe);socket.once('error',reject);socket.once('connect',()=>{socket.removeListener('error',reject);resolve(socket);});});break;}
-      catch {await delay(++connectAttempts<10?10:25);}
+      catch {await delay(++connectAttempts<20?5:20);}
     }
     if(!this.socket){const failure=new Error(this.snapshot.error||'连接 MPV 超时，未切换或转码原视频');try{await this.stop();}catch(cleanup){throw startupFailure(failure,cleanup);}throw failure;}
     this.socket.setEncoding('utf8');
