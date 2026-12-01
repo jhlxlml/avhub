@@ -31,11 +31,15 @@ export class IndependentPlayer{
     const oldOwner=s.owner,newOwner=randomBytes(16).toString('hex');
     let acquired=false;
     try{
-      const [,source,memory]=await Promise.all([
+      const [,memory]=await Promise.all([
         this.save(s,false).catch(()=>{}),
-        this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner:newOwner}).then(res=>{acquired=true;return res;}),
         this.deps.api(`/api/media/${mediaId}/playback-state`),
       ]);
+      if(this.active!==s||s.closing||s.stopped||['closed','error'].includes(s.client.snapshot.phase))throw new Error('独立播放会话已关闭');
+      await s.client.command(['stop']).catch(()=>{});
+      await this.deps.api(`/api/native-read/${oldOwner}`,'DELETE');
+      const source=await this.deps.api(`/api/media/${mediaId}/native-read`,'POST',{owner:newOwner});
+      acquired=true;
       if(this.active!==s||s.closing||s.stopped||['closed','error'].includes(s.client.snapshot.phase))throw new Error('独立播放会话已关闭');
       const externalSubtitles=(memory.external_subtitles??[]).map((v:any)=>String(v.path));
       s.mediaId=mediaId;s.title=String(source.title);s.owner=newOwner;s.memory=memory;s.externalSubtitles=externalSubtitles;
@@ -49,7 +53,6 @@ export class IndependentPlayer{
         s.client.command(['set_property','window-minimized',false]).catch(()=>{}),
         s.client.command(['set_property','pause',paused]).catch(()=>{}),
       ]);
-      void this.deps.api(`/api/native-read/${oldOwner}`,'DELETE').catch(()=>{});
       if(memory.audio!==null||memory.subtitle!==null||memory.delay!==0){
         void (async()=>{
           try{

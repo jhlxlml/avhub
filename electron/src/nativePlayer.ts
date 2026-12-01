@@ -122,8 +122,14 @@ export class NativePlayer {
     this.independent=new IndependentPlayer({...deps,api:(route,method,body)=>this.api(route,method,body),send:(channel,value)=>{try{const main=deps.main();if(main&&!main.isDestroyed())main.webContents.send(channel,value);}catch{deps.log('native-independent-notification-unavailable');}}});
   }
   async status(force=false){return {...await this.runtime.check(force),active:Boolean(this.active)||this.independent.hasSession,engine:'mpv',experimental:true,packaged:app.isPackaged,recommendedWindowMode:'independent'};}
-  private async api(route:string,method='GET',body?:unknown,timeoutMs=10000){
-    const response=await fetch(this.deps.origin()+route,{method,headers:{'X-AVHub-Token':this.deps.token(),...(body!==undefined?{'Content-Type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs),redirect:'error'});
+  private async api(route:string,method='GET',body?:unknown,timeoutMs=20000){
+    let response:Response;
+    try{
+      response=await fetch(this.deps.origin()+route,{method,headers:{'X-AVHub-Token':this.deps.token(),...(body!==undefined?{'Content-Type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs),redirect:'error'});
+    }catch(error){
+      if(error instanceof Error&&(error.name==='TimeoutError'||error.name==='AbortError'))throw new Error(`本地播放服务响应超时（${route}），请稍后重试`);
+      throw error;
+    }
     const result=await response.json() as Record<string,any>;
     if(!response.ok)throw Object.assign(new Error(typeof result.detail==='string'?result.detail:'本地原生播放服务未完成'),{status:response.status});return result;
   }

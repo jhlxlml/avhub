@@ -119,12 +119,6 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   setError('');
   void (async()=>{
    try{
-    const secondaryPromise=Promise.all([
-     fetchLiveActors(controller.signal).catch(()=>[] as LiveActor[]),
-     fetchLiveFacets(controller.signal).catch(()=>({formats:[],genres:[],makers:[],labels:[],series:[],actors:[]})),
-     readLive('/api/playlists',controller.signal).catch(()=>null),
-     readLive('/api/recycle-records?page=1',controller.signal).catch(()=>null),
-    ]);
     const [,rootsRaw,mediaPage1,continueRaw,favRaw,historyRaw,scanRaw]=await Promise.all([
      readLive('/api/health',controller.signal),
      readLive('/api/roots',controller.signal),
@@ -145,8 +139,12 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     if(scanRaw)setScan(liveScanStatus(scanRaw));
     setReady(true);
 
-    if(parsedRoots.length){
-     void readLive(`/api/file-permissions?ids=${parsedRoots.map(r=>r.id).join(',')}`,controller.signal).then(permsRaw=>{
+    const [actorsRes,facetsRes,plRaw,recycleRaw]=await Promise.all([
+     fetchLiveActors(controller.signal).catch(()=>[] as LiveActor[]),
+     fetchLiveFacets(controller.signal).catch(()=>({formats:[],genres:[],makers:[],labels:[],series:[],actors:[]})),
+     readLive('/api/playlists',controller.signal).catch(()=>null),
+     readLive('/api/recycle-records?page=1',controller.signal).catch(()=>null),
+     ...(parsedRoots.length?[readLive(`/api/file-permissions?ids=${parsedRoots.map(r=>r.id).join(',')}`,controller.signal).then(permsRaw=>{
       if(controller.signal.aborted||!Array.isArray(permsRaw))return;
       const map:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>={};
       for(const row of permsRaw){
@@ -157,10 +155,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
        }
       }
       setRootPerms(map);
-     }).catch(()=>{});
-    }
-
-    const [actorsRes,facetsRes,plRaw,recycleRaw]=await secondaryPromise;
+     }).catch(()=>{})]:[]),
+    ]);
     if(controller.signal.aborted)return;
     setActors(actorsRes);
     setFacets(facetsRes);
