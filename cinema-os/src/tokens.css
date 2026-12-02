@@ -5,9 +5,12 @@
   --screen-dim: #a0b1a7;
   --screen-bg: #10181d;
   --screen-raised: #242b2f;
-  --screen-accent: #bfd3b7;
-  --screen-accent-ink: #203026;
-  --screen-accent-soft: #bfd3b71a;
+  --screen-accent: var(--accent);
+  --screen-accent-ink: var(--accent-ink);
+  --screen-accent-soft: var(--accent-soft);
+  --glass-bg: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+  --glass-border: var(--border-strong);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --screen-warning: #e3cdb8;
   --screen-shadow: #0004;
   --screen-border: #ffffff26;
@@ -128,3 +131,8 @@ html[data-theme=ocean] {
 @media(max-width:1200px) { :root { --page-padding: 32px; } }
 @media(max-width:800px) { :root { --page-padding: 24px; } }
 @media(max-width:640px) { :root { --page-padding: 18px; } }
+html[data-theme=light],
+html[data-color-scheme=light] {
+  --glass-bg: color-mix(in srgb, var(--surface) 90%, transparent);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}

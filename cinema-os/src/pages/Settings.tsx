@@ -37,7 +37,7 @@ const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:
  {tab:'存储与备份',title:'应用数据目录',desc:'打开本地数据目录位置',keywords:'数据 目录 路径 文件夹 存储'},
  {tab:'存储与备份',title:'封面抽帧队列',desc:'暂停/恢复后台抽帧任务与失败重试',keywords:'抽帧 缩略图 封面 队列 失败 重试 暂停'},
  {tab:'存储与备份',title:'数据备份与恢复',desc:'导出数据库 (.db) / 完整包 (.zip) 或从备份恢复',keywords:'备份 导出 恢复 导入 数据库 zip db'},
- {tab:'快捷键',title:'独立 MPV 播放窗口快捷键',desc:'播放/暂停、快进快退、音量、旋转画面、缩放与截图',keywords:'快捷键 键盘 mpv 旋转 缩放 音量 静音 截图 全屏 字幕 关闭'},
+ {tab:'快捷键',title:'播放窗口快捷键',desc:'播放/暂停、快进快退、音量、旋转画面、缩放与截图',keywords:'快捷键 键盘 mpv 旋转 缩放 音量 静音 截图 全屏 字幕 关闭'},
  {tab:'快捷键',title:'媒体库与全局导航快捷键',desc:'Ctrl+K 全局搜索、Ctrl+B 侧栏、Alt+← 返回、Esc 关闭',keywords:'快捷键 搜索 指令 侧栏 返回 退出 导航'},
  {tab:'关于',title:'检查更新与项目主页',desc:'Cinema OS 2.0 版本信息与更新检查',keywords:'关于 版本 更新 主页 cinema os'},
  {tab:'关于',title:'运行环境诊断',desc:'API 协议、构建指纹、Python、FFmpeg/FFprobe 与缓存状态',keywords:'诊断 环境 ffmpeg ffprobe python 构建 版本 日志 关于'},

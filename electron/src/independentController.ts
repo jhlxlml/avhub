@@ -16,7 +16,7 @@ local seek_policy_labels={exact='精确',fast='快速（关键帧）',smart='智
 mp.register_script_message('seek-policy',function(value) if seek_policy_labels[value] then seek_policy=value;relative_goal=nil end end)
 mp.register_script_message('seek-smart-evidence',function(value) seek_smart=value=='yes' end)
 local controller_ready=false
-local visible,panel,drag,pressed = true,false,nil,nil
+local visible,panel,drag,pressed,show_remaining = true,false,nil,nil,false
 local startup = mp.get_time()+1
 local toast,capturing=nil,false
 local toast_timer=nil
@@ -85,6 +85,9 @@ local function line(x1,y1,x2,y2,width,color)
 end
 local function text(x,y,s,size,color,align)
     parts[#parts+1]=string.format('{\\an%d\\pos(%f,%f)\\fnSegoe UI\\fs%f\\b0\\bord0.7\\3c&H141416&\\shad0\\1c&H%s&}%s',align or 7,x,y,(size or 13)*(W<330 and 1.25 or 1.5),color or white,safe(s,180))
+end
+local function mono_text(x,y,s,size,color,align)
+    parts[#parts+1]=string.format('{\\an%d\\pos(%f,%f)\\fnConsolas\\fs%f\\b0\\bord0.7\\3c&H141416&\\shad0\\1c&H%s&}%s',align or 7,x,y,(size or 12)*(W<330 and 1.25 or 1.5),color or white,safe(s,64))
 end
 local function fit(value,width,size)
     local out,used={},0
@@ -266,19 +269,30 @@ render=function()
         if ratio>0 then round(margin,sy-trackH/2,(W-2*margin)*ratio,trackH,trackH/2,accent,0) end
         if activeSeek then round(margin+(W-2*margin)*ratio-thumbD/2-3,sy-thumbD/2-3,thumbD+6,thumbD+6,(thumbD+6)/2,accent,160) end
         round(margin+(W-2*margin)*ratio-thumbD/2,sy-thumbD/2,thumbD,thumbD,thumbD/2,white,0)
-        round(margin,sy-36,70,23,7,backdrop,65);text(margin+9,sy-24,time(position),12,white,4)
-        round(W-margin-70,sy-36,70,23,7,backdrop,65);text(W-margin-9,sy-24,time(duration),12,white,6)
-        if W>800 then text(W/2,sy-24,'原文件 · 原画',11,muted,5) end
+        local fs=W<330 and 1.25 or 1.5
+        local charW=12*fs*0.56
+        local posStr=time(position)
+        local posW=math.max(60,math.floor(#posStr*charW+22))
+        local rem=duration>0 and math.max(0,duration-position) or 0
+        local durStr=(show_remaining and duration>0) and ('-'..time(rem)) or time(duration)
+        local durW=math.max(60,math.floor(#durStr*charW+22))
+        round(margin,sy-38,posW,24,7,backdrop,62);mono_text(margin+posW/2,sy-26,posStr,12,white,5)
+        local tbox=box('time-mode',W-margin-durW,sy-38,durW,24,show_remaining and '剩余时间 · 点击切换总时长' or '总时长 · 点击切换剩余时间')
+        local thover=contains(tbox)
+        round(tbox.x,tbox.y,tbox.w,tbox.h,7,thover and hover_bg or backdrop,thover and 26 or 62)
+        mono_text(tbox.x+tbox.w/2,sy-26,durStr,12,thover and accent or white,5)
         if target and target.id=='timeline' and duration>0 then
-            local tx=clamp(mx,margin+40,W-margin-40)
-            round(tx-38,sy-66,76,25,8,backdrop,25)
-            text(tx,sy-54,time(duration*clamp((mx-margin)/(W-margin*2),0,1)),12,white,5)
+            local tipStr=time(duration*clamp((mx-margin)/(W-margin*2),0,1))
+            local tipW=math.max(64,math.floor(#tipStr*charW+22))
+            local tx=clamp(mx,margin+tipW/2,W-margin-tipW/2)
+            round(tx-tipW/2,sy-68,tipW,25,8,backdrop,25)
+            mono_text(tx,sy-55.5,tipStr,12,white,5)
         end
     end
     if panel and visible then
-        local pw=math.min(274,W-36);local px,py=W-pw-18,math.max(8,H-372)
-        box('panel',px,py,pw,258,'播放设置')
-        round(px,py,pw,258,14,panel_bg,8)
+        local pw=math.min(274,W-36);local px,py=W-pw-18,math.max(8,H-414)
+        box('panel',px,py,pw,300,'播放设置')
+        round(px,py,pw,300,14,panel_bg,8)
         menu_row('speed',py+10,'倍速',string.format('%g×',num('speed',1)))
         menu_row('audio',py+44,'音轨',track_label('audio'))
         menu_row('subtitle',py+78,'字幕',track_label('sub'))
@@ -297,11 +311,20 @@ render=function()
         text(px+pw-133,py+197,'−',13,white,5);text(px+pw-27,py+197,'+',13,white,5)
         text(px+pw-80,py+197,string.format('%d%%',zoomPct),11,accent,5)
         menu_row('seek-policy',py+214,'跳播模式',seek_policy_labels[seek_policy])
+        round(px+16,py+256,pw-32,1,0,muted,205)
+        local vp=mp.get_property_native('video-params',{})
+        local vcodec=mp.get_property('video-format','')
+        local infoParts={}
+        if vp and vp.w and vp.h and vp.w>0 and vp.h>0 then infoParts[#infoParts+1]=string.format('%d×%d',vp.w,vp.h) end
+        if vcodec and vcodec~='' then infoParts[#infoParts+1]=string.upper(vcodec) end
+        local infoStr=#infoParts>0 and table.concat(infoParts,' · ') or '无损直出'
+        text(px+18,py+277,'原画播放',11.5,muted,4)
+        mono_text(px+pw-18,py+277,fit(infoStr,pw-100,11),11,muted,6)
     end
     local hover=hit()
     if visible and hover and hover.label and hover.id~='timeline' and hover.id~='title' and hover.id~='panel' and not panel and not drag then
         local label=hover.label;local tw=math.min(W-28,math.max(70,#label*5.5))
-        local tx=clamp(hover.x+hover.w/2,tw/2+12,W-tw/2-12);local ty=hover.y<60 and 55 or y-31
+        local tx=clamp(hover.x+hover.w/2,tw/2+12,W-tw/2-12);local ty=hover.y<60 and 55 or (hover.y<y-10 and hover.y-30 or y-31)
         round(tx-tw/2,ty,tw,24,8,backdrop,16);text(tx,ty+12,label,11,white,5)
     end
     if toast then
@@ -471,6 +494,7 @@ local function action(id)
     elseif id=='zoom-reset' or id=='zoom-reset-bar' or id=='status-zoom' then zoom_reset()
     elseif id=='zoom-in' then zoom_step(1)
     elseif id=='zoom-out' then zoom_step(-1)
+    elseif id=='time-mode' then show_remaining=not show_remaining
     end
     request()
 end

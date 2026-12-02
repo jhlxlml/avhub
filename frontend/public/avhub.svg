@@ -1,16 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 42 42">
   <title>AVHub</title>
-  <!-- Play glyph: ISC License, Copyright (c) 2026 Lucide Icons and Contributors.
-  Permission to use, copy, modify, and/or distribute this software for any purpose
-  with or without fee is hereby granted, provided that the above copyright notice
-  and this permission notice appear in all copies.
-  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-  REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
-  AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-  INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
-  LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
-  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
-  PERFORMANCE OF THIS SOFTWARE. -->
-  <rect width="42" height="42" rx="12" fill="#4f46c7"/>
-  <path transform="translate(10 10) scale(.9166666667)" d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="#fff" stroke="#fff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Aperture geometry inspired by Lucide Icons (ISC License). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#253036"/>
+      <stop offset="100%" stop-color="#101518"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#eaf4e6"/>
+      <stop offset="100%" stop-color="#a8c3a0"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="40" height="40" rx="11" fill="url(#bg)" stroke="#bfd3b7" stroke-opacity="0.24" stroke-width="1"/>
+  <g transform="translate(8.5 8.5) scale(1.0416667)" fill="none" stroke="url(#iris)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/>
+    <path d="m14.31 8 5.74 9.94"/>
+    <path d="M9.69 8h11.48"/>
+    <path d="m7.38 12 5.74-9.94"/>
+    <path d="M9.69 16 3.95 6.06"/>
+    <path d="M14.31 16H2.83"/>
+    <path d="m16.62 12-5.74 9.94"/>
+  </g>
 </svg>

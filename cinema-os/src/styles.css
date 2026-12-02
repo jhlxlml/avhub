@@ -131,7 +131,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--amber, #f59e0b);
+  color: var(--rating);
   font-weight: 600;
   font-size: 11px;
 }
@@ -2703,7 +2703,7 @@ kbd {
 }
 
 .playback-dock.is-error {
-  border-color: color-mix(in srgb, var(--danger, #e5534b) 45%, var(--border));
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
 }
 
 .playback-dock-dot {
@@ -2711,13 +2711,13 @@ kbd {
   height: 8px;
   border-radius: 50%;
   flex: none;
-  background: #4ade80;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #4ade80 22%, transparent);
+  background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent);
 }
 
 .playback-dock.is-error .playback-dock-dot {
-  background: var(--danger, #e5534b);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger, #e5534b) 22%, transparent);
+  background: var(--red);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 22%, transparent);
 }
 
 .playback-dock-title {
@@ -3609,7 +3609,7 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
 .page-detail>.notice { position:relative;z-index:4; }
 .detail-hero.snapshot-detail,.page-detail:not(:has(>.notice)) .detail-hero.snapshot-detail { margin:0 calc(-1 * var(--page-padding));padding-top:0;min-height:300px; }
 .detail-hero.snapshot-detail .detail-intro { padding:32px var(--page-padding); }
-.detail-hero:not(.without-artwork) { --text:var(--screen-text);--muted:var(--screen-muted);--dim:var(--screen-dim);--selected:var(--screen-selected);--field:var(--screen-field);--surface:var(--screen-bg);--surface-raised:var(--screen-raised);--accent:var(--screen-accent);--accent-ink:var(--screen-accent-ink);--accent-soft:var(--screen-accent-soft);color:var(--text);background-color:transparent; }
+.detail-hero:not(.without-artwork) { --text:var(--screen-text);--muted:var(--screen-muted);--dim:var(--screen-dim);--selected:var(--screen-selected);--field:var(--screen-field);--surface:var(--screen-bg);--surface-raised:var(--screen-raised);color:var(--text);background-color:transparent; }
 .detail-hero:not(.without-artwork):before { content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,transparent 0%,rgba(16,17,20,.18) 45%,rgba(16,17,20,.58) 76%,var(--bg) 100%); }
 .detail-about-card { display:flex;align-items:flex-start;gap:24px; }
 .detail-about-meta { flex:1;min-width:0; }
@@ -4046,7 +4046,7 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
 .pl-item-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pl-item-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; font-weight: 500; line-height: 1.35; }
 .pl-item-meta { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--muted); }
-.pl-offline-text { color: var(--amber, #f59e0b); }
+.pl-offline-text { color: var(--rating); }
 .pl-item-filename { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-item-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .pl-item-actions>button { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: pointer; }
@@ -6538,4 +6538,212 @@ html[data-theme=ocean] .workspace {
 .theme-popover-item > svg {
   color: var(--accent);
   flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Incremental UI/UX Polish:
+   1. Hero/Detail accent sync  2. Monospace specs & glass badges
+   3. Topbar & Library declutter  4. Unified glass overlays  5. Shimmer & feel
+   ========================================================================== */
+
+/* 1. Hero primary CTA & detail badges harmonize with active theme accent */
+.feature-hero .hero-copy > .actions > .button.primary,
+.detail-hero .detail-main-actions > .button.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.feature-hero .hero-copy > .actions > .button.primary:hover,
+.detail-hero .detail-main-actions > .button.primary:hover {
+  filter: brightness(1.06);
+}
+
+/* 2. Monospace technical metadata & frosted card badges */
+.poster-duration,
+.poster-remaining,
+.card-res-pill,
+.card-meta-specs,
+.card-rating-pill,
+.hero-res-pill,
+.feature-caption > span,
+.detail-number,
+.detail-spec-pill,
+.nav-number,
+.tab-count,
+.fp-info {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.poster-duration,
+.poster-remaining,
+.poster-watched {
+  background: rgba(14, 18, 22, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+.card-res-pill,
+.detail-spec-pill,
+.hero-res-pill {
+  letter-spacing: 0.04em;
+  border: 1px solid var(--border);
+}
+
+/* 3. Topbar theme appearance pill group & Library compact recycle popover */
+.topbar-theme-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+.topbar-theme-group .button {
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+}
+.topbar .detail-back {
+  min-width: 34px;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+}
+.live-status-pill {
+  height: 34px;
+  min-height: 34px;
+}
+.live-status-dot {
+  background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent);
+}
+.live-status-pill.is-scanning .live-status-dot {
+  background: var(--rating);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rating) 25%, transparent);
+}
+.poster-watched {
+  color: var(--green);
+}
+.topbar-theme-group .button:hover {
+  background: var(--hover);
+}
+.app:has(.page-home) .topbar-theme-group,
+.app:has(.page-detail):has(.detail-hero:not(.without-artwork)) .topbar-theme-group {
+  background: rgba(14, 18, 22, 0.42);
+  border-color: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.recycle-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.recycle-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  min-width: 164px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: modal-in var(--motion-fast) both;
+}
+.recycle-popover > button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+}
+.recycle-popover > button:hover {
+  background: var(--hover);
+}
+
+/* 4. Unified glass material for overlays, modals, dock, and toasts */
+.more-popover,
+.context-menu,
+.theme-popover,
+.cover-size-popover,
+.recycle-popover,
+dialog.modal,
+.playback-dock,
+.toast {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+}
+
+.toast {
+  border-radius: 999px;
+  padding: 10px 14px 10px 16px;
+}
+
+/* 5. Shimmer skeletons & tactile press feedback */
+@keyframes cinema-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.skeleton,
+.poster-skeleton-thumb,
+.poster-skeleton-line {
+  background: linear-gradient(
+    90deg,
+    var(--field) 25%,
+    color-mix(in srgb, var(--surface-raised) 72%, var(--border-strong)) 50%,
+    var(--field) 75%
+  );
+  background-size: 200% 100%;
+  animation: cinema-shimmer 1.6s ease-in-out infinite;
+}
+
+.poster-grid.is-loading {
+  opacity: 0.72;
+  transition: opacity var(--motion-fast);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+html[data-reduced=true] .skeleton,
+html[data-reduced=true] .poster-skeleton-thumb,
+html[data-reduced=true] .poster-skeleton-line {
+  animation: none;
+}
+html[data-reduced=true] .button:active:not(:disabled) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .poster-skeleton-thumb,
+  .poster-skeleton-line {
+    animation: none;
+  }
+  .button:active:not(:disabled) {
+    transform: none;
+  }
 }

@@ -1,8 +1,9 @@
-import {BrowserWindow,Menu,dialog,ipcMain,nativeTheme} from 'electron';
+import {app,BrowserWindow,Menu,dialog,ipcMain,nativeTheme} from 'electron';
 import {readFileSync} from 'node:fs';
 import {readFile,rename,stat,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 
 type PlaybackBridge=(action:'status'|'open'|'close'|'show',input?:unknown)=>Promise<unknown>;
@@ -20,7 +21,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  const entry=pathToFileURL(path.join(root,'cinema-os/dist/index.html')).href;
  const expected=JSON.parse(readFileSync(path.join(root,'app/build-info.json'),'utf8')) as {api_protocol:number;build_id:string};
  nativeTheme.themeSource='dark';
- const window=new BrowserWindow({title:'AVHub · Cinema OS',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'cinema-read-only'}});
+ const window=new BrowserWindow({title:'AVHub · Cinema OS',icon:loadDesktopIcon(root,process.resourcesPath,app.isPackaged),width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'cinema-read-only'}});
  const detachScraper=attachCinemaScraper(root,window,entry);
  const requests=new Map<string,{controller:AbortController;cancelled:boolean}>();
  const trusted=(event:Electron.IpcMainInvokeEvent)=>{
@@ -189,7 +190,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   const fullArchive=full===true;
   const save=await dialog.showSaveDialog(window,{
-   title:'导出 AVHub 正式库备份',
+   title:'导出 AVHub 媒体库备份',
    defaultPath:fullArchive?'avhub-backup.zip':'avhub-backup.db',
    filters:fullArchive?[{name:'AVHub 完整备份 (ZIP)',extensions:['zip']}]:[{name:'SQLite 数据库备份 (.db)',extensions:['db']}],
   });

@@ -64,7 +64,7 @@ try{
  await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'字幕',exact:true}).click();await expect(page.getByLabel('字幕字号')).toBeVisible();
  await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'快捷键',exact:true}).click();await expect(page.getByText('旋转画面')).toBeVisible();
  await nav('全部媒体');await page.getByRole('button',{name:'筛选',exact:true}).click();await expect(page.getByRole('dialog',{name:'筛选条件'})).toBeVisible();await expect(page.getByRole('group',{name:'观看状态'})).toBeVisible();await expect(page.getByRole('group',{name:'时长筛选'})).toBeVisible();await page.getByRole('button',{name:'关闭筛选',exact:true}).click();
- await page.getByRole('button',{name:'回收记录',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('回收记录');await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
+ await page.getByRole('button',{name:'回收站记录',exact:true}).click();await page.getByRole('menuitem',{name:'全部回收记录',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('回收记录');await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.getByRole('button',{name:'一键清除',exact:true}).click();
  await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setContentSize(608,400);});await shot(page,'04-live-compact.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 
