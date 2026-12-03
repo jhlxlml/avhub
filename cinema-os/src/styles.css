@@ -3608,7 +3608,7 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
 .detail-hero-art { grid-area:1 / 1;width:100%;height:auto;display:block;position:relative;z-index:-2;pointer-events:none; }
 .detail-hero-art.pending { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0; }
 .detail-hero-art.portrait { position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover;object-position:center 25%;filter:brightness(.52);transform:none; }
-.detail-hero-art.landscape { width:100%;height:auto;max-height:none; }
+.detail-hero-art.landscape { width:100%;height:auto;min-height:100%;max-height:none;align-self:stretch;object-fit:cover;object-position:center top; }
 .detail-hero.is-pending-art { aspect-ratio:16 / 9;min-height:440px; }
 .detail-hero.is-portrait-hero { container-type:inline-size;aspect-ratio:16 / 9;min-height:440px;grid-template-columns:minmax(0,1fr) auto;column-gap:40px; }
 .detail-hero .detail-intro { grid-area:1 / 1;position:relative;z-index:2;padding:42px var(--page-padding) 36px;max-width:780px; }
