@@ -1506,11 +1506,10 @@ kbd {
   border: 0;
   border-radius: 0;
 }
-.brand-icon img {
+.brand-icon svg {
   width: 26px;
   height: 26px;
   display: block;
-  border-radius: 7px;
 }
 
 .brand small {
