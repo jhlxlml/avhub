@@ -187,69 +187,123 @@ jobs:
       - name: Real Electron failed startup cleanup (owned backend tree)
         run: node electron/test/startup-failure.mjs
       - name: Real Electron read recovery and original diagnostic export
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/route-recovery.mjs
       - name: Startup trace unit regression
         run: node electron/test/startup-trace.mjs
       - name: Canonical desktop icon and filter renderer harness
         run: |
           node electron/test/icon.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx playwright test tests/ui/brand-filters.spec.ts
+      - name: Cinema OS desktop and UI regression
+        run: |
+          node cinema-os/tests/live-desktop.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node cinema-os/tests/scraper-images-desktop.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run cinema:test
       - name: Real Electron repeated startup with interrupted scans
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/startup-restarts.mjs
       - name: Real Electron pure playback pin regression
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/pure-pin.mjs
       - name: Real Electron mouse side-button seeking
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/mouse-seek.mjs
       - name: Real Electron cover external player dispatch
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/external-player-button.mjs
       - name: Owned TEMP path normalization regression
         run: node electron/test/owned-temp-workspace-policy.mjs
       - name: Real Electron opt-in file organization with owned TEMP samples
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/file-management.mjs
       - name: Real Electron cancellable file preflight and protected writes
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/file-preview.mjs
       - name: Native batch recycle safety regression
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/batch-recycle.mjs
       - name: Native recycle records with isolated owned samples
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/recycle-records.mjs
       - name: Native recycle toast and recent restoration shortcuts
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: |
           node electron/test/recycle-shortcuts.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node electron/test/recycle-shortcuts.mjs --read-delay-ms=6000
       - name: Native external file identity and explicit replacement acceptance
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/media-identity.mjs
       - name: Real Electron external removal refresh and restoration
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/external-removal.mjs
       - name: Deferred settings renderer harness
         run: npx playwright test tests/ui/lazy-settings.spec.ts tests/ui/missing-artwork.spec.ts
       - name: Theme appearance renderer harness
         run: npx playwright test tests/ui/themes.spec.ts tests/ui/appearance.spec.ts tests/ui/style-ownership.spec.ts
       - name: Native text editing menu regression
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: |
           node electron/test/text-edit-menu-policy.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node electron/test/text-edit-menu.mjs
       - name: Real Electron update result UI regression
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/update-banner.mjs
       - name: Real Electron library workflows and native exports
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/library-workflows.mjs
       - name: Real Electron library refinement and playlist batches
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/library-refinement.mjs
       - name: Real Electron directory removal and permission controls
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/directory-controls.mjs
       - name: Real Electron theme preview, persistence and media identity
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/themes.mjs
       - name: Real Electron privacy and bounded resource diagnosis
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/privacy-memory.mjs
       - name: Real Electron library visual system and compact layouts
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/library-polish.mjs
       - name: Real Electron storage preflight and active original playback
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/storage-concurrency.mjs
       - name: Real Electron player visual system and retained source
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/player-polish.mjs
       - name: Bounded Electron playback scan and thumbnail concurrency smoke
         # One minute CI smoke; manual endurance default is ten minutes.
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: node electron/test/concurrent-soak.mjs 60
       - name: Save failure diagnostics
         if: failure()
@@ -322,6 +376,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run prepare:mpv
       - name: Native runtime regression (not interactive desktop or mixed-DPI acceptance)
+        env:
+          AVHUB_LEGACY_UI: '1'
         run: |
           npm run test:electron:mpv
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -338,6 +394,7 @@ jobs:
         run: npm run prepare:mpv -- -Candidate
       - name: Fixed MPV candidate application compatibility (not distribution approval)
         env:
+          AVHUB_LEGACY_UI: '1'
           AVHUB_TEST_MPV_CANDIDATE: stable-0.41.0
         run: |
           node electron/test/native-engine.mjs
