@@ -7,9 +7,10 @@
     "postinstall": "node scripts/patch-build-toolchain.cjs",
     "prebuild": "node scripts/write-build-info.mjs",
     "dev": "npm run electron:dev",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run cinema:build && npm run cinema:build:scraper",
     "build:electron": "tsc -p electron/tsconfig.json",
     "electron:dev": "npm run build && npm run build:electron && node scripts/start-electron-dev.mjs",
+    "electron:legacy": "npm run build && npm run build:electron && electron . --legacy-ui",
     "package:windows": "electron-builder --config electron/desktop-release.builder.cjs --win portable --x64",
     "test:ui": "playwright test",
     "test:media": "node scripts/test-media.mjs",
@@ -111,6 +112,7 @@
     "files": [
       "electron/dist/**/*",
       "electron/mpv-runtime.json",
+      "cinema-os/dist/**/*",
       "package.json",
       "app/build-info.json"
     ],
@@ -122,6 +124,13 @@
           "**/*",
           "!**/.*",
           "!**/.*/**"
+        ]
+      },
+      {
+        "from": "build/cinema-os/scraper-engine",
+        "to": "cinema-scraper",
+        "filter": [
+          "**/*.mjs"
         ]
       },
       {

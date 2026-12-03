@@ -16,6 +16,7 @@ try {
   assert.equal(hash(manifest.source),manifest.source_sha256);
   for(const [name,digest] of Object.entries(manifest.files))assert.equal(hash('electron/assets/'+name),digest);
   assert.match(readFileSync(path.join(root,'frontend/src/AppTools.tsx'),'utf8'),/src="\/avhub\.svg"/);
+  assert.match(readFileSync(path.join(root,'cinema-os/index.html'),'utf8'),/href="\.\/avhub\.svg"/);
   const config = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).build;
   assert.equal(config.win.icon, 'electron/assets/avhub.ico');
   const ico = readFileSync(path.join(root, config.win.icon));
@@ -39,7 +40,7 @@ try {
     timeout: 60000,
   });
   const page = await desktop.firstWindow();
-  await page.getByRole('button', { name: '媒体库设置' }).waitFor();
+  await page.getByRole('navigation', { name: '主导航' }).waitFor();
   const result = await desktop.evaluate(({ app }, locations) => {
     const load = process.getBuiltinModule('module').createRequire(locations.module);
     const icons = load(locations.module);

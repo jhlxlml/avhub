@@ -57,9 +57,10 @@ function resolveScraperHome():string{
 }
 
 export function attachCinemaScraper(root:string,window:BrowserWindow,entry:string):()=>void{
- const engineFile=path.join(root,'build/cinema-os/scraper-engine/engine.mjs');
- const providersFile=path.join(root,'build/cinema-os/scraper-engine/providers.mjs');
- const javWebFile=path.join(root,'build/cinema-os/scraper-engine/jav-web.mjs');
+ const engineDir=app.isPackaged?path.join(process.resourcesPath,'cinema-scraper'):path.join(root,'build/cinema-os/scraper-engine');
+ const engineFile=path.join(engineDir,'engine.mjs');
+ const providersFile=path.join(engineDir,'providers.mjs');
+ const javWebFile=path.join(engineDir,'jav-web.mjs');
  let engine:ScraperEngineInstance|undefined;
  let initPromise:Promise<void>|undefined;
  let saved:Credentials={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
