@@ -43,7 +43,7 @@ function fetchArtOnce(target:string,signal:AbortSignal){
  return promise;
 }
 
-function getScraperSnapshot(){
+export function getScraperSnapshot(){
  const now=Date.now();
  if(scraperSnapCache&&now-scraperSnapCache.at<15000)return scraperSnapCache.promise;
  const promise=(window.cinemaScraper!.command({op:'snapshot'}) as Promise<Snapshot>).catch(err=>{
@@ -54,12 +54,16 @@ function getScraperSnapshot(){
  return promise;
 }
 
+export function getCachedScraperCover(mediaId:string){
+ return scraperCoverCache.get(mediaId)??'';
+}
+
 export function useLiveArtwork(media:Media,preferOriginal?:boolean):Media;
 export function useLiveArtwork(media?:Media,preferOriginal?:boolean):Media|undefined;
 export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefined{
  const url=media?.dataOrigin==='live'&&!media.poster?media.nativeData?.thumbnailUrl||'':'';
  const target=url?(preferOriginal?url.replace(/(\?|$)/,'/hd$1'):url):'';
- const [loaded,setLoaded]=useState(()=>target?getCachedArt(target):'');
+ const [loaded,setLoaded]=useState(()=>target?(getCachedArt(target)||(preferOriginal&&url?getCachedArt(url):'')):'');
  const [scraperArt,setScraperArt]=useState(()=>preferOriginal&&media?.dataOrigin==='live'?(scraperCoverCache.get(media.id)??''):'');
  const mediaNum=media?.mediaType==='jav'?media.number:'';
  useEffect(()=>{
@@ -82,7 +86,7 @@ export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefine
    });
    const asset=matched?.assets?.find(a=>a.variant==='original')??matched?.assets?.find(a=>a.role==='backdrop'||a.role==='poster')??matched?.assets?.[0];
    if(!asset){scraperCoverCache.set(media.id,'');return;}
-   const img=await window.cinemaScraper!.command({op:'image',id:matched!.id,assetId:asset.id}).catch(()=>null) as {dataUrl?:unknown}|null;
+   const img=await window.cinemaScraper!.command({op:'image',id:matched!.id,assetId:asset.id,optional:true}).catch(()=>null) as {dataUrl?:unknown}|null;
    if(!cancelled&&img&&typeof img.dataUrl==='string'&&img.dataUrl.startsWith('data:image/')){
     scraperCoverCache.set(media.id,img.dataUrl);
     setScraperArt(img.dataUrl);
@@ -94,14 +98,15 @@ export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefine
   if(!target){setLoaded('');return;}
   const cached=getCachedArt(target);
   if(cached){setLoaded(cached);return;}
-  setLoaded('');
+  const preview=preferOriginal&&url?getCachedArt(url):'';
+  setLoaded(preview);
   let cancelled=false;
   const controller=new AbortController();
   void fetchArtOnce(target,controller.signal).then(value=>{
    if(!cancelled&&value)setLoaded(value);
   });
   return ()=>{cancelled=true;controller.abort();};
- },[target]);
+ },[target,url,preferOriginal]);
  if(!media)return media;
  const art=scraperArt||loaded;
  if(!art)return media;

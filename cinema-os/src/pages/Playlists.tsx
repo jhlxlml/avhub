@@ -26,12 +26,12 @@ function resolutionTag(resolution:string){
 function PlaylistRowArt({media,privateImage}:{media:Media;privateImage:boolean}){
  const resolved=useLiveArtwork(media);
  const src=resolved.poster||resolved.backdrop;
- return src?<img className={`row-art ${privateImage?'private-image':''}`} src={src} alt=""/>:<span className="row-art"/>;
+ return src?<img className={`row-art ${privateImage?'private-image':''}`} src={src} alt="" loading="lazy" decoding="async"/>:<span className="row-art"/>;
 }
 function LivePlaylistCoverImg({media,privateImage}:{media:Media;privateImage:boolean}){
  const resolved=useLiveArtwork(media);
  const src=resolved.landscape||resolved.poster||resolved.backdrop;
- return src?<img src={src} alt="" className={privateImage?'private-image':''}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>;
+ return src?<img src={src} alt="" decoding="async" className={privateImage?'private-image':''}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>;
 }
 function LivePlaylistCover({media,privateImage,count}:{media?:Media;privateImage:boolean;count:number}){
  return <div className="pl-hero-cover">{media?<LivePlaylistCoverImg media={media} privateImage={privateImage}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div>;
@@ -58,7 +58,7 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
   <button type="button" className="pl-item-main" disabled={offline} onClick={selecting?onToggle:onPlay}>
    <span className="pl-index">{index+1}</span>
    <span className="pl-item-cover">
-    {src?<img src={src} alt="" loading="lazy" className={privateImage?'private-image':''}/>:<span className="pl-cover-placeholder"><Film size={20}/></span>}
+    {src?<img src={src} alt="" loading="lazy" decoding="async" className={privateImage?'private-image':''}/>:<span className="pl-cover-placeholder"><Film size={20}/></span>}
     {dur&&<span className="pl-item-dur">{dur}</span>}
     {media.progress>0&&!media.watched&&<span className="pl-item-prog" style={{width:`${Math.min(100,media.progress)}%`}}/>}
    </span>

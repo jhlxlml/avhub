@@ -19,9 +19,12 @@ export function Badge({children,tone=''}:{children:ReactNode;tone?:string}){retu
 export function SectionTitle({title,children}:{title:string;children?:ReactNode}){return <div className="section-heading"><div><h2>{title}</h2></div><div className="actions">{children}</div></div>;}
 export function Empty({title='没有符合条件的媒体',children}:{title?:string;children?:ReactNode}){return <div className="empty"><Film size={32}/><h3>{title}</h3><p>{children||'试试调整搜索或筛选条件。'}</p></div>;}
 export function Notice({children,tone=''}:{children:ReactNode;tone?:string}){return <div className={`notice ${tone}`} role={tone==='error'?'alert':'status'}>{children}</div>;}
-export function Modal({title,children,onClose,wide=false}:{title:string;children:ReactNode;onClose:()=>void;wide?:boolean}){
+export function Modal({title,children,onClose,wide=false,frameless=false}:{title:string;children:ReactNode;onClose:()=>void;wide?:boolean;frameless?:boolean}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const previous=document.activeElement;const dialog=ref.current!;dialog.showModal();return()=>{dialog.close();if(previous instanceof HTMLElement)previous.focus();};},[]);
+ if(frameless){
+  return <dialog className="modal modal-lightbox" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>{children}</dialog>;
+ }
  return <dialog className={wide?'modal wide':'modal'} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}><header><div><h2>{title}</h2></div><Button aria-label="关闭对话框" onClick={onClose}><X size={18}/></Button></header><div className="modal-body">{children}</div></dialog>;
 }
 function formatDurationClock(seconds:number){
