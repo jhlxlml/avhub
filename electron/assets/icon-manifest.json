@@ -1,10 +1,10 @@
 {
   "source": "frontend/public/avhub.svg",
-  "source_sha256": "284712c192e3ffb4d0c0b1c197dfad9171e6cd35949a90e7aeb047db5c605195",
+  "source_sha256": "46456e169e45b9b80a846cb767f1b66d739b9ba57bec6db9a00f66c82b4c9ef5",
   "files": {
-    "avhub-source.png": "a4a195a36669d4db45989ee483d2297fb494a203cda2d7b9b91d6696337fd128",
-    "avhub.png": "09537698f50a4f073e60d86cbbb9cf61af4982c8f8e9e195aea716cfe15a089b",
-    "avhub.ico": "6723c15a0bae5e435c9d93e0bee6fa9d32978053c9c8391d91355af416430f92"
+    "avhub-source.png": "62ab243ac469058b4beb2f17a9ac1f5bccb04385c32f48089edeb06695085593",
+    "avhub.png": "9c4481982a60436a7e3596667f7339eb7b11752a9e95f18f24e354841b7f120c",
+    "avhub.ico": "d3a24fe308439c7e64955004cf3dae37f00d627f5a469f9a6e989cc67a08cacb"
   },
   "ico_sizes": [
     16,
@@ -15,5 +15,5 @@
     128,
     256
   ],
-  "style": "Cinema OS mark: obsidian slate rounded square with soft sage aperture iris"
+  "style": "About mark: indigo rounded square and white rounded play glyph"
 }
