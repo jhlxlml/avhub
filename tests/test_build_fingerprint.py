@@ -19,17 +19,15 @@ class NestedUIBuildFingerprintTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / relative, target)
             fixtures = {
-                'run.py': '# fixture', 'package.json': '{"version":"0.2.14"}',
-                'vite.config.ts': 'export default {}', 'app/sqlite-runtime.json': '{}',
-                'package-lock.json':'{"lockfileVersion":3}', 'requirements.txt':'fastapi==0.1',
-                'scripts/frontend-notices.mjs':'export function frontendNotices(){}',
-                'frontend/src/main.tsx': 'export const main=1',
-                'frontend/src/components/ui/button.tsx': 'export const button=1',
-                'frontend/src/lib/utils.ts': 'export const cn=1',
+                'run.py': '# fixture', 'package.json': '{"version":"0.2.22"}',
+                'cinema-os/vite.config.ts': 'export default {}', 'app/sqlite-runtime.json': '{}',
+                'package-lock.json': '{"lockfileVersion":3}', 'requirements.txt': 'fastapi==0.1',
+                'cinema-os/src/main.tsx': 'export const main=1',
+                'cinema-os/src/components/ui.tsx': 'export const button=1',
+                'cinema-os/engine/query.mjs': 'export const q=1',
                 'electron/src/main.ts': 'export const desktop=1',
-                'electron/native/render/RenderHost.cs': '// native host',
-                'app/static/assets/generated.css': 'body{color:red}',
-                'frontend/public/fonts/owned.woff2':'fixture font',
+                'cinema-os/dist/assets/generated.css': 'body{color:red}',
+                'cinema-os/public/fonts/owned.woff2': 'fixture font',
             }
             for relative, value in fixtures.items():
                 target = root / relative
@@ -45,29 +43,28 @@ class NestedUIBuildFingerprintTests(unittest.TestCase):
                 return loaded['build_id']
 
             first = capture()
-            frozen_time='2026-10-29T12:35:36.395Z'
-            command=['node',str(root/'scripts/write-build-info.mjs')]
-            subprocess.run(command,cwd=root,env={**os.environ,'AVHUB_BUILD_TIMESTAMP':frozen_time},check=True,capture_output=True,timeout=15)
-            frozen=(root/'app/build-info.json').read_bytes()
-            self.assertEqual(json.loads(frozen)['built_at'],frozen_time)
-            self.assertEqual(json.loads(frozen)['build_id'],first)
-            invalid=subprocess.run(command,cwd=root,env={**os.environ,'AVHUB_BUILD_TIMESTAMP':'not-a-timestamp'},capture_output=True,timeout=15)
-            self.assertNotEqual(invalid.returncode,0)
-            self.assertEqual((root/'app/build-info.json').read_bytes(),frozen)
-            (root / 'frontend/src/components/ui/button.tsx').write_text('export const button=2')
+            frozen_time = '2026-10-29T12:35:36.395Z'
+            command = ['node', str(root / 'scripts/write-build-info.mjs')]
+            subprocess.run(command, cwd=root, env={**os.environ, 'AVHUB_BUILD_TIMESTAMP': frozen_time}, check=True, capture_output=True, timeout=15)
+            frozen = (root / 'app/build-info.json').read_bytes()
+            self.assertEqual(json.loads(frozen)['built_at'], frozen_time)
+            self.assertEqual(json.loads(frozen)['build_id'], first)
+            invalid = subprocess.run(command, cwd=root, env={**os.environ, 'AVHUB_BUILD_TIMESTAMP': 'not-a-timestamp'}, capture_output=True, timeout=15)
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertEqual((root / 'app/build-info.json').read_bytes(), frozen)
+            (root / 'cinema-os/src/components/ui.tsx').write_text('export const button=2')
             second = capture()
             self.assertNotEqual(first, second)
-            (root / 'app/static/assets/generated.css').write_text('body{color:blue}')
+            (root / 'cinema-os/dist/assets/generated.css').write_text('body{color:blue}')
             self.assertEqual(second, capture())
-            for relative in ('package-lock.json','requirements.txt','frontend/public/fonts/owned.woff2','scripts/frontend-notices.mjs','electron/native/render/RenderHost.cs','scripts/write-build-info.mjs'):
-                previous=capture()
-                with (root/relative).open('a',encoding='utf-8') as file:file.write('\n// changed' if relative.endswith(('.mjs','.cs')) else '\nchanged')
-                self.assertNotEqual(previous,capture(),relative)
-            previous=capture()
-            (root/'electron/native/render/generated.exe').write_bytes(b'generated output')
-            self.assertEqual(previous,capture())
-            previous=capture()
-            (root/'frontend/public/new-image.svg').write_text('<svg/>',encoding='utf-8')
-            self.assertNotEqual(previous,capture())
-            previous=capture();(root/'frontend/public/new-image.svg').unlink()
-            self.assertNotEqual(previous,capture())
+            for relative in ('package-lock.json', 'requirements.txt', 'cinema-os/public/fonts/owned.woff2', 'cinema-os/engine/query.mjs', 'scripts/write-build-info.mjs'):
+                previous = capture()
+                with (root / relative).open('a', encoding='utf-8') as file:
+                    file.write('\n// changed' if relative.endswith('.mjs') else '\nchanged')
+                self.assertNotEqual(previous, capture(), relative)
+            previous = capture()
+            (root / 'cinema-os/public/new-image.svg').write_text('<svg/>', encoding='utf-8')
+            self.assertNotEqual(previous, capture())
+            previous = capture()
+            (root / 'cinema-os/public/new-image.svg').unlink()
+            self.assertNotEqual(previous, capture())

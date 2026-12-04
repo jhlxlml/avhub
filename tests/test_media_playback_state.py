@@ -22,7 +22,9 @@ class MediaPlaybackMemoryTests(unittest.TestCase):
 
     def test_choices_are_engine_neutral_portable_and_not_global(self):
         self.save({'audio':3,'subtitle':'embedded:2','delay':.6})
-        self.assertEqual({key:value for key,value in m.get_media_playback_state(1).items() if key!='source'}, {'audio':3,'subtitle':'embedded:2','delay':.6})
+        state=m.get_media_playback_state(1)
+        self.assertEqual({key:value for key,value in state.items() if key not in {'source','external_subtitles'}}, {'audio':3,'subtitle':'embedded:2','delay':.6})
+        self.assertEqual([item['name'] for item in state['external_subtitles']],['sample.srt'])
         self.assertNotIn('playback.1',m.get_preferences()['values'])
         with m.connection() as db:value=json.loads(db.execute("SELECT value FROM preferences WHERE key='playback.1'").fetchone()[0])
         self.assertEqual(m.validate_preference('playback.1',value),value)

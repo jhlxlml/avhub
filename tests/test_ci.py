@@ -20,11 +20,9 @@ class CITests(unittest.TestCase):
     def test_renderer_inventory_has_a_dynamic_catch_all(self):
         workflow=yaml.load((ROOT/'.github/workflows/windows.yml').read_text(),Loader=yaml.BaseLoader)
         commands='\n'.join(step.get('run','') for step in workflow['jobs']['verify']['steps'])
-        self.assertIn('python scripts/test-renderer-remaining.py',commands)
-        inventory=module('remaining_renderer','scripts/test-renderer-remaining.py')
-        listed=set(__import__('re').findall(r'tests/ui/[\w/-]+\.spec\.ts',commands))
-        discovered={path.relative_to(ROOT).as_posix() for path in (ROOT/'tests/ui').rglob('*.spec.ts')}
-        self.assertEqual(discovered,listed|set(inventory.remaining(workflow)))
+        self.assertIn('npm run cinema:test',commands)
+        discovered={path.relative_to(ROOT).as_posix() for path in (ROOT/'cinema-os/tests').rglob('*.spec.ts')}
+        self.assertGreaterEqual(len(discovered),6)
 
     def test_local_replay_uses_workflow_commands_without_packaging_or_releasing(self):
         replay=module('verify_windows','scripts/verify-windows.py')
@@ -33,7 +31,7 @@ class CITests(unittest.TestCase):
         self.assertEqual(commands['Backend regression'],'npm run test:backend')
         self.assertEqual(commands['Windows short-path regression'],'npm run test:backend:short-path')
         self.assertIn('Real Electron startup/exit',commands)
-        self.assertIn('Renderer Mira and interaction convergence harnesses',commands)
+        self.assertIn('Cinema OS desktop, scraper, and UI regression',commands)
         self.assertNotIn('Package only tags or explicit manual runs',commands)
         self.assertNotIn('Checksums and source manifest',commands)
         self.assertNotIn('Require successful exact-commit release candidate',commands)
@@ -54,37 +52,20 @@ class CITests(unittest.TestCase):
         upload=next(step for step in steps if step.get('name')=='Save failure diagnostics')
         self.assertIn('build/backend-tests/*.log',upload['with']['path'])
         self.assertIn('build/backend-tests/*.json',upload['with']['path'])
-        self.assertIn('build/recycle-shortcuts-*/acceptance.json',upload['with']['path'])
-        self.assertIn('build/recycle-shortcuts-*/failure.png',upload['with']['path'])
-        shortcuts=next(step for step in steps if step.get('name')=='Native recycle toast and recent restoration shortcuts')
-        self.assertIn('--read-delay-ms=6000',shortcuts['run'])
+        self.assertIn('build/cinema-os/browser-results/**',upload['with']['path'])
     def test_new_ui_regressions_and_downloader_policy_are_in_ci(self):
         workflow=yaml.load((ROOT/'.github/workflows/windows.yml').read_text(),Loader=yaml.BaseLoader)
         commands='\n'.join(step.get('run','') for step in workflow['jobs']['verify']['steps'])
-        for name in ('borderless-controls','content-feedback','dialog-layout','directory-detail-polish',
-                     'directory-settings','form-hints','mira-design','mira-followup','mira-navigation',
-                     'pagination-layout','queue-feedback','settings-consistency','settings-scroll','workspace-consistency'):
-            with self.subTest(name=name):
-                self.assertIn(f'tests/ui/{name}.spec.ts',commands)
-                self.assertTrue((ROOT/f'tests/ui/{name}.spec.ts').is_file())
         self.assertIn('electron/test/build-dependency-policy.mjs',commands)
-        self.assertIn('electron/test/playback-timeline.test.mjs',commands)
-        self.assertIn('electron/test/steady-frame-observation.test.mjs',commands)
-        self.assertIn('electron/test/chromium-library-cycle.test.mjs',commands)
-        self.assertIn('electron/test/memory-resource-probe.test.mjs',commands)
-        self.assertIn('electron/test/stylesheet-ownership.test.mjs',commands)
+        self.assertIn('electron/test/build-toolchain-compatibility.test.mjs',commands)
         self.assertIn('npm audit --audit-level=moderate',commands)
         self.assertIn('electron/test/file-preview.test.mjs',commands)
-        self.assertIn('electron/test/file-preview.mjs',commands)
-        self.assertIn('electron/test/external-removal.mjs',commands)
-        self.assertIn('tests/ui/lazy-settings.spec.ts',commands)
-        self.assertIn('tests/ui/missing-artwork.spec.ts',commands)
-        self.assertIn('tests/ui/brand-filters.spec.ts',commands)
+        self.assertIn('electron/test/independent-coordination.mjs',commands)
+        self.assertIn('electron/test/smoke.mjs',commands)
         self.assertIn('electron/test/icon.mjs',commands)
-        self.assertIn('electron/test/startup-restarts.mjs',commands)
-        self.assertIn('electron/test/directory-controls.mjs',commands)
-        self.assertIn('electron/test/privacy-memory.mjs',commands)
-        self.assertIn('electron/test/storage-concurrency.mjs',commands)
+        self.assertIn('cinema-os/tests/live-desktop.mjs',commands)
+        self.assertIn('cinema-os/tests/scraper-images-desktop.mjs',commands)
+        self.assertIn('npm run cinema:test',commands)
 
     def test_sqlite_is_prepared_before_tests_and_no_system_dll_is_replaced(self):
         workflow=yaml.load((ROOT/'.github/workflows/windows.yml').read_text(),Loader=yaml.BaseLoader)

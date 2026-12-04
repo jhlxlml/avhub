@@ -7,8 +7,8 @@ class DesktopPolicyTests(unittest.TestCase):
         response=m.application_brand()
         self.assertEqual(response.media_type,'image/svg+xml')
         self.assertEqual(response.headers['cache-control'],'no-cache')
-        self.assertEqual(response.path,m.STATIC/'avhub.svg')
-        self.assertEqual(response.path.read_bytes(),(m.ROOT/'frontend/public/avhub.svg').read_bytes())
+        self.assertEqual(response.path,m.BRAND_SVG)
+        self.assertEqual(response.path.read_bytes(),(m.ROOT/'cinema-os/public/avhub.svg').read_bytes())
         self.assertIn('/avhub.svg',{route.path for route in m.app.routes})
 
     def test_browser_os_routes_are_retired_and_internal_path_resolution_remains(self):

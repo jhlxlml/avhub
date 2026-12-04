@@ -21,8 +21,8 @@ class ApplicationSourceReviewTests(unittest.TestCase):
 
     def test_current_source_and_build_inputs_are_preserved(self):
         names={item['path'] for item in self.inventory['files']}
-        self.assertTrue({'package-lock.json','run.py','electron/src/renderPlayer.ts','frontend/src/main.tsx',
-                         'app/native_playback.py','scripts/build-native-render.mjs','scripts/frontend-notices.d.mts','scripts/prepare-backend-notices.py',
+        self.assertTrue({'package-lock.json','run.py','electron/src/nativePlayer.ts','electron/src/cinemaReadOnly.ts','cinema-os/src/main.tsx',
+                         'app/native_playback.py','scripts/prepare-backend-notices.py',
                          'LICENSE','bin/FFmpeg-LICENSE.txt','bin/SQLite-LICENSE.txt'}.issubset(names))
         for item in self.inventory['files']:
             file=self.folder/item['path']

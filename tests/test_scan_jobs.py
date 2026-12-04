@@ -139,10 +139,19 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(snap['state'],'failed');self.assertIn('封面任务存储失败',snap['errors'][0]['message'])
 
     def test_subtitle_discovery_stats_only_name_and_extension_matches(self):
-        candidates=[self.source/f'other-{i}.mkv' for i in range(10_000)]+[self.source/'1.zh.srt',self.source/'1.folder.srt']
-        with patch.object(Path,'iterdir',return_value=iter(candidates)),patch.object(Path,'is_file',return_value=True) as stat:
+        stat_calls=0
+        class FakeEntry:
+            def __init__(self,p:Path): self.name=p.name; self.path=str(p)
+            def is_file(self):
+                nonlocal stat_calls; stat_calls+=1; return True
+        class FakeScan:
+            def __init__(self,items): self._items=items
+            def __enter__(self): return iter(self._items)
+            def __exit__(self,*_a): return False
+        candidates=[FakeEntry(self.source/f'other-{i}.mkv') for i in range(10_000)]+[FakeEntry(self.source/'1.zh.srt'),FakeEntry(self.source/'1.folder.srt')]
+        with patch('app.main.os.scandir',return_value=FakeScan(candidates)):
             self.assertEqual(len(m.sidecar_subtitles(self.source/'1.mp4')),2)
-        self.assertEqual(stat.call_count,2)
+        self.assertEqual(stat_calls,2)
 
     def test_direct_start_never_enumerates_subtitles_and_exposes_stage_timings(self):
         self.seed()

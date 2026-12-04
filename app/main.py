@@ -2947,11 +2947,16 @@ class SeekInput(BaseModel):
 def prioritize_seek(token:str,value:SeekInput):return playback.seek(token,value.position,value.revision)
 
 STATIC = ROOT / "app" / "static"
+BRAND_SVG = (STATIC / "avhub.svg") if (STATIC / "avhub.svg").exists() else (ROOT / "cinema-os" / "public" / "avhub.svg")
+
+
+@app.get("/avhub.svg", include_in_schema=False)
+def application_brand():
+    return FileResponse(BRAND_SVG, media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
+
+
 if STATIC.exists():
     app.mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets")
-    @app.get("/avhub.svg", include_in_schema=False)
-    def application_brand():
-        return FileResponse(STATIC / "avhub.svg", media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
     def api_not_found(path: str):
