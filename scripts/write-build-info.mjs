@@ -3,18 +3,17 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const files = ['run.py', 'package.json', 'package-lock.json', 'requirements.txt', 'vite.config.ts', 'scripts/frontend-notices.mjs', 'scripts/write-build-info.mjs', 'app/sqlite-runtime.json'];
-for (const directory of ['app', 'frontend/src', 'electron/src', 'electron/native']) {
+const files = ['run.py', 'package.json', 'package-lock.json', 'requirements.txt', 'cinema-os/vite.config.ts', 'scripts/write-build-info.mjs', 'app/sqlite-runtime.json'];
+for (const directory of ['app', 'cinema-os/src', 'cinema-os/engine', 'electron/src']) {
   function collect(folder) {
     for (const entry of readdirSync(path.join(root, folder), {withFileTypes:true})) {
       const name=`${folder}/${entry.name}`;
       if (entry.isDirectory() && directory !== 'app') collect(name);
-      else if (entry.isFile() && /\.(py|ts|tsx|css|cs)$/.test(entry.name)) files.push(name);
+      else if (entry.isFile() && /\.(py|ts|tsx|css|mjs)$/.test(entry.name)) files.push(name);
     }
   }
   collect(directory);
 }
-// Raw public inputs (fonts/images/licenses), never generated app/static output.
 function publicAssets(folder){
   for(const entry of readdirSync(path.join(root,folder),{withFileTypes:true})){
     const name=`${folder}/${entry.name}`;
@@ -22,7 +21,7 @@ function publicAssets(folder){
     else if(entry.isFile())files.push(name);
   }
 }
-publicAssets('frontend/public');
+publicAssets('cinema-os/public');
 const hash = createHash('sha256');
 for (const file of files.sort()) hash.update(file + '\0').update(readFileSync(path.join(root, file)));
 const builtAt=process.env.AVHUB_BUILD_TIMESTAMP??new Date().toISOString();

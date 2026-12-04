@@ -15,7 +15,6 @@ try {
   const hash=file=>createHash('sha256').update(readFileSync(path.join(root,file))).digest('hex');
   assert.equal(hash(manifest.source),manifest.source_sha256);
   for(const [name,digest] of Object.entries(manifest.files))assert.equal(hash('electron/assets/'+name),digest);
-  assert.match(readFileSync(path.join(root,'frontend/src/AppTools.tsx'),'utf8'),/src="\/avhub\.svg"/);
   assert.match(readFileSync(path.join(root,'cinema-os/index.html'),'utf8'),/href="\.\/avhub\.svg"/);
   const config = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).build;
   assert.equal(config.win.icon, 'electron/assets/avhub.ico');

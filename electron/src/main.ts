@@ -21,7 +21,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import {NativePlayer} from './nativePlayer';
 import {independentRuntimeLayout} from './independentRuntimeLayout';
-import {RenderPlayer} from './renderPlayer';
 import {cinemaReadOnlyWindow} from './cinemaReadOnly';
 import {FilePreviewRequest,cancellableFilePreview} from './filePreview';
 
@@ -56,9 +55,6 @@ const nativePlayer=new NativePlayer({origin:()=>`http://127.0.0.1:${backendPort}
   runtime:()=>independentRuntime.executable,
   runtimeManifest:()=>independentRuntime.manifest,
   data:()=>dataDir,main:()=>mainWindow,icon:()=>loadDesktopIcon(projectRoot,process.resourcesPath,isPackaged),log:line=>appendDesktopLog(line),mode:value=>applyWindowMode(mainWindow!,value),windowAction:value=>applyWindowAction(mainWindow!,value),settled:()=>waitForWindowPlacement(mainWindow!),windowState:()=>windowState(mainWindow!)});
-const renderPlayer=new RenderPlayer({root:projectRoot,origin:()=>`http://127.0.0.1:${backendPort}`,token:()=>sessionToken,data:()=>dataDir,main:()=>mainWindow,log:line=>appendDesktopLog(line),mode:value=>applyWindowMode(mainWindow!,value),windowAction:value=>applyWindowAction(mainWindow!,value),settled:()=>waitForWindowPlacement(mainWindow!),windowState:()=>windowState(mainWindow!)});
-ipcMain.handle('avhub:render-player',(event,action:unknown,input:unknown)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出');return renderPlayer.invoke(event,action,input);});
-ipcMain.on('avhub:render-surface-error',(event,value)=>renderPlayer.surfaceFailure(event,value));
 ipcMain.on('avhub:mouse-seek-surface',(event,value:unknown)=>{
  if(typeof value!=='boolean'||event.sender!==mainWindow?.webContents||event.senderFrame!==event.sender.mainFrame)return;
  mouseSeekSurface=value;
@@ -160,7 +156,7 @@ function publishWindowState(window: BrowserWindow) {
   if (!window.isDestroyed()) window.webContents.send('avhub:window-state-changed', windowState(window));
 }
 ipcMain.handle('avhub:window-state', event => windowState(trustedWindow(event)));
-ipcMain.handle('avhub:startup-ready',event=>{trustedWindow(event);startupTrace.mark('library-ready');if(!shuttingDown)void renderPlayer.prepareRuntime().catch(()=>appendDesktopLog('render-runtime-prepare-unavailable'));return {ok:true};});
+ipcMain.handle('avhub:startup-ready',event=>{trustedWindow(event);startupTrace.mark('library-ready');return {ok:true};});
 ipcMain.handle('avhub:startup-progress',(event,stage:unknown)=>{
   const window=trustedWindow(event);
   if(window!==mainWindow||!rendererStartupStages.some(value=>value===stage))throw new Error('无效的启动阶段');
@@ -521,176 +517,54 @@ async function waitForBackend(child: ChildProcess): Promise<void> {
 
 function createWindow(): BrowserWindow {
   const url = `http://127.0.0.1:${backendPort}`;
-  const useLegacyUi = process.argv.includes('--legacy-ui') || process.env.AVHUB_LEGACY_UI === '1';
   setTimeout(()=>{void nativePlayer.status().catch(()=>{});},250);
-  if(!useLegacyUi){
-    const window = cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input),(owner,kind)=>chooseDirectory(owner,kind==='screenshots'?'screenshots':'media'),{
-      mediaAction:async(mediaId,action)=>{
-        const response=await fetch(`${url}/api/media/${mediaId}/native-path`,{headers:{'X-AVHub-Token':sessionToken},signal:AbortSignal.timeout(5000)});
-        if(!response.ok)throw new Error('视频索引不存在');
-        const item=await response.json() as {path?:string;missing?:boolean};
-        if(!item.path||item.missing)throw new Error('视频文件已离线');
-        const source=await realpath(item.path);
-        const extensions=new Set(['.mp4','.mkv','.avi','.mov','.m4v','.webm','.wmv','.flv','.ts','.mts','.m2ts']);
-        if(!extensions.has(path.extname(source).toLowerCase())||!(await stat(source)).isFile())throw new Error('不是受支持的视频文件');
-        if(action==='reveal')shell.showItemInFolder(source);
-        else{const error=await shell.openPath(source);if(error)throw new Error('无法打开系统播放器，请检查默认视频应用');}
-        return {ok:true};
-      },
-      appCommand:async command=>{
-        if(command==='project-page'){await shell.openExternal('https://github.com/jhlxlml/avhub');return {ok:true};}
-        const directory=await realpath(dataDir);
-        if(!(await stat(directory)).isDirectory())throw new Error('数据目录不可访问');
-        const error=await shell.openPath(directory);if(error)throw new Error('无法打开数据目录');
-        return {ok:true};
-      },
-      dataLocation:async()=>({current:dataDir,default:defaultDataDir,next:(process.env.AVHUB_DATA_DIR?undefined:readDataLocation(dataConfigFile)?.directory)||dataDir,locked:Boolean(process.env.AVHUB_DATA_DIR)}),
-    });
-    window.webContents.once('did-finish-load',()=>{
-      appendDesktopLog('renderer-loaded');startupTrace.mark('renderer-loaded');
-    });
-    const slowStartup=setTimeout(()=>{
-      if(!window.isDestroyed()&&!startupTrace.snapshot().ready)
-        appendDesktopLog(`startup-slow ${JSON.stringify({...startupTrace.snapshot(),document_loading:window.webContents.isLoadingMainFrame()})}`);
-    },15000);
-    window.once('closed',()=>clearTimeout(slowStartup));
-    window.webContents.on('render-process-gone',(_event,details)=>{appendDesktopLog(`renderer-gone reason=${details.reason} exit_code=${details.exitCode}`);});
-    window.on('unresponsive',()=>appendDesktopLog('renderer-unresponsive'));
-    window.webContents.on('did-fail-load',(_event,code,_description,_url,isMainFrame)=>{
-      if(isMainFrame)appendDesktopLog(`renderer-document-failed code=${code}`);
-    });
-    if(!isPackaged&&process.env.AVHUB_SMOKE_TEST==='1'){
-      window.webContents.once('did-finish-load',()=>{setTimeout(()=>app.quit(),300);});
-      window.webContents.once('did-fail-load',(_event,code,description,_url,isMainFrame)=>{
-        if(!isMainFrame)return;
-        appendDesktopLog(`renderer-load-failed code=${code} ${description}`);
-        process.exitCode=1;
-        app.quit();
-      });
-    }
-    return window;
-  }
-  const allowedOrigin = new URL(url).origin;
-  const initial=initialLibraryWindow(screen.getPrimaryDisplay().workArea);
-  const window = new BrowserWindow({
-    icon: loadDesktopIcon(projectRoot, process.resourcesPath, isPackaged),
-    show: isPackaged || process.env.AVHUB_HEADLESS_TEST !== '1',
-    ...initial.bounds,
-    minWidth: initial.minimum[0],
-    minHeight: initial.minimum[1],
-    // Frameless from creation: changing the OS frame by recreating a window
-    // would destroy the active decoder. Keep native edge resizing (thickFrame).
-    frame: false,
-    backgroundColor: '#0b0f16',
-    autoHideMenuBar: true,
-    webPreferences: {
-      backgroundThrottling: isPackaged || process.env.AVHUB_HEADLESS_TEST !== '1',
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
+  const window = cinemaReadOnlyWindow(projectRoot,url,sessionToken,(action,input)=>{if(shuttingDown&&action==='open')throw new Error('应用正在退出，不能打开新视频');return nativePlayer.invokeTrusted(action,input);},input=>executeFileOperation(input),(owner,kind)=>chooseDirectory(owner,kind==='screenshots'?'screenshots':'media'),{
+    mediaAction:async(mediaId,action)=>{
+      const response=await fetch(`${url}/api/media/${mediaId}/native-path`,{headers:{'X-AVHub-Token':sessionToken},signal:AbortSignal.timeout(5000)});
+      if(!response.ok)throw new Error('视频索引不存在');
+      const item=await response.json() as {path?:string;missing?:boolean};
+      if(!item.path||item.missing)throw new Error('视频文件已离线');
+      const source=await realpath(item.path);
+      const extensions=new Set(['.mp4','.mkv','.avi','.mov','.m4v','.webm','.wmv','.flv','.ts','.mts','.m2ts']);
+      if(!extensions.has(path.extname(source).toLowerCase())||!(await stat(source)).isFile())throw new Error('不是受支持的视频文件');
+      if(action==='reveal')shell.showItemInFolder(source);
+      else{const error=await shell.openPath(source);if(error)throw new Error('无法打开系统播放器，请检查默认视频应用');}
+      return {ok:true};
     },
+    appCommand:async command=>{
+      if(command==='project-page'){await shell.openExternal('https://github.com/jhlxlml/avhub');return {ok:true};}
+      const directory=await realpath(dataDir);
+      if(!(await stat(directory)).isDirectory())throw new Error('数据目录不可访问');
+      const error=await shell.openPath(directory);if(error)throw new Error('无法打开数据目录');
+      return {ok:true};
+    },
+    dataLocation:async()=>({current:dataDir,default:defaultDataDir,next:(process.env.AVHUB_DATA_DIR?undefined:readDataLocation(dataConfigFile)?.directory)||dataDir,locked:Boolean(process.env.AVHUB_DATA_DIR)}),
   });
-  const publish = () => publishWindowState(window);
-  let fullscreenTimer:ReturnType<typeof setTimeout>|undefined;
-  const settleFullscreen=()=>{
-    if(fullscreenTimer)clearTimeout(fullscreenTimer);
-    // On Windows, isFullScreen() can still report the old value inside the
-    // leave event. Wait for the native transition before fitting/publishing.
-    fullscreenTimer=setTimeout(()=>{if(!window.isDestroyed()){fitPlaybackWindow(window);publish();}},50);
-  };
-  window.on('enter-full-screen', publish);
-  window.on('leave-full-screen', settleFullscreen);
-  window.on('leave-html-full-screen', settleFullscreen);
-  window.on('maximize', ()=>{
-    // Native titlebar double-click / OS maximize must also preserve video ratio.
-    if(purePlayback && playbackAspectRatio && !fittingPlaybackWindow) {
-      const restore=lastFittedPlaybackBounds??window.getContentBounds();window.unmaximize();expandedPlaybackBounds ??=restore;fitPlaybackWindow(window,true);
-    }
-    publish();
-  });
-  window.on('unmaximize', publish);
-  window.on('restore',()=>{fitPlaybackWindow(window);publish();});
-  window.on('always-on-top-changed', publish);
-  window.on('will-resize',()=>{
-    if(purePlayback && expandedPlaybackBounds) {expandedPlaybackBounds=null;publish();}
-  });
-  let resizeTimer:ReturnType<typeof setTimeout>|undefined;
-  window.on('resize',()=>{
-    if(resizeTimer)clearTimeout(resizeTimer);
-    if(!purePlayback || !playbackAspectRatio || fittingPlaybackWindow || settlingPlaybackWindow || window.isFullScreen())return;
-    // setAspectRatio constrains native dragging. OS snap/programmatic resize
-    // bypasses it, so repair once after resizing, never on video time updates.
-    resizeTimer=setTimeout(()=>{
-      if(window.isDestroyed() || !purePlayback || !playbackAspectRatio)return;
-      const bounds=window.getContentBounds();
-      if(Math.abs(bounds.width-bounds.height*playbackAspectRatio)>2) {
-        expandedPlaybackBounds=null;fitPlaybackWindow(window,false);publish();
-      }
-    },80);
-  });
-  window.on('closed',()=>{if(resizeTimer)clearTimeout(resizeTimer);if(fullscreenTimer)clearTimeout(fullscreenTimer);});
   window.on('close',event=>{
     if(!allowQuit){event.preventDefault();app.quit();}
-  });
-  window.webContents.session.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
-    contents === window.webContents && permissionAllowed(permission, details.requestingUrl || requestingOrigin, allowedOrigin, details.isMainFrame));
-  window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) =>
-    callback(contents === window.webContents && permissionAllowed(permission, details.requestingUrl, allowedOrigin, details.isMainFrame)));
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('context-menu',(event,params)=>{
-    if(shuttingDown||allowQuit||window.isDestroyed()||params.frame!==window.webContents.mainFrame)return;
-    try {if(new URL(params.frame.url).origin!==allowedOrigin)return;}catch{return;}
-    const template=textEditTemplate(params);
-    if(!template.length)return;
-    event.preventDefault();
-    Menu.buildFromTemplate(template).popup({window,frame:params.frame,sourceType:params.menuSourceType});
-  });
-  window.on('app-command',(event,command)=>{
-    if(command!=='browser-backward'&&command!=='browser-forward')return;
-    if(shuttingDown||allowQuit||window.isDestroyed())return;
-    if(!mouseSeekSurface)return;
-    try {
-      const current=new URL(window.webContents.getURL());
-      const mediaId=Number(current.searchParams.get('video'));
-      if(current.origin!==allowedOrigin||!Number.isSafeInteger(mediaId)||mediaId<=0)return;
-    } catch {return;}
-    event.preventDefault();
-    window.webContents.send('avhub:mouse-seek',command==='browser-forward'?'forward':'back');
   });
   window.webContents.once('did-finish-load',()=>{
     appendDesktopLog('renderer-loaded');startupTrace.mark('renderer-loaded');
   });
-  // Observe slow startup without reloading, hiding it, or widening a deadline.
   const slowStartup=setTimeout(()=>{
     if(!window.isDestroyed()&&!startupTrace.snapshot().ready)
       appendDesktopLog(`startup-slow ${JSON.stringify({...startupTrace.snapshot(),document_loading:window.webContents.isLoadingMainFrame()})}`);
   },15000);
   window.once('closed',()=>clearTimeout(slowStartup));
-  window.webContents.on('render-process-gone',(_event,details)=>{appendDesktopLog(`renderer-gone reason=${details.reason} exit_code=${details.exitCode}`);void renderPlayer.retireRenderer(window.webContents).catch(()=>{});});
-  window.webContents.on('did-start-navigation',(_event,_url,inPlace,mainFrame)=>{if(mainFrame&&!inPlace)void renderPlayer.retireRenderer(window.webContents).catch(()=>{});});
+  window.webContents.on('render-process-gone',(_event,details)=>{appendDesktopLog(`renderer-gone reason=${details.reason} exit_code=${details.exitCode}`);});
   window.on('unresponsive',()=>appendDesktopLog('renderer-unresponsive'));
   window.webContents.on('did-fail-load',(_event,code,_description,_url,isMainFrame)=>{
     if(isMainFrame)appendDesktopLog(`renderer-document-failed code=${code}`);
   });
-  if (!isPackaged && process.env.AVHUB_SMOKE_TEST === '1') {
-    window.webContents.once('did-finish-load', () => {
-      setTimeout(() => app.quit(), 300);
-    });
-    window.webContents.once('did-fail-load', (_event, code, description, _url, isMainFrame) => {
-      if (!isMainFrame) return;
+  if(!isPackaged&&process.env.AVHUB_SMOKE_TEST==='1'){
+    window.webContents.once('did-finish-load',()=>{setTimeout(()=>app.quit(),300);});
+    window.webContents.once('did-fail-load',(_event,code,description,_url,isMainFrame)=>{
+      if(!isMainFrame)return;
       appendDesktopLog(`renderer-load-failed code=${code} ${description}`);
-      process.exitCode = 1;
+      process.exitCode=1;
       app.quit();
     });
   }
-  window.webContents.on('will-navigate', (event, destination) => {
-    try {
-      if (new URL(destination).origin !== allowedOrigin) event.preventDefault();
-    } catch { event.preventDefault(); }
-  });
-  void window.loadURL(url).catch(()=>appendDesktopLog('renderer-document-load-rejected'));
   return window;
 }
 
@@ -785,7 +659,7 @@ app.on('before-quit', event => {
     }
     // Stop the owned decoder and save its progress BEFORE stopping the API.
     for(;;){
-      try{await renderPlayer.shutdown(discardUnsaved);await nativePlayer.shutdown(discardUnsaved);break;}
+      try{await nativePlayer.shutdown(discardUnsaved);break;}
       catch(error){
         if(!mainWindow||mainWindow.isDestroyed())throw error;
         const choice=await dialog.showMessageBox(mainWindow,{type:'warning',title:'原生播放器尚未关闭',message:String((error as Error).message),

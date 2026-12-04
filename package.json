@@ -7,12 +7,11 @@
     "postinstall": "node scripts/patch-build-toolchain.cjs",
     "prebuild": "node scripts/write-build-info.mjs",
     "dev": "npm run electron:dev",
-    "build": "tsc -b && vite build && npm run cinema:build && npm run cinema:build:scraper",
+    "build": "npm run cinema:build && npm run cinema:build:scraper",
     "build:electron": "tsc -p electron/tsconfig.json",
     "electron:dev": "npm run build && npm run build:electron && node scripts/start-electron-dev.mjs",
-    "electron:legacy": "npm run build && npm run build:electron && electron . --legacy-ui",
-    "package:windows": "electron-builder --config electron/desktop-release.builder.cjs --win portable --x64",
-    "test:ui": "playwright test",
+    "package:windows": "electron-builder --win portable --x64",
+    "test:ui": "npm run cinema:test",
     "test:media": "node scripts/test-media.mjs",
     "test:media:contracts": "node --test electron/test/media-pool.test.mjs",
     "test:playback": "node scripts/test-playback.mjs",
@@ -27,10 +26,6 @@
     "test:electron": "npm run build && npm run build:electron && node electron/test/smoke.mjs",
     "prepare:mpv": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-mpv.ps1",
     "check:mpv": "node scripts/check-mpv-readiness.mjs",
-    "check:mpv:dual": "node scripts/check-dual-mpv-runtime.mjs",
-    "check:mpv:sources": "python scripts/audit-dual-mpv-sources.py",
-    "check:release:plan": "node scripts/desktop-release-check.mjs --plan",
-    "check:release:local": "node scripts/desktop-release-check.mjs --run",
     "test:electron:mpv": "npm run build && npm run build:electron && node electron/test/mpv-client.mjs && node electron/test/native-coordination.mjs && node electron/test/native-track-memory.mjs && node electron/test/native-embedding.mjs && node electron/test/window-placement.mjs && node electron/test/native-player.mjs",
     "test:electron:mpv:app": "npm run build && npm run build:electron && node electron/test/native-app-flow.mjs",
     "test:electron:mpv:audio": "npm run build && npm run build:electron && node electron/test/native-audio.mjs && node electron/test/native-audio-recovery.mjs",
@@ -132,6 +127,18 @@
         "filter": [
           "**/*.mjs"
         ]
+      },
+      {
+        "from": "bin/mpv",
+        "to": "mpv",
+        "filter": [
+          "mpv.exe",
+          "LICENSE.GPL"
+        ]
+      },
+      {
+        "from": "electron/mpv-runtime.json",
+        "to": "mpv/BUILD-INFO.json"
       },
       {
         "from": "electron/assets",

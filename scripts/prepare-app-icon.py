@@ -2,7 +2,7 @@
 
 Run from the repository root: python scripts/prepare-app-icon.py
 Requires Pillow and CairoSVG for regeneration only, not application startup.
-No generated AI artwork: frontend/public/avhub.svg is the single brand source.
+No generated AI artwork: cinema-os/public/avhub.svg is the single brand source.
 """
 
 from pathlib import Path
@@ -15,7 +15,7 @@ import json
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "electron" / "assets"
-SOURCE = ASSETS.parents[1] / 'frontend' / 'public' / 'avhub.svg'
+SOURCE = ASSETS.parents[1] / 'cinema-os' / 'public' / 'avhub.svg'
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
@@ -37,7 +37,7 @@ def main():
             layer = icon.ico.getimage((size, size)).convert("RGBA")
             assert layer.size == (size, size)
             assert layer.getextrema()[3][0] < 255
-    manifest={'source':'frontend/public/avhub.svg','source_sha256':hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
+    manifest={'source':'cinema-os/public/avhub.svg','source_sha256':hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
         'files':{name:hashlib.sha256((ASSETS/name).read_bytes()).hexdigest() for name in ('avhub-source.png','avhub.png','avhub.ico')},
         'ico_sizes':list(SIZES),'style':'About mark: indigo rounded square and white rounded play glyph'}
     (ASSETS/'icon-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
