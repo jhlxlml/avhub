@@ -8,6 +8,7 @@ import {mediaLabels,type Media} from '../types/catalog';
 import type {MediaActions} from '../pages/Library';
 
 const homePortraitCache=new Map<string,boolean>();
+const artCacheKey=(src:string)=>src.length>256?`${src.length}:${src.slice(0,96)}:${src.slice(-64)}`:src;
 
 function FeatureThumb({media}:{media:Media}){
  const resolved=useLiveArtwork(media);
@@ -22,24 +23,27 @@ export function HomeHero({media,features,onSelect,actions,onLibrary,pinned,rotat
  const loadedRequested=useLiveArtwork(requested,true);
  const {shown,outgoing,phase,fade,outgoingRef,copyRef,retry}=useFeatureTransition(loadedRequested,rotation,reduced,onSelect);
  const select=(id:string)=>{if(id===requestedId&&phase==='error')retry();else setRequestedId(id);};
- const heroRef=useRef<HTMLElement>(null),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),[visible,setVisible]=useState(true),[active,setActive]=useState(()=>!document.hidden&&document.hasFocus()),[portraitArt,setPortraitArt]=useState(()=>shown?.id?(homePortraitCache.get(shown.id)??false):false);
+ const currentArtKey=shown?.backdrop?artCacheKey(shown.backdrop):'';
+ const heroRef=useRef<HTMLElement>(null),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),[visible,setVisible]=useState(true),[active,setActive]=useState(()=>!document.hidden&&document.hasFocus()),[portraitState,setPortraitState]=useState<{key:string;portrait:boolean}>(()=>({key:currentArtKey,portrait:currentArtKey?(homePortraitCache.get(currentArtKey)??false):false}));
+ const portraitArt=Boolean(currentArtKey&&(portraitState.key===currentArtKey?portraitState.portrait:homePortraitCache.get(currentArtKey)===true));
  useEffect(()=>{
   const src=shown?.backdrop;
-  const id=shown?.id;
-  if(!src||!id){setPortraitArt(false);return;}
-  const cached=homePortraitCache.get(id);
-  if(cached!==undefined){setPortraitArt(cached);return;}
+  if(!src||!currentArtKey){setPortraitState({key:'',portrait:false});return;}
+  const cached=homePortraitCache.get(currentArtKey);
+  if(cached!==undefined){setPortraitState({key:currentArtKey,portrait:cached});return;}
+  setPortraitState({key:currentArtKey,portrait:false});
   let cancelled=false;
   const img=new Image();
   img.onload=()=>{
    const isPortrait=img.naturalHeight>img.naturalWidth*1.05;
-   homePortraitCache.set(id,isPortrait);
-   if(!cancelled)setPortraitArt(isPortrait);
+   if(homePortraitCache.size>=160){const oldest=homePortraitCache.keys().next().value;if(oldest!==undefined)homePortraitCache.delete(oldest);}
+   homePortraitCache.set(currentArtKey,isPortrait);
+   if(!cancelled)setPortraitState({key:currentArtKey,portrait:isPortrait});
   };
-  img.onerror=()=>{if(!cancelled)setPortraitArt(false);};
+  img.onerror=()=>{if(!cancelled)setPortraitState({key:currentArtKey,portrait:false});};
   img.src=src;
   return ()=>{cancelled=true;};
- },[shown?.id,shown?.backdrop]);
+ },[currentArtKey,shown?.backdrop]);
  const nextId=features.length>1?features[(features.findIndex(item=>item.id===shown?.id)+1)%features.length].id:undefined;
  useEffect(()=>{const update=()=>setActive(!document.hidden&&document.hasFocus());window.addEventListener('focus',update);window.addEventListener('blur',update);document.addEventListener('visibilitychange',update);return()=>{window.removeEventListener('focus',update);window.removeEventListener('blur',update);document.removeEventListener('visibilitychange',update);};},[]);
  useEffect(()=>{const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting),{threshold:0});if(heroRef.current)observer.observe(heroRef.current);return()=>observer.disconnect();},[]);

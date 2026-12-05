@@ -63,13 +63,15 @@ export function useLiveArtwork(media?:Media,preferOriginal?:boolean):Media|undef
 export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefined{
  const url=media?.dataOrigin==='live'&&!media.poster?media.nativeData?.thumbnailUrl||'':'';
  const target=url?(preferOriginal?url.replace(/(\?|$)/,'/hd$1'):url):'';
- const [loaded,setLoaded]=useState(()=>target?(getCachedArt(target)||(preferOriginal&&url?getCachedArt(url):'')):'');
- const [scraperArt,setScraperArt]=useState(()=>preferOriginal&&media?.dataOrigin==='live'?(scraperCoverCache.get(media.id)??''):'');
+ const mediaId=media?.id??'';
+ const [loadedState,setLoadedState]=useState<{target:string;src:string}>(()=>({target,src:target?(getCachedArt(target)||(preferOriginal&&url?getCachedArt(url):'')):''}));
+ const [scraperState,setScraperState]=useState<{id:string;src:string}>(()=>({id:mediaId,src:preferOriginal&&media?.dataOrigin==='live'?(scraperCoverCache.get(mediaId)??''):''}));
  const mediaNum=media?.mediaType==='jav'?media.number:'';
  useEffect(()=>{
-  if(!preferOriginal||!media||media.dataOrigin!=='live'||!window.cinemaScraper){setScraperArt('');return;}
+  if(!preferOriginal||!media||media.dataOrigin!=='live'||!window.cinemaScraper){setScraperState({id:mediaId,src:''});return;}
   const cached=scraperCoverCache.get(media.id);
-  if(cached!==undefined){setScraperArt(cached);return;}
+  if(cached!==undefined){setScraperState({id:media.id,src:cached});return;}
+  setScraperState({id:media.id,src:''});
   let cancelled=false;
   const rawCode=mediaNum||media.title;
   const rec=recognizeQuery(rawCode,'jav');
@@ -89,25 +91,27 @@ export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefine
    const img=await window.cinemaScraper!.command({op:'image',id:matched!.id,assetId:asset.id,optional:true}).catch(()=>null) as {dataUrl?:unknown}|null;
    if(!cancelled&&img&&typeof img.dataUrl==='string'&&img.dataUrl.startsWith('data:image/')){
     scraperCoverCache.set(media.id,img.dataUrl);
-    setScraperArt(img.dataUrl);
+    setScraperState({id:media.id,src:img.dataUrl});
    }
   }).catch(()=>{});
   return ()=>{cancelled=true;};
- },[preferOriginal,media?.id,media?.dataOrigin,media?.title,media?.mediaType,mediaNum]);
+ },[preferOriginal,mediaId,media?.dataOrigin,media?.title,media?.mediaType,mediaNum]);
  useEffect(()=>{
-  if(!target){setLoaded('');return;}
+  if(!target){setLoadedState({target:'',src:''});return;}
   const cached=getCachedArt(target);
-  if(cached){setLoaded(cached);return;}
+  if(cached){setLoadedState({target,src:cached});return;}
   const preview=preferOriginal&&url?getCachedArt(url):'';
-  setLoaded(preview);
+  setLoadedState({target,src:preview});
   let cancelled=false;
   const controller=new AbortController();
   void fetchArtOnce(target,controller.signal).then(value=>{
-   if(!cancelled&&value)setLoaded(value);
+   if(!cancelled&&value)setLoadedState({target,src:value});
   });
   return ()=>{cancelled=true;controller.abort();};
  },[target,url,preferOriginal]);
  if(!media)return media;
+ const loaded=loadedState.target===target?loadedState.src:(target?(getCachedArt(target)||(preferOriginal&&url?getCachedArt(url):'')):'');
+ const scraperArt=preferOriginal&&media.dataOrigin==='live'?(scraperState.id===media.id?scraperState.src:(scraperCoverCache.get(media.id)??'')):'';
  const art=scraperArt||loaded;
  if(!art)return media;
  return {...media,poster:art,backdrop:art,landscape:art};
