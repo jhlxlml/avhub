@@ -282,4 +282,14 @@ function App(){
  <ContextMenuHost/>
  </div>;
 }
+try{
+ const savedTheme=localStorage.getItem('cinema-os-v2:theme');
+ if(savedTheme){
+  const t=JSON.parse(savedTheme);
+  if(typeof t==='string'&&t){
+   document.documentElement.dataset.theme=t;
+   document.documentElement.dataset.colorScheme=isLightTheme(t)?'light':'dark';
+  }
+ }
+}catch{}
 createRoot(document.getElementById('root')!).render(!window.cinemaReadOnly&&window.cinemaScraper?<Suspense fallback={<div className="skeleton"/>}><ScraperWorkspace/></Suspense>:<App/>);

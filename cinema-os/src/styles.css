@@ -4648,9 +4648,9 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
 }
 
 .toast.is-error {
-  border-color: rgba(239, 68, 68, 0.45);
-  background: color-mix(in srgb, #ef4444 16%, var(--surface-raised));
-  color: #fca5a5;
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 14%, var(--surface-raised));
+  color: var(--red);
 }
 
 @keyframes modal-in {
@@ -6781,6 +6781,9 @@ dialog.modal.modal-lightbox {
   -webkit-backdrop-filter: none;
   overflow: hidden;
   color: #f4f5f7;
+}
+dialog.modal.modal-lightbox[open] {
+  animation: image-in 140ms ease;
 }
 
 dialog.modal.modal-lightbox::backdrop {
