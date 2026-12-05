@@ -276,6 +276,25 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
  if(folder)search.set('folder',folder);
  return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
 }
+export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[]};
+export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLibraryStats>{
+ const raw=object(await readLive('/api/library/stats',signal??new AbortController().signal));
+ const list=<T,>(v:unknown,map:(o:Record<string,unknown>)=>T|null)=>Array.isArray(v)?v.flatMap(it=>{if(!it||typeof it!=='object'||Array.isArray(it))return [];const mapped=map(it as Record<string,unknown>);return mapped?[mapped]:[];}):[];
+ return {
+  total_items:number(raw.total_items),
+  total_bytes:number(raw.total_bytes),
+  total_duration_seconds:number(raw.total_duration_seconds),
+  watched_count:number(raw.watched_count),
+  favorite_count:number(raw.favorite_count),
+  in_progress_count:number(raw.in_progress_count),
+  matched_count:number(raw.matched_count),
+  resolutions:list(raw.resolutions,o=>({key:text(o.key),label:text(o.label),count:number(o.count)})),
+  formats:list(raw.formats,o=>({ext:text(o.ext),count:number(o.count)})),
+  top_tags:list(raw.top_tags,o=>({tag:text(o.tag),count:number(o.count)})),
+  top_actors:list(raw.top_actors,o=>typeof o.id==='number'?{id:o.id,name:text(o.name),count:number(o.count)}:null),
+  media_types:list(raw.media_types,o=>({type:text(o.type),count:number(o.count)})),
+ };
+}
 export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;number:string;recommended:boolean};
 export type LiveDuplicateGroup={reason:string;label:string;reclaimable_bytes:number;items:LiveDuplicateItem[]};
 export type LiveDuplicatesReport={groups:LiveDuplicateGroup[];total_groups:number;total_items:number;reclaimable_bytes:number};

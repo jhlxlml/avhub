@@ -2240,6 +2240,95 @@ def add_actor_alias(actor_id: int, body: ActorAliasInput):
         return {'id': actor_id, 'aliases': aliases}
 
 
+@app.get('/api/library/stats')
+def library_stats():
+    with read_connection() as db:
+        rows = db.execute('''
+            SELECT size, duration, width, height, ext, watched, favorite, progress,
+                   kind, catalog_media_type, catalog_metadata_status, tags
+            FROM media
+            WHERE missing = 0
+        ''').fetchall()
+        actor_rows = db.execute('''
+            SELECT a.id, a.name, COUNT(ma.media_id) AS cnt
+            FROM actors a
+            JOIN media_actors ma ON ma.actor_id = a.id
+            JOIN media m ON m.id = ma.media_id AND m.missing = 0
+            GROUP BY a.id
+            ORDER BY cnt DESC, a.name ASC
+            LIMIT 10
+        ''').fetchall()
+    total_items = len(rows)
+    total_bytes = 0
+    total_duration = 0.0
+    watched_count = 0
+    favorite_count = 0
+    in_progress_count = 0
+    matched_count = 0
+    res_counts = {'8K': 0, '4K': 0, 'QHD': 0, 'FHD': 0, 'HD': 0, 'SD': 0, 'OTHER': 0}
+    fmt_counts: dict[str, int] = {}
+    tag_counts: dict[str, int] = {}
+    type_counts: dict[str, int] = {}
+    for r in rows:
+        total_bytes += int(r['size'] or 0)
+        total_duration += float(r['duration'] or 0)
+        if r['watched']:
+            watched_count += 1
+        elif float(r['progress'] or 0) > 0:
+            in_progress_count += 1
+        if r['favorite']:
+            favorite_count += 1
+        if (r['catalog_metadata_status'] or '') == 'matched':
+            matched_count += 1
+        w, h = int(r['width'] or 0), int(r['height'] or 0)
+        short = min(w, h) if (w > 0 and h > 0) else 0
+        if short >= 4320:
+            res_counts['8K'] += 1
+        elif short >= 2160:
+            res_counts['4K'] += 1
+        elif short >= 1440:
+            res_counts['QHD'] += 1
+        elif short >= 1080:
+            res_counts['FHD'] += 1
+        elif short >= 720:
+            res_counts['HD'] += 1
+        elif short > 0:
+            res_counts['SD'] += 1
+        else:
+            res_counts['OTHER'] += 1
+        ext = str(r['ext'] or '').lstrip('.').upper()
+        if ext:
+            fmt_counts[ext] = fmt_counts.get(ext, 0) + 1
+        mtype = str(r['catalog_media_type'] or '') or ('movie' if r['kind'] == 'movie' else 'series' if r['kind'] == 'episode' else 'other')
+        type_counts[mtype] = type_counts.get(mtype, 0) + 1
+        raw_tags = r['tags']
+        if raw_tags:
+            try:
+                parsed = json.loads(raw_tags)
+                if isinstance(parsed, list):
+                    for t in parsed:
+                        if isinstance(t, str) and t.strip():
+                            key = t.strip()
+                            tag_counts[key] = tag_counts.get(key, 0) + 1
+            except (ValueError, TypeError):
+                pass
+    res_labels = [('8K', '8K'), ('4K', '4K'), ('QHD', '2K'), ('FHD', '1080P'), ('HD', '720P'), ('SD', 'SD'), ('OTHER', '未知')]
+    return {
+        'total_items': total_items,
+        'total_bytes': total_bytes,
+        'total_duration_seconds': round(total_duration, 1),
+        'watched_count': watched_count,
+        'favorite_count': favorite_count,
+        'in_progress_count': in_progress_count,
+        'matched_count': matched_count,
+        'resolutions': [{'key': k, 'label': lbl, 'count': res_counts[k]} for k, lbl in res_labels if res_counts[k] > 0],
+        'formats': [{'ext': k, 'count': v} for k, v in sorted(fmt_counts.items(), key=lambda x: (-x[1], x[0]))[:8]],
+        'top_tags': [{'tag': k, 'count': v} for k, v in sorted(tag_counts.items(), key=lambda x: (-x[1], x[0]))[:14]],
+        'top_actors': [{'id': int(a['id']), 'name': str(a['name']), 'count': int(a['cnt'])} for a in actor_rows],
+        'media_types': [{'type': k, 'count': v} for k, v in sorted(type_counts.items(), key=lambda x: (-x[1], x[0]))],
+    }
+
+
 @app.get('/api/library/duplicates')
 def library_duplicates():
     with read_connection() as db:

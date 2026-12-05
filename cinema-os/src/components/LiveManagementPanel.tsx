@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
-import {fetchLiveDuplicates,fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport} from '../services/LiveCatalog';
+import {fetchLiveDuplicates,fetchLiveLibraryStats,fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
 type ScanState={status:string;phase:string;message:string;scanned:number;total:number;updated:number;errors:number;current_file:string}|null;
@@ -24,11 +24,14 @@ function formatBytes(bytes:number){
  return `${v.toFixed(v>=10||i===0?0:1)} ${units[i]}`;
 }
 
-export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;notify:(msg:string)=>void}){
- const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'recycle'|'ops'>('roots');
+export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;notify:(msg:string)=>void}){
+ const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'stats'|'recycle'|'ops'>('roots');
  const [dupReport,setDupReport]=useState<LiveDuplicatesReport|null>(null);
  const [dupLoading,setDupLoading]=useState(false);
  const [dupTick,setDupTick]=useState(0);
+ const [statsData,setStatsData]=useState<LiveLibraryStats|null>(null);
+ const [statsLoading,setStatsLoading]=useState(false);
+ const [statsTick,setStatsTick]=useState(0);
  const [rootStatuses,setRootStatuses]=useState<Record<number,boolean>>({});
  const [localRev,setLocalRev]=useState(0);
  const [recycleQuery,setRecycleQuery]=useState('');
@@ -51,8 +54,20 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [confirmDeleteIds,setConfirmDeleteIds]=useState<string[]>([]);
 
  const scanBusy=Boolean(scan&&['discovering','scanning','cancelling','running'].includes(scan.status));
- const refreshAll=()=>{setRecycleRefresh(true);setLocalRev(v=>v+1);setStateRev(v=>v+1);setDupTick(v=>v+1);};
+ const refreshAll=()=>{setRecycleRefresh(true);setLocalRev(v=>v+1);setStateRev(v=>v+1);setDupTick(v=>v+1);setStatsTick(v=>v+1);};
  const refreshStates=()=>setStateRev(v=>v+1);
+
+ useEffect(()=>{
+  if(!active||tab!=='stats')return;
+  const controller=new AbortController();
+  setStatsLoading(true);
+  void fetchLiveLibraryStats(controller.signal).then(res=>{
+   if(!controller.signal.aborted)setStatsData(res);
+  }).catch(()=>{}).finally(()=>{
+   if(!controller.signal.aborted)setStatsLoading(false);
+  });
+  return ()=>controller.abort();
+ },[active,tab,revision,statsTick]);
 
  useEffect(()=>{
   if(!active||tab!=='duplicates')return;
@@ -257,6 +272,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    <Button role="tab" aria-selected={tab==='roots'} aria-pressed={tab==='roots'} onClick={()=>setTab('roots')}>目录与权限<span className="tab-count" aria-hidden="true">{roots.length}</span></Button>
    <Button role="tab" aria-selected={tab==='states'} aria-pressed={tab==='states'} onClick={()=>setTab('states')}>文件状态{stateData.total>0&&<span className="tab-count is-amber" aria-hidden="true">{stateData.total}</span>}</Button>
    <Button role="tab" aria-selected={tab==='duplicates'} aria-pressed={tab==='duplicates'} onClick={()=>setTab('duplicates')}>重复与多版本{dupReport&&dupReport.total_groups>0&&<span className="tab-count" aria-hidden="true">{dupReport.total_groups}</span>}</Button>
+   <Button role="tab" aria-selected={tab==='stats'} aria-pressed={tab==='stats'} onClick={()=>setTab('stats')}>片库统计</Button>
    <Button role="tab" aria-selected={tab==='recycle'} aria-pressed={tab==='recycle'} onClick={()=>setTab('recycle')}>回收记录{recycleData.total>0&&<span className="tab-count" aria-hidden="true">{recycleData.total}</span>}</Button>
    <Button role="tab" aria-selected={tab==='ops'} aria-pressed={tab==='ops'} onClick={()=>setTab('ops')}>操作日志{fileOps.length>0&&<span className="tab-count" aria-hidden="true">{fileOps.length}</span>}</Button>
   </div>
@@ -433,6 +449,42 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
      </div>
     </article>)}
    </div>}
+  </>}
+
+  {tab==='stats'&&<>
+   <SectionTitle title="媒体库统计与观影足迹">
+    <Button disabled={statsLoading} onClick={()=>setStatsTick(v=>v+1)}><RefreshCw size={15}/>{statsLoading?'统计中…':'刷新统计'}</Button>
+   </SectionTitle>
+   {statsLoading&&!statsData?<div className="skeleton"/>:!statsData||statsData.total_items===0?<Empty title="暂无统计数据">添加并扫描本地视频目录后，这里会展示画质分布、总时长与观影足迹。</Empty>:(()=>{
+    const totalHours=(statsData.total_duration_seconds/3600);
+    const watchedPct=statsData.total_items>0?Math.round((statsData.watched_count/statsData.total_items)*100):0;
+    const matchedPct=statsData.total_items>0?Math.round((statsData.matched_count/statsData.total_items)*100):0;
+    const resColors:Record<string,string>={'8K':'#a855f7','4K':'#f59e0b','QHD':'#38bdf8','FHD':'#22c55e','HD':'#60a5fa','SD':'#94a3b8','OTHER':'#64748b'};
+    const resTotal=Math.max(1,statsData.resolutions.reduce((s,r)=>s+r.count,0));
+    return <div className="insights-layout">
+     <div className="insights-kpi-grid">
+      <div className="panel insights-kpi"><span>总影片数</span><strong>{statsData.total_items}</strong><small>已匹配资料 {statsData.matched_count} 部（{matchedPct}%）</small></div>
+      <div className="panel insights-kpi"><span>总片长</span><strong>{totalHours>=10?`${Math.round(totalHours)} 小时`:`${totalHours.toFixed(1)} 小时`}</strong><small>约 {Math.round(statsData.total_duration_seconds/60)} 分钟</small></div>
+      <div className="panel insights-kpi"><span>媒体总占用</span><strong>{formatBytes(statsData.total_bytes)||'0 B'}</strong><small>{statsData.formats.slice(0,3).map(f=>`${f.ext} ${f.count}`).join(' · ')||'本地视频'}</small></div>
+      <div className="panel insights-kpi"><span>观影完成率</span><strong>{watchedPct}%</strong><small>已看 {statsData.watched_count} · 在看 {statsData.in_progress_count} · 收藏 {statsData.favorite_count}</small></div>
+     </div>
+     {statsData.resolutions.length>0&&<article className="panel insights-card">
+      <h3>画质分布</h3>
+      <div className="storage-bar" role="img" aria-label="画质分布占比条">{statsData.resolutions.map(r=><span key={r.key} style={{width:`${Math.max(3,(r.count/resTotal)*100)}%`,background:resColors[r.key]||'#64748b'}} title={`${r.label}：${r.count} 部`}/>)}</div>
+      <div className="storage-legend">{statsData.resolutions.map(r=><span key={r.key}><i style={{background:resColors[r.key]||'#64748b'}}/>{r.label} <em>{r.count} 部（{Math.round((r.count/resTotal)*100)}%）</em></span>)}</div>
+     </article>}
+     <div className="insights-two-col">
+      <article className="panel insights-card">
+       <h3>热门标签</h3>
+       {!statsData.top_tags.length?<p className="tab-context">暂无标签数据。</p>:<div className="insights-chip-list">{statsData.top_tags.map(t=><button key={t.tag} type="button" className="insights-chip" onClick={()=>onExploreQuery?.(t.tag)}><span>{t.tag}</span><em>{t.count}</em></button>)}</div>}
+      </article>
+      <article className="panel insights-card">
+       <h3>常看 / 最多作品演员</h3>
+       {!statsData.top_actors.length?<p className="tab-context">暂无演员关联数据。</p>:<div className="insights-chip-list">{statsData.top_actors.map(a=><button key={a.id} type="button" className="insights-chip" onClick={()=>onExploreQuery?.(a.name)}><span>{a.name}</span><em>{a.count} 部</em></button>)}</div>}
+      </article>
+     </div>
+    </div>;
+   })()}
   </>}
 
   {tab==='ops'&&<>
