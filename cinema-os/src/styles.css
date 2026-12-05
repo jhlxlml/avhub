@@ -7235,3 +7235,48 @@ html[data-color-scheme=light] .panel {
     align-items: stretch;
   }
 }
+
+.detail-subtitles-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+}
+.detail-subtitles-section h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.subtitle-track-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.subtitle-track-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.subtitle-track-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--hover);
+}
+.subtitle-track-btn.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.subtitle-track-btn small {
+  color: var(--dim);
+  font-size: 11px;
+}
+.subtitle-notice {
+  margin-top: 10px;
+  color: var(--accent);
+}

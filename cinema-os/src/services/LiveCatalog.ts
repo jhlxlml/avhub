@@ -77,10 +77,16 @@ export function adaptLiveMedia(value:unknown):Media{
  const metadataStatus=(['matched','unmatched','conflict','failed'].includes(catStatus)?catStatus:'unmatched') as Media['metadataStatus'];
  const tags=array(row.tags??[]).map(text),width=number(row.width),height=number(row.height),size=number(row.size);
  const audio=array(row.audio_tracks??[]).map(track=>text(object(track).codec)).filter(Boolean);
+ const embeddedSubtitles=array(row.subtitles??[]).flatMap(track=>{
+  const obj=object(track);
+  const idx=typeof obj.index==='number'&&Number.isInteger(obj.index)?obj.index:-1;
+  if(idx<0)return [];
+  return [{index:idx,codec:text(obj.codec),language:text(obj.language),title:text(obj.title)}];
+ });
  const color=object(row.video_color??{});
  const colorDescription=[text(color.hdr),text(color.pix_fmt),number(color.bit_depth)?`${number(color.bit_depth)} bit`:'',text(color.transfer),text(color.primaries),text(color.matrix),text(color.range)].filter(Boolean).join(' / ')||'未提供';
  const seriesId=row.series_id===null||row.series_id===undefined?null:id(row.series_id);
- const base={id:`live:media:${mediaId}`,dataOrigin:'live' as const,nativeData:{mediaId,kind,season:row.season==null?null:number(row.season),episode:row.episode==null?null:number(row.episode),seriesId,durationSeconds,progressSeconds,userRating,thumbnailUrl,hasCustomCover:Boolean(row.custom_cover)},title:text(row.title)||filename,originalTitle:'',localizedTitle:text(row.catalog_localized_title),year:number(row.catalog_year),overview:'',duration:Math.round(durationSeconds/60*10)/10,genres:tags,rating:null,ratingSource:'未提供来源评分',poster:'',backdrop:'',landscape:'',gallery:[],cast:[],director:'',provider:'AVHub 本地索引',externalIds:{avhub:String(mediaId)},metadataStatus,sourceRecords:[],manualEdits:{},fieldSources:{},metadataUpdatedAt:number(row.updated_at)?new Date(number(row.updated_at)*1000).toLocaleString():'未提供',favorite:flag(row.favorite),progress:durationSeconds>0?Math.min(100,progressSeconds/durationSeconds*100):0,watched:flag(row.watched),lastPlayed:number(row.last_played)*1000,added:number(row.created_at)*1000,fileModifiedAt:row.modified==null?undefined:number(row.modified)*1000,fileSizeBytes:size,folder:path.slice(0,Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))),filename,fileState:flag(row.missing)?'missing' as const:'online' as const,technical:{container:text(row.ext).replace(/^\./,'').toUpperCase()||'未提供',video:text(row.video_codec)||'未提供',audio:audio.join(' / ')||'未提供',color:colorDescription,resolution:width&&height?`${width} × ${height}`:'未提供',size:size?`${(size/1024/1024).toFixed(1)} MB`:'未提供'}};
+ const base={id:`live:media:${mediaId}`,dataOrigin:'live' as const,nativeData:{mediaId,kind,season:row.season==null?null:number(row.season),episode:row.episode==null?null:number(row.episode),seriesId,durationSeconds,progressSeconds,userRating,thumbnailUrl,hasCustomCover:Boolean(row.custom_cover),embeddedSubtitles},title:text(row.title)||filename,originalTitle:'',localizedTitle:text(row.catalog_localized_title),year:number(row.catalog_year),overview:'',duration:Math.round(durationSeconds/60*10)/10,genres:tags,rating:null,ratingSource:'未提供来源评分',poster:'',backdrop:'',landscape:'',gallery:[],cast:[],director:'',provider:'AVHub 本地索引',externalIds:{avhub:String(mediaId)},metadataStatus,sourceRecords:[],manualEdits:{},fieldSources:{},metadataUpdatedAt:number(row.updated_at)?new Date(number(row.updated_at)*1000).toLocaleString():'未提供',favorite:flag(row.favorite),progress:durationSeconds>0?Math.min(100,progressSeconds/durationSeconds*100):0,watched:flag(row.watched),lastPlayed:number(row.last_played)*1000,added:number(row.created_at)*1000,fileModifiedAt:row.modified==null?undefined:number(row.modified)*1000,fileSizeBytes:size,folder:path.slice(0,Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))),filename,fileState:flag(row.missing)?'missing' as const:'online' as const,technical:{container:text(row.ext).replace(/^\./,'').toUpperCase()||'未提供',video:text(row.video_codec)||'未提供',audio:audio.join(' / ')||'未提供',color:colorDescription,resolution:width&&height?`${width} × ${height}`:'未提供',size:size?`${(size/1024/1024).toFixed(1)} MB`:'未提供'}};
  if(mediaType==='jav'){
   return {...base,mediaType:'jav',number:text(row.catalog_number),normalizedNumber:text(row.catalog_normalized_number),contentId:'',maker:text(row.catalog_maker),label:'',seriesName:'',actresses:[],actorAliases:{},releaseDate:text(row.catalog_release_date),studio:text(row.catalog_studio),screenshots:[],subtitleInfo:[],partNumber:1,parts:[],trailer:null,nfo:'',cover:''};
  }
@@ -269,6 +275,20 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
  const search=new URLSearchParams({page:'1',page_size:'48'});
  if(folder)search.set('folder',folder);
  return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
+}
+export type LivePlaybackState={source:string;audio:number|null;subtitle:string|null;delay:number;externalSubtitles:{name:string;path:string}[]};
+export async function getLivePlaybackState(mediaId:number,signal?:AbortSignal):Promise<LivePlaybackState>{
+ const raw=object(await readLive(`/api/media/${mediaId}/playback-state`,signal??new AbortController().signal));
+ const externalSubtitles=Array.isArray(raw.external_subtitles)?raw.external_subtitles.flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  const obj=item as Record<string,unknown>;
+  if(typeof obj.path!=='string'||!obj.path)return [];
+  return [{name:typeof obj.name==='string'&&obj.name?obj.name:obj.path.split(/[\\/]/).at(-1)||obj.path,path:obj.path}];
+ }):[];
+ return {source:text(raw.source),audio:typeof raw.audio==='number'?raw.audio:null,subtitle:typeof raw.subtitle==='string'?raw.subtitle:null,delay:typeof raw.delay==='number'?raw.delay:0,externalSubtitles};
+}
+export async function patchLivePlaybackState(mediaId:number,source:string,changes:{audio?:number|null;subtitle?:string|null;delay?:number}){
+ return object(await mutateLive('PATCH',`/api/media/${mediaId}/playback-state`,{source,changes}));
 }
 export type LiveCoverCandidate={seconds:number;label:string;dataUrl:string};
 export async function fetchLiveCoverCandidates(mediaId:number,at?:number,signal?:AbortSignal):Promise<{duration:number;frames:LiveCoverCandidate[]}>{
