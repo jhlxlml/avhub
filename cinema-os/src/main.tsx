@@ -235,6 +235,7 @@ function App(){
    {id:'cmd-privacy',label:privacy?'关闭隐私展示模式':'开启隐私展示模式',keywords:'privacy 隐私 模糊 隐藏',run:()=>setPrivacy(!privacy)},
    {id:'cmd-sidebar',label:collapsed?'展开左侧导航栏':'收起左侧导航栏',keywords:'sidebar 侧栏 导航 折叠',run:()=>setCollapsed(!collapsed)},
    {id:'cmd-scrape',label:'前往刮削中心',keywords:'scrape metadata 刮削 元数据',run:()=>go('metadata')},
+   {id:'cmd-random',label:'随机挑选一部影片（手气不错）',keywords:'random shuffle 随机 抽选 手气',run:()=>{const pool=items.filter(m=>m.fileState!=='missing');const unwatched=pool.filter(m=>!m.watched);const list=unwatched.length?unwatched:pool;if(!list.length){notify('当前媒体库暂无可抽选的视频。');return;}actions.open(list[Math.floor(Math.random()*list.length)]);}},
    {id:'cmd-shortcuts',label:'快捷键速查（?）',keywords:'shortcut key 快捷键 键盘 帮助',run:()=>setShortcutsOpen(true)},
    {id:'cmd-settings',label:'打开应用设置',keywords:'settings 设置 偏好',run:()=>go('settings')},
   ];

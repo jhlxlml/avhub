@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Grid2X2,LayoutGrid,List,Folder,SlidersHorizontal,ArrowUpRight,ArrowDownWideNarrow,ArrowUpNarrowWide,X,RectangleHorizontal,RectangleVertical,SquarePen,Trash2,History,Play,Heart,Plus,Eye,FolderOpen,ExternalLink,FileCog,RefreshCw,Monitor,GalleryHorizontalEnd,Bookmark} from 'lucide-react';
+import {Grid2X2,LayoutGrid,List,Folder,SlidersHorizontal,ArrowUpRight,ArrowDownWideNarrow,ArrowUpNarrowWide,X,RectangleHorizontal,RectangleVertical,SquarePen,Trash2,History,Play,Heart,Plus,Eye,FolderOpen,ExternalLink,FileCog,RefreshCw,Monitor,GalleryHorizontalEnd,Bookmark,Shuffle} from 'lucide-react';
 import {Badge,Button,Empty,MediaCard,Modal,MoreMenu} from '../components/ui';
 import {FloatingPagination} from '../components/FloatingPagination';
 import {openContextMenu} from '../components/ContextMenu';
@@ -18,6 +18,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const saveSmartPresets=(next:SmartFilterPreset[])=>setSmartPresetsRaw(JSON.stringify(next.slice(0,20)));
  const [savePresetOpen,setSavePresetOpen]=useState(false);
  const [presetName,setPresetName]=useState('');
+ const [shuffleBusy,setShuffleBusy]=useState(false);
  const pageSize=([24,48,96] as const).includes(storedPageSize as 24|48|96)?storedPageSize:48;
  const [selectMode,setSelectMode]=useState(false);
  const [sizeMenuOpen,setSizeMenuOpen]=useState(false);
@@ -77,9 +78,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   void liveListFolders(rootId,folder,controller.signal).then(setLiveSubFolders).catch(()=>{});
   return ()=>controller.abort();
  },[liveListFolders,folders,rootId,folder]);
- useEffect(()=>{
-  if(!liveQuery)return;
-  const controller=new AbortController();
+ const buildLiveQueryParams=(targetPage:number):LiveMediaQuery=>{
   const mappedSort=['added','recent','modified','name','duration','resolution','size','number','releaseDate','maker'].includes(sort)?liveSort(sort,direction):'added';
   const effectiveType=collection||category==='all'?mediaKind:category;
   const kindValue=effectiveType==='movie'?'movie':effectiveType==='series'?'episode':undefined;
@@ -89,9 +88,8 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   const resValue=(['8K','4K','QHD','FHD','HD','SD'] as const).find(r=>r===resolution);
   const durValue=(['short','medium','long'] as const).find(d=>d===durationBand);
   const watchValue=(['watched','unwatched'] as const).find(w=>w===watch);
-  setLiveLoading(true);
-  void liveQuery({
-   page,page_size:pageSize,sort:mappedSort,
+  return {
+   page:targetPage,page_size:pageSize,sort:mappedSort,
    ...(debouncedQuery.trim()?{q:debouncedQuery.trim()}:{}),
    ...(viewValue?{view:viewValue}:{}),
    ...(kindValue?{kind:kindValue}:{}),
@@ -109,7 +107,13 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    ...(durValue?{duration_band:durValue}:{}),
    ...(resValue?{resolution:resValue}:{}),
    ...(rootId!==undefined?{root_id:rootId,folder,recursive}:{}),
-  },controller.signal).then(res=>setLiveResult(res)).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setLiveLoading(false);});
+  };
+ };
+ useEffect(()=>{
+  if(!liveQuery)return;
+  const controller=new AbortController();
+  setLiveLoading(true);
+  void liveQuery(buildLiveQueryParams(page),controller.signal).then(res=>setLiveResult(res)).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setLiveLoading(false);});
   return ()=>controller.abort();
  },[liveQuery,liveRevision,category,debouncedQuery,mediaKind,status,genre,actor,maker,label,series,date,resolution,watch,format,durationBand,sort,direction,page,pageSize,rootId,folder,recursive]);
  const filtered=useMemo(()=>liveQuery?[]:orderCollection(items.filter(m=>(category==='all'||category==='recent'||category==='unmatched'&&m.metadataStatus!=='matched'||category==='favorites'&&m.favorite||category==='continue'&&m.progress>0&&!m.watched||category==='history'&&m.lastPlayed>0||m.mediaType===category)&&(!collection||!mediaKind||m.mediaType===mediaKind)&&(!query||[m.title,m.originalTitle,m.mediaType==='jav'?`${m.number} ${m.maker} ${m.seriesName}`:'',...m.cast.map(a=>a.name)].some(s=>s.toLowerCase().includes(query.toLowerCase())))&&(!genre||m.genres.includes(genre))&&(!watch||(watch==='watched'?m.watched:!m.watched))&&(!status||m.metadataStatus===status)&&(!folder||m.folder===folder||recursive&&m.folder.startsWith(folder+'/'))&&(!format||m.technical.container.toLowerCase()===format)&&(!durationBand||(durationBand==='short'?m.duration>0&&m.duration<=30:durationBand==='medium'?m.duration>30&&m.duration<=90:m.duration>90))&&(!actor||m.cast.some(a=>a.name===actor))&&(!maker||m.mediaType==='jav'&&m.maker===maker)&&(!label||m.mediaType==='jav'&&m.label===label)&&(!series||m.mediaType==='jav'&&m.seriesName===series)&&(!date||m.mediaType==='jav'&&m.releaseDate>=date)),sort,direction,resolution),[liveQuery,items,category,mediaKind,query,genre,watch,status,actor,maker,label,series,date,sort,direction,resolution,folder,format,durationBand,recursive]);
@@ -156,6 +160,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
     <Button className="live-icon-btn" aria-label={direction==='asc'?'切换为降序':'切换为升序'} title={direction==='asc'?'升序（点击切换为降序）':'降序（点击切换为升序）'} onClick={()=>update({direction:direction==='asc'?'desc':'asc'})}>{direction==='asc'?<ArrowUpNarrowWide size={16}/>:<ArrowDownWideNarrow size={16}/>}</Button>
    </div>
    <Button aria-label="筛选" aria-expanded={filters} aria-pressed={filters||hasAdvancedConditions} onClick={()=>update({filters:!filters})}><SlidersHorizontal size={16}/><span>筛选{(()=>{const c=selectedConditions.filter(([k])=>!['resolution','folder','recursive'].includes(k)).length;return c?` · ${c}`:'';})()}</span></Button>
+   <Button className="live-icon-btn" aria-label="随机一部" title="在当前筛选结果中随机挑选一部" disabled={shuffleBusy||totalCount===0} onClick={async()=>{if(shuffleBusy||totalCount===0)return;setShuffleBusy(true);try{if(liveQuery){const randPage=pages>1?Math.floor(Math.random()*pages)+1:current;const pool=randPage===current&&visible.length?visible:(await liveQuery(buildLiveQueryParams(randPage),new AbortController().signal)).items;const picked=pool[Math.floor(Math.random()*pool.length)];if(picked)actions.open(picked);}else if(filtered.length){actions.open(filtered[Math.floor(Math.random()*filtered.length)]);}}catch{}finally{setShuffleBusy(false);}}}><Shuffle size={16}/></Button>
   </div>
   <div className="live-organize-tools" role="group" aria-label="媒体整理">
    <Button aria-pressed={selectMode} onClick={()=>{if(selectMode){setSelectMode(false);update({selection:[]});}else{setSelectMode(true);}}}><SquarePen size={16}/><span>{selectMode?'退出批量':'批量整理'}</span></Button>
