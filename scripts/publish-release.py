@@ -12,10 +12,11 @@ from urllib.error import HTTPError,URLError
 ROOT=Path(__file__).resolve().parent.parent
 REPO='jhlxlml/avhub'
 
-def release_body(notes,version,sha,ci):
+def release_body(notes,version,sha,ci,include_sources=True):
+    source_line=(f'- `AVHub-source-materials-{version}.zip`：对应的应用与原生依赖源码、许可及构建材料。Corresponding application/native sources, notices and build materials.\n' if include_sources else '')
     downloads=(f'\n\n## 下载 / Downloads\n\n'
                f'- `AVHub-folder-portable-{version}-x64.zip`：推荐日常使用。完整解压到可写目录后运行 `AVHub.exe`，不要只复制 EXE 或直接在压缩包内启动。Extract the whole folder, then run AVHub.exe.\n'
-               f'- `AVHub-source-materials-{version}.zip`：对应的应用与原生依赖源码、许可及构建材料。Corresponding application/native sources, notices and build materials.\n'
+               +source_line+
                f'- `AVHub-portable-{version}-x64.exe`：单文件便携版，每次启动先解压。Single-file portable app; extracts on launch.\n'
                '两个版本均无需另装 Python、Node.js 或 FFmpeg；保留 AVHub-data 和 avhub-data-location.json。校验下载文件请使用 SHA256SUMS.txt。Both formats bundle their runtimes; preserve your data and verify SHA256SUMS.txt.\n')
     return notes+downloads+f'\n<!-- avhub-{"ci" if ci else "manual"}-release:{sha} -->'
@@ -87,14 +88,15 @@ def main():
         if page>=10:raise SystemExit('Release lookup limit reached; inspect existing drafts before publishing')
         page+=1;repository+=call(f'/releases?per_page=100&page={page}')
     existing=next((r for r in repository if r['tag_name']==tag),None)
-    body=release_body(notes.read_text(encoding='utf-8'),version,sha,args.ci)
+    source_zip=artifact.parent/f'AVHub-source-materials-{version}.zip'
+    body=release_body(notes.read_text(encoding='utf-8'),version,sha,args.ci,include_sources=source_zip.is_file())
     if existing:
         if not reusable_draft(existing,body,sha,args.ci,args.resume,tag):raise SystemExit('Existing release is not the same owned draft; manual continuation requires --publish --resume; published releases are never replaced')
         release=existing
     else:release=call('/releases','POST',{'tag_name':tag,'target_commitish':sha,'name':'AVHub '+version,'body':body,'draft':True,'prerelease':False})
     digest=hashlib.sha256(artifact.read_bytes()).hexdigest()
     checksum=artifact.with_name('SHA256SUMS.txt')
-    files=(artifact,artifact.parent/f'AVHub-folder-portable-{version}-x64.zip',artifact.parent/f'AVHub-source-materials-{version}.zip',checksum,artifact.parent/'release-build.json')
+    files=(artifact,artifact.parent/f'AVHub-folder-portable-{version}-x64.zip',*((source_zip,) if source_zip.is_file() else ()),checksum,artifact.parent/'release-build.json')
     if any(not file.is_file() or file.is_symlink() for file in files):raise SystemExit('Required EXE/ZIP release files missing')
     check_draft(release,body,sha,args.ci,True,files,tag)
     for file in files:
