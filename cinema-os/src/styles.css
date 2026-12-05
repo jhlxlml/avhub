@@ -3821,21 +3821,21 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
 }
 .live-browse-tools {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 .collection-actions.is-live-toolbar .live-toolbar-select {
   height: 34px;
   min-height: 34px;
   width: auto;
   min-width: 0;
-  padding: 0 26px 0 10px;
+  padding: 0 24px 0 9px;
   font-size: 12px;
   font-weight: 500;
   line-height: 32px;
@@ -3845,7 +3845,7 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
   border: 1px solid var(--border);
   box-sizing: border-box;
 }
-.collection-actions.is-live-toolbar .live-root-select { max-width: 148px; }
+.collection-actions.is-live-toolbar .live-root-select { max-width: 118px; }
 .collection-actions.is-live-toolbar .button {
   height: 34px;
   min-height: 34px;
@@ -3877,15 +3877,15 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
 .live-organize-tools {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding-left: 10px;
-  border-left: 1px solid var(--border-strong);
+  gap: 5px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
 }
 .live-toolbar-right {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
 }
 .live-resolution-pill {
@@ -3902,7 +3902,7 @@ html[data-color-scheme=light] .feature-hero:after { background:var(--screen-feat
 .collection-actions.is-live-toolbar .live-resolution-pill .button {
   height: 28px;
   min-height: 28px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -7622,4 +7622,68 @@ html[data-color-scheme=light] .panel {
   font-size: 12px;
   line-height: 1.7;
   color: var(--muted);
+}
+
+/* Compact single-row live toolbar + merged status strip */
+.collection-actions.is-live-toolbar .sort-combo-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.collection-actions.is-live-toolbar .sort-combo-pill .live-toolbar-select {
+  background-color: transparent;
+  border: 0;
+  max-width: 108px;
+}
+.collection-actions.is-live-toolbar .sort-combo-pill .live-icon-btn {
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+.live-filter-btn {
+  position: relative;
+}
+.live-btn-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.library-workspace .result-bar.is-live-status-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 12px;
+  min-height: 30px;
+}
+.result-bar.is-live-status-bar .result-count-text {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.result-bar.is-live-status-bar .active-conditions-wrap {
+  gap: 6px;
+}
+.result-bar.is-live-status-bar .condition-chip,
+.result-bar.is-live-status-bar .save-preset-btn,
+.result-bar.is-live-status-bar .clear-conditions {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+.result-bar.is-live-status-bar .actions {
+  margin-left: auto;
 }
