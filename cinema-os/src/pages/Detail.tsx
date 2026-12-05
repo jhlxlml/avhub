@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,Play,Heart,Plus,RefreshCw,Pencil,Check,ArrowUpRight,Star,UserRound,ZoomIn,ChevronLeft,ChevronRight,FolderOpen,ExternalLink,ImagePlus,RotateCcw,FileCog,Trash2,Eye,X,Copy} from 'lucide-react';
+import {ArrowLeft,Play,Heart,Plus,RefreshCw,Pencil,Check,ArrowUpRight,Star,UserRound,ZoomIn,ChevronLeft,ChevronRight,FolderOpen,ExternalLink,ImagePlus,RotateCcw,RotateCw,FileCog,Trash2,Eye,X,Copy} from 'lucide-react';
 import {Badge,Button,SectionTitle,Notice,MoreMenu,Empty,Modal} from '../components/ui';
 import {ActorAvatar} from '../components/ActorAvatar';
 import {getCachedScraperCover,getScraperSnapshot,useLiveArtwork} from '../hooks/useLiveArtwork';
@@ -189,6 +189,7 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onC
   ...(onWatched?[{label:m.watched?'取消已看':'标记已看',icon:Eye,onSelect:()=>onWatched(m)}]:[]),
   ...(onBind?[{label:'绑定资料',icon:Pencil,onSelect:()=>onBind(m)}]:[]),
   ...(onUploadCover?[{label:'上传本地封面',icon:ImagePlus,onSelect:()=>coverPicker.current?.click()}]:[]),
+  ...(onUploadCover&&displayPoster?[{label:'顺时针旋转封面 90°',icon:RotateCw,onSelect:()=>{const img=new Image();img.onload=()=>{if(!img.naturalWidth||!img.naturalHeight)return;const canvas=document.createElement('canvas');canvas.width=img.naturalHeight;canvas.height=img.naturalWidth;const ctx=canvas.getContext('2d');if(!ctx)return;ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(Math.PI/2);ctx.drawImage(img,-img.naturalWidth/2,-img.naturalHeight/2);const rotated=canvas.toDataURL('image/jpeg',0.92);if(m.nativeData?.mediaId){skippedAutoCovers.add(m.nativeData.mediaId);autoSyncedCovers.add(m.nativeData.mediaId);}onUploadCover(m,rotated);};img.src=displayPoster;}}]:[]),
   ...(onSyncCover&&scrapedCover?[{label:'应用刮削封面',icon:ImagePlus,onSelect:()=>{if(m.nativeData?.mediaId){skippedAutoCovers.delete(m.nativeData.mediaId);autoSyncedCovers.add(m.nativeData.mediaId);}onSyncCover(m,scrapedCover);}}]:[]),
   ...(onRetryThumbnail?[{label:'重新抽帧封面',icon:RefreshCw,onSelect:()=>onRetryThumbnail(m)}]:[]),
   ...(onResetCover?[{label:'恢复默认封面',icon:RotateCcw,onSelect:()=>{if(m.nativeData?.mediaId)skippedAutoCovers.add(m.nativeData.mediaId);onResetCover(m);}}]:[]),

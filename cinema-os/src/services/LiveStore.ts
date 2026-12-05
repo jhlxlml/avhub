@@ -104,6 +104,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     if(typeof payload.session==='string'&&active?.session&&payload.session!==active.session)return;
     setPlayback(null);
     reload();
+    setTimeout(reload,500);
     if(payload.ended===true&&typeof payload.mediaId==='number'&&Number.isSafeInteger(payload.mediaId)){
      void navigatePlayback('next',payload.mediaId,true);
     }else if(payload.ended!==true){

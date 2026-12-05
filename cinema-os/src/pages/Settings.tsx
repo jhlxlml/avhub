@@ -22,6 +22,7 @@ const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:
  {tab:'外观与首页',title:'界面主题',desc:'8 款深色影院与浅色美术馆主题',keywords:'主题 皮肤 暗黑 亮色 深色 浅色 外观 配色 石墨 温暖 纸色 午夜 星海 胶片 琥珀 霓虹 极光 绯红 樱雾 晨光 晴空 蔚蓝'},
  {tab:'外观与首页',title:'减少动画',desc:'同步尊重系统 prefers-reduced-motion',keywords:'动画 动效 过渡 性能 减少'},
  {tab:'外观与首页',title:'JAV 隐私展示',desc:'即时隐藏标题番号并模糊封面',keywords:'隐私 模糊 封面 番号 隐藏'},
+ {tab:'外观与首页',title:'启动时自动增量扫描',desc:'打开应用时静默扫描已绑定目录，自动入库新增与变更文件',keywords:'启动 自动 扫描 刷新 增量 目录 同步'},
  {tab:'外观与首页',title:'首页精选轮播',desc:'自动切换、切换间隔、淡入叠化与悬停暂停',keywords:'首页 轮播 精选 切换 间隔 淡入 过渡 悬停 聚焦 固定'},
  {tab:'播放',title:'自动播放下一个视频',desc:'播完自动切至同目录或同剧集下一项',keywords:'连播 自动 下一集 下一部 队列 播放'},
  {tab:'播放',title:'连播切换范围',desc:'同目录 / 同剧集',keywords:'连播 范围 目录 剧集 队列 播放'},
@@ -63,6 +64,8 @@ const browseShortcuts:[string,string[]][]=[
  ['全局搜索与指令',['Ctrl + K','/']],
  ['收起 / 展开侧栏',['Ctrl + B']],
  ['返回上一页',['Alt + ←']],
+ ['灯箱切图 / 缩放',['←','→','双击 / 滚轮']],
+ ['快捷键速查',['?']],
  ['关闭弹窗 / 退出',['Esc']],
 ];
 
@@ -70,7 +73,7 @@ function KeyCombo({keys}:{keys:readonly string[]}){
  return <div className="kbd-combo">{keys.map((k,i)=><span key={k} className="kbd-part">{i>0&&<span className="kbd-sep">/</span>}<kbd>{k}</kbd></span>)}</div>;
 }
 
-export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckUpdates,playback,homePinned,onHomeUnpin,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
+export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckUpdates,autoScanOnStart=false,setAutoScanOnStart,playback,homePinned,onHomeUnpin,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;autoScanOnStart?:boolean;setAutoScanOnStart?:(b:boolean)=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
  const liveIds=liveTabs.map(t=>t.id);
  const [group,setGroup]=useState<string>(liveMode?liveTabs[0].id:previewGroups[0]);
  const [groupFilter,setGroupFilter]=useState('');
@@ -200,6 +203,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
        </div>
        <div className="setting-row"><div><h3>减少动画</h3><p>同步尊重系统 prefers-reduced-motion</p></div><input aria-label="减少动画" type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/></div>
        <div className="setting-row"><div><h3>JAV 隐私展示</h3><p>即时隐藏标题番号并模糊封面</p></div><input aria-label="JAV 隐私展示" type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/></div>
+       {setAutoScanOnStart&&<div className="setting-row"><div><h3>启动时自动增量扫描</h3><p>打开应用时静默扫描已绑定目录，自动入库新增与变更文件</p></div><input aria-label="启动时自动增量扫描" type="checkbox" checked={autoScanOnStart} onChange={e=>setAutoScanOnStart(e.target.checked)}/></div>}
       </div>
      </div>
 
