@@ -120,7 +120,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const conditions=[['mediaKind','媒体类型',mediaLabels[mediaKind as keyof typeof mediaLabels]??''],['resolution','分辨率',resolutionOptions.find(([value])=>value===resolution)?.[1]??resolution],['genre','类型标签',genre],['watch','观看状态',watch==='watched'?'已看':watch?'未看':''],['status','元数据',({matched:'已匹配',unmatched:'未刮削',conflict:'多来源冲突',failed:'匹配失败'} as Record<string,string>)[status]??status],['actor','演员',actor],['maker','片商',maker],['label','厂牌',label],['series','系列',series],['date','发行日期起',date],['folder','目录',folder],['format','格式',format.toUpperCase()],['durationBand','时长',({short:'30 分钟以内',medium:'30–90 分钟',long:'90 分钟以上'} as Record<string,string>)[durationBand]??''],['recursive','目录范围',folder&&!recursive?'仅当前目录':'']] as const;
  const selectedConditions=conditions.filter(([, ,value])=>value);
  const hasAdvancedConditions=selectedConditions.some(([key])=>key!=='resolution');
- const showConditionsBar=liveQuery?(Boolean(query)||(filters&&selectedConditions.length>0)):(Boolean(query)||selectedConditions.length>0);
+ const showConditionsBar=Boolean(query)||selectedConditions.length>0;
  const cardMoreItems=(m:Media)=>liveQuery?[
   {label:'播放',icon:Play,onSelect:()=>actions.play(m)},
   {label:m.favorite?'取消收藏':'收藏',icon:Heart,onSelect:()=>actions.favorite(m)},

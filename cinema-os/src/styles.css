@@ -5315,6 +5315,30 @@ html[data-color-scheme=light] .feature-hero::after {
 html[data-color-scheme=light] .feature-hero .hero-copy {
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.34);
 }
+html[data-color-scheme=light] .feature-hero .hero-detail,
+html[data-color-scheme=light] .feature-hero .hero-fav-btn {
+  background: rgba(15, 20, 26, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #ffffff;
+}
+html[data-color-scheme=light] .feature-hero .hero-detail:hover,
+html[data-color-scheme=light] .feature-hero .hero-fav-btn:hover {
+  background: rgba(15, 20, 26, 0.52);
+}
+html[data-color-scheme=light] .immersive-shell .topbar .top-search,
+html[data-color-scheme=light] .immersive-shell .topbar .top-actions > .button,
+html[data-color-scheme=light] .immersive-shell .topbar .live-status-pill {
+  background: rgba(15, 20, 26, 0.34);
+  border-color: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+html[data-color-scheme=light] .immersive-shell .topbar .top-search:hover,
+html[data-color-scheme=light] .immersive-shell .topbar .top-actions > .button:hover {
+  background: rgba(15, 20, 26, 0.5);
+}
 html[data-color-scheme=light] .feature-hero .feature-caption,
 html[data-color-scheme=light] .feature-hero .feature-caption > span,
 html[data-color-scheme=light] .feature-hero .feature-navigation > .button {
@@ -5362,6 +5386,16 @@ html[data-color-scheme=light] .detail-hero:not(.without-artwork) .detail-intro {
 }
 .star-btn.is-active {
   color: #f0c975;
+}
+html[data-color-scheme=light] .detail-hero.without-artwork .star-btn {
+  color: color-mix(in srgb, var(--text) 32%, transparent);
+}
+html[data-color-scheme=light] .detail-hero.without-artwork .star-btn:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--rating);
+}
+html[data-color-scheme=light] .detail-hero.without-artwork .star-btn.is-active {
+  color: var(--rating);
 }
 
 /* Horizontal Home Actors Strip & Detail Cast Cards */
@@ -6646,6 +6680,7 @@ html[data-theme=ocean] .workspace {
   gap: 2px;
   height: 34px;
   padding: 2px;
+  margin-left: 4px;
   border-radius: 999px;
   background: var(--field);
   border: 1px solid var(--border);
@@ -6841,6 +6876,23 @@ dialog.modal.modal-lightbox::backdrop {
   border-radius: 0;
   box-shadow: 0 24px 72px rgba(0, 0, 0, 0.55);
   user-select: none;
+  cursor: zoom-in;
+  transition: transform 140ms ease;
+}
+.gallery-lightbox-stage .gallery-lightbox-image.is-zoomed {
+  cursor: grab;
+  transition: none;
+}
+.gallery-lightbox-stage .gallery-lightbox-image.is-zoomed:active {
+  cursor: grabbing;
+}
+.scraper-return-btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  gap: 5px;
 }
 
 .lightbox-icon-btn {
