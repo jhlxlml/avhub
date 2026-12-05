@@ -5250,6 +5250,15 @@ button.tag-chip.tag-chip-link:hover {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes icon-spin {
+  to { transform: rotate(360deg); }
+}
+.icon-spin {
+  animation: icon-spin 1s linear infinite;
+}
+[data-reduced="true"] .icon-spin {
+  animation: none;
+}
 .poster-grid > .media-card {
   animation: card-reveal 240ms var(--ease-spring) backwards;
 }

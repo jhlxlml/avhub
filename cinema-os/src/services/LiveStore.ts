@@ -327,8 +327,12 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
 
  const startScan=useCallback(async(rootId?:number)=>{
   await startLiveScan(rootId);
-  await refreshScan();
- },[refreshScan]);
+  const raw=await readLive('/api/scan',new AbortController().signal);
+  const next=raw?liveScanStatus(raw):null;
+  setScan(next);
+  if(!next||!['discovering','scanning','cancelling','running','paused'].includes(next.status))reload();
+  return next;
+ },[reload]);
 
  const pauseScan=useCallback(async()=>{
   await pauseLiveScan();
