@@ -18,7 +18,8 @@ type DesktopActionsBridge={
 // A separate capability from avhubDesktop: no arbitrary URL, headers, method,
 // native command or source path crosses this bridge.
 export function cinemaReadOnlyWindow(root:string,origin:string,token:string,playback?:PlaybackBridge,fileOp?:FileOpBridge,chooseFolder?:FolderBridge,desktopActions?:DesktopActionsBridge){
- const entry=pathToFileURL(path.join(root,'cinema-os/dist/index.html')).href;
+ const normalizedRoot=process.platform==='win32'?root.replace(/^([a-z]):/,(_,d:string)=>`${d.toUpperCase()}:`):root;
+ const entry=pathToFileURL(path.join(normalizedRoot,'cinema-os/dist/index.html')).href;
  const expected=JSON.parse(readFileSync(path.join(root,'app/build-info.json'),'utf8')) as {api_protocol:number;build_id:string};
  nativeTheme.themeSource='dark';
  const window=new BrowserWindow({title:'AVHub',icon:loadDesktopIcon(root,process.resourcesPath,app.isPackaged),show:app.isPackaged||process.env.AVHUB_HEADLESS_TEST!=='1',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'persist:cinema-os'}});
@@ -272,7 +273,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.session.setPermissionCheckHandler(()=>false);
  window.webContents.session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
- const assets=pathToFileURL(path.join(root,'cinema-os/dist')+path.sep).href;
+ const assets=pathToFileURL(path.join(normalizedRoot,'cinema-os/dist')+path.sep).href;
  window.webContents.session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith(assets)&&!details.url.startsWith('data:')&&!details.url.startsWith('blob:')}));
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  window.webContents.on('context-menu',(_event,params)=>{
