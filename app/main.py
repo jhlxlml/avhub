@@ -2240,6 +2240,108 @@ def add_actor_alias(actor_id: int, body: ActorAliasInput):
         return {'id': actor_id, 'aliases': aliases}
 
 
+@app.get('/api/library/duplicates')
+def library_duplicates():
+    with read_connection() as db:
+        rows = db.execute('''
+            SELECT id, title, name, path, ext, size, duration, width, height,
+                   video_codec, catalog_normalized_number, catalog_number
+            FROM media
+            WHERE missing = 0
+            ORDER BY id ASC
+        ''').fetchall()
+    used: set[int] = set()
+    groups = []
+
+    def format_entry(r):
+        w, h = int(r['width'] or 0), int(r['height'] or 0)
+        short_edge = min(w, h) if (w > 0 and h > 0) else 0
+        res = '8K' if short_edge >= 4320 else '4K' if short_edge >= 2160 else '2K' if short_edge >= 1440 else '1080P' if short_edge >= 1080 else '720P' if short_edge >= 720 else ('SD' if short_edge > 0 else '')
+        return {
+            'id': int(r['id']),
+            'title': str(r['title'] or r['name'] or ''),
+            'name': str(r['name'] or ''),
+            'path': str(r['path'] or ''),
+            'ext': str(r['ext'] or '').lstrip('.').upper(),
+            'size': int(r['size'] or 0),
+            'duration': round(float(r['duration'] or 0), 1),
+            'width': w,
+            'height': h,
+            'resolution': res,
+            'video_codec': str(r['video_codec'] or ''),
+            'number': str(r['catalog_number'] or r['catalog_normalized_number'] or ''),
+            '_short': short_edge,
+        }
+
+    def add_group(reason: str, label: str, bucket):
+        if len(bucket) < 2:
+            return
+        entries = [format_entry(r) for r in bucket]
+        entries.sort(key=lambda x: (x['_short'], x['size'], -x['id']), reverse=True)
+        for idx, item in enumerate(entries):
+            item['recommended'] = idx == 0
+            item.pop('_short', None)
+            used.add(item['id'])
+        reclaim = sum(item['size'] for item in entries[1:])
+        groups.append({'reason': reason, 'label': label, 'reclaimable_bytes': reclaim, 'items': entries})
+
+    # 1. Exact normalized catalog number (JAV / FC2 / etc.)
+    by_number: dict[str, list] = {}
+    for r in rows:
+        num = (r['catalog_normalized_number'] or '').strip().upper()
+        if num:
+            by_number.setdefault(num, []).append(r)
+    for num, bucket in by_number.items():
+        if len(bucket) >= 2:
+            add_group('number', f'相同番号 · {bucket[0]["catalog_number"] or num}', bucket)
+
+    # 2. Identical file size + rounded duration (exact copies)
+    by_size_dur: dict[tuple[int, int], list] = {}
+    for r in rows:
+        if r['id'] in used:
+            continue
+        sz = int(r['size'] or 0)
+        dur = int(round(float(r['duration'] or 0)))
+        if sz > 1024 * 1024 and dur > 0:
+            by_size_dur.setdefault((sz, dur), []).append(r)
+    for (_, _), bucket in by_size_dur.items():
+        if len(bucket) >= 2:
+            add_group('exact-size', '相同文件大小与时长', bucket)
+
+    # 3. Same normalized title + similar duration (+/- 3s)
+    by_title: dict[str, list] = {}
+    for r in rows:
+        if r['id'] in used:
+            continue
+        raw_title = str(r['title'] or '').strip().lower()
+        norm = re.sub(r'[\s._\-\[\]()（）【】]+', '', raw_title)
+        if len(norm) >= 3:
+            by_title.setdefault(norm, []).append(r)
+    for _, bucket in by_title.items():
+        if len(bucket) < 2:
+            continue
+        bucket.sort(key=lambda r: float(r['duration'] or 0))
+        cluster = [bucket[0]]
+        for r in bucket[1:]:
+            if abs(float(r['duration'] or 0) - float(cluster[0]['duration'] or 0)) <= 3.0:
+                cluster.append(r)
+            else:
+                if len(cluster) >= 2:
+                    add_group('title-duration', f'同名同片长 · {cluster[0]["title"]}', cluster)
+                cluster = [r]
+        if len(cluster) >= 2:
+            add_group('title-duration', f'同名同片长 · {cluster[0]["title"]}', cluster)
+
+    groups.sort(key=lambda g: g['reclaimable_bytes'], reverse=True)
+    capped = groups[:100]
+    return {
+        'groups': capped,
+        'total_groups': len(groups),
+        'total_items': sum(len(g['items']) for g in groups),
+        'reclaimable_bytes': sum(g['reclaimable_bytes'] for g in groups),
+    }
+
+
 @app.post('/api/library/batch')
 def batch_media(body: BulkInput):
     with connection() as db:

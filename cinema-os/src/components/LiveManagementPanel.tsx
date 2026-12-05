@@ -1,8 +1,8 @@
 import {useEffect,useState} from 'react';
-import {FolderPlus,RefreshCw,Search,Trash2,X} from 'lucide-react';
+import {FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
-import {fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges} from '../services/LiveCatalog';
+import {fetchLiveDuplicates,fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport} from '../services/LiveCatalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
 type ScanState={status:string;phase:string;message:string;scanned:number;total:number;updated:number;errors:number;current_file:string}|null;
@@ -24,8 +24,11 @@ function formatBytes(bytes:number){
  return `${v.toFixed(v>=10||i===0?0:1)} ${units[i]}`;
 }
 
-export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;notify:(msg:string)=>void}){
- const [tab,setTab]=useState<'roots'|'states'|'recycle'|'ops'>('roots');
+export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;notify:(msg:string)=>void}){
+ const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'recycle'|'ops'>('roots');
+ const [dupReport,setDupReport]=useState<LiveDuplicatesReport|null>(null);
+ const [dupLoading,setDupLoading]=useState(false);
+ const [dupTick,setDupTick]=useState(0);
  const [rootStatuses,setRootStatuses]=useState<Record<number,boolean>>({});
  const [localRev,setLocalRev]=useState(0);
  const [recycleQuery,setRecycleQuery]=useState('');
@@ -48,8 +51,20 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [confirmDeleteIds,setConfirmDeleteIds]=useState<string[]>([]);
 
  const scanBusy=Boolean(scan&&['discovering','scanning','cancelling','running'].includes(scan.status));
- const refreshAll=()=>{setRecycleRefresh(true);setLocalRev(v=>v+1);setStateRev(v=>v+1);};
+ const refreshAll=()=>{setRecycleRefresh(true);setLocalRev(v=>v+1);setStateRev(v=>v+1);setDupTick(v=>v+1);};
  const refreshStates=()=>setStateRev(v=>v+1);
+
+ useEffect(()=>{
+  if(!active||tab!=='duplicates')return;
+  const controller=new AbortController();
+  setDupLoading(true);
+  void fetchLiveDuplicates(controller.signal).then(res=>{
+   if(!controller.signal.aborted)setDupReport(res);
+  }).catch(()=>{}).finally(()=>{
+   if(!controller.signal.aborted)setDupLoading(false);
+  });
+  return ()=>controller.abort();
+ },[active,tab,revision,dupTick]);
 
  useEffect(()=>{
   if(!active)return;
@@ -241,6 +256,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   <div className="tabs management-tabs" role="tablist" aria-label="媒体管理分组">
    <Button role="tab" aria-selected={tab==='roots'} aria-pressed={tab==='roots'} onClick={()=>setTab('roots')}>目录与权限<span className="tab-count" aria-hidden="true">{roots.length}</span></Button>
    <Button role="tab" aria-selected={tab==='states'} aria-pressed={tab==='states'} onClick={()=>setTab('states')}>文件状态{stateData.total>0&&<span className="tab-count is-amber" aria-hidden="true">{stateData.total}</span>}</Button>
+   <Button role="tab" aria-selected={tab==='duplicates'} aria-pressed={tab==='duplicates'} onClick={()=>setTab('duplicates')}>重复与多版本{dupReport&&dupReport.total_groups>0&&<span className="tab-count" aria-hidden="true">{dupReport.total_groups}</span>}</Button>
    <Button role="tab" aria-selected={tab==='recycle'} aria-pressed={tab==='recycle'} onClick={()=>setTab('recycle')}>回收记录{recycleData.total>0&&<span className="tab-count" aria-hidden="true">{recycleData.total}</span>}</Button>
    <Button role="tab" aria-selected={tab==='ops'} aria-pressed={tab==='ops'} onClick={()=>setTab('ops')}>操作日志{fileOps.length>0&&<span className="tab-count" aria-hidden="true">{fileOps.length}</span>}</Button>
   </div>
@@ -384,6 +400,39 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     </article>)}
    </div>
   </>}
+  </>}
+
+  {tab==='duplicates'&&<>
+   <SectionTitle title="重复与多版本视频检测">
+    <Button disabled={dupLoading} onClick={()=>setDupTick(v=>v+1)}><RefreshCw size={15}/>{dupLoading?'检测中…':'重新检测'}</Button>
+   </SectionTitle>
+   {dupReport&&dupReport.total_groups>0&&<Notice tone="info">发现 {dupReport.total_groups} 组疑似重复/多版本（共 {dupReport.total_items} 个视频，除推荐保留的高画质版外预计可释放 {formatBytes(dupReport.reclaimable_bytes)||'0 B'}）。本页仅做只读对比，不会自动删除文件；如需清理请点「查看详情」进入文件整理。</Notice>}
+   {dupLoading&&!dupReport?<div className="skeleton"/>:!dupReport||!dupReport.groups.length?<Empty title="未发现重复或多版本视频">当前媒体库内未检测到相同番号、完全相同大小时长或同名同片长的重复文件。</Empty>:<div className="stack dup-groups-list">
+    {dupReport.groups.map((g,gi)=><article className="panel dup-group-card" key={`${g.reason}-${gi}`}>
+     <div className="section-heading">
+      <div><strong>{g.label}</strong><small>{g.items.length} 个文件 · 预计可释放 {formatBytes(g.reclaimable_bytes)||'0 B'}</small></div>
+      <Badge tone={g.reason==='exact-size'?'amber':'neutral'}>{g.reason==='number'?'相同番号':g.reason==='exact-size'?'相同大小与时长':'同名同片长'}</Badge>
+     </div>
+     <div className="dup-items-list">
+      {g.items.map(item=><div className={`dup-item-row ${item.recommended?'is-recommended':''}`} key={item.id}>
+       <div className="dup-item-main">
+        <div className="dup-item-title">
+         <strong>{item.title}</strong>
+         {item.recommended&&<Badge>推荐保留</Badge>}
+         {item.resolution&&<span className="dup-spec-pill">{item.resolution}</span>}
+         {item.ext&&<span className="dup-spec-pill">{item.ext}</span>}
+         {item.size>0&&<span className="dup-spec-pill">{formatBytes(item.size)}</span>}
+        </div>
+        <small className="dup-item-path" title={item.path}>{item.path}</small>
+       </div>
+       <div className="actions">
+        {onOpenMedia&&<Button onClick={()=>onOpenMedia(item.id)}>查看详情<ArrowUpRight size={14}/></Button>}
+        <Button title="在资源管理器中显示" aria-label={`在资源管理器中显示 ${item.title}`} onClick={()=>void runLiveMediaAction(item.id,'reveal').catch(err=>notify(err instanceof Error?err.message:'无法打开文件位置'))}><FolderOpen size={15}/></Button>
+       </div>
+      </div>)}
+     </div>
+    </article>)}
+   </div>}
   </>}
 
   {tab==='ops'&&<>

@@ -7280,3 +7280,58 @@ html[data-color-scheme=light] .panel {
   margin-top: 10px;
   color: var(--accent);
 }
+
+.dup-group-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dup-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dup-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.dup-item-row.is-recommended {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.dup-item-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dup-item-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+.dup-spec-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.dup-item-path {
+  color: var(--dim);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

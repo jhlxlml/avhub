@@ -276,6 +276,24 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
  if(folder)search.set('folder',folder);
  return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
 }
+export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;number:string;recommended:boolean};
+export type LiveDuplicateGroup={reason:string;label:string;reclaimable_bytes:number;items:LiveDuplicateItem[]};
+export type LiveDuplicatesReport={groups:LiveDuplicateGroup[];total_groups:number;total_items:number;reclaimable_bytes:number};
+export async function fetchLiveDuplicates(signal?:AbortSignal):Promise<LiveDuplicatesReport>{
+ const raw=object(await readLive('/api/library/duplicates',signal??new AbortController().signal));
+ const groups=Array.isArray(raw.groups)?raw.groups.flatMap(g=>{
+  if(!g||typeof g!=='object'||Array.isArray(g))return [];
+  const obj=g as Record<string,unknown>;
+  const items=Array.isArray(obj.items)?obj.items.flatMap(it=>{
+   if(!it||typeof it!=='object'||Array.isArray(it))return [];
+   const r=it as Record<string,unknown>;
+   if(typeof r.id!=='number')return [];
+   return [{id:r.id,title:text(r.title),name:text(r.name),path:text(r.path),ext:text(r.ext),size:number(r.size),duration:number(r.duration),width:number(r.width),height:number(r.height),resolution:text(r.resolution),video_codec:text(r.video_codec),number:text(r.number),recommended:Boolean(r.recommended)}];
+  }):[];
+  return items.length>=2?[{reason:text(obj.reason),label:text(obj.label),reclaimable_bytes:number(obj.reclaimable_bytes),items}]:[];
+ }):[];
+ return {groups,total_groups:number(raw.total_groups),total_items:number(raw.total_items),reclaimable_bytes:number(raw.reclaimable_bytes)};
+}
 export type LivePlaybackState={source:string;audio:number|null;subtitle:string|null;delay:number;externalSubtitles:{name:string;path:string}[]};
 export async function getLivePlaybackState(mediaId:number,signal?:AbortSignal):Promise<LivePlaybackState>{
  const raw=object(await readLive(`/api/media/${mediaId}/playback-state`,signal??new AbortController().signal));
