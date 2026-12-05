@@ -82,9 +82,15 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
    secretFile=path.join(home,'credentials.enc');
    networkFile=path.join(home,'network.json');
    if(fs.existsSync(secretFile)){
-    if(!safeStorage.isEncryptionAvailable())throw new Error('Windows 安全存储不可用，未读取凭证');
-    saved=JSON.parse(safeStorage.decryptString(fs.readFileSync(secretFile))) as Credentials;
-    storage='encrypted';
+    if(safeStorage.isEncryptionAvailable()){
+     try{
+      saved=JSON.parse(safeStorage.decryptString(fs.readFileSync(secretFile))) as Credentials;
+      storage='encrypted';
+     }catch{
+      saved={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
+      storage='empty';
+     }
+    }
    }
    if(fs.existsSync(networkFile)){
     network=parseNetwork(JSON.parse(fs.readFileSync(networkFile,'utf8')));

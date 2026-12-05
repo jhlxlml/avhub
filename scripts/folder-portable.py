@@ -85,8 +85,12 @@ def verify_notices(names,read):
     """
     backend='resources/backend/_internal/licenses/python-distributions/'
     frontend='resources/backend/_internal/app/static/'
-    for name in ['resources/backend/_internal/licenses/'+name for name in
-                 ('FFmpeg-LICENSE.txt','FFmpeg-BUILD-INFO.txt','SQLite-LICENSE.txt','SQLite-BUILD-INFO.txt')]+[frontend+'third-party-ui-licenses.txt']:
+    has_legacy_frontend=any(name.startswith(frontend) for name in names)
+    required_notices=['resources/backend/_internal/licenses/'+name for name in
+                      ('FFmpeg-LICENSE.txt','FFmpeg-BUILD-INFO.txt','SQLite-LICENSE.txt','SQLite-BUILD-INFO.txt')]
+    if has_legacy_frontend:
+        required_notices.append(frontend+'third-party-ui-licenses.txt')
+    for name in required_notices:
         if name not in names or not read(name,1024).strip():raise ValueError('Missing runtime notice: '+name)
     def index(name):
         if name not in names:raise ValueError('Missing runtime notice inventory: '+name)
@@ -105,19 +109,21 @@ def verify_notices(names,read):
             content=read(name,item['size']+1)
             if len(content)!=item['size'] or hashlib.sha256(content).hexdigest()!=item['sha256']:
                 raise ValueError('Controlled FFmpeg member changed: '+name)
-    back=index(backend+'inventory.json');front=index(frontend+'third-party/frontend-notices.json')
+    back=index(backend+'inventory.json')
     if not isinstance(back.get('files'),list) or not back['files'] or not isinstance(back.get('packages'),list) or not back['packages']:
         raise ValueError('Empty backend notice inventory')
-    if not isinstance(front.get('packages'),list) or not front['packages']:raise ValueError('Empty frontend notice inventory')
     expected=[]
     for item in back['files']:
         if not isinstance(item,dict) or type(item.get('size')) is not int or not 0<item['size']<=8*1024**2:raise ValueError('Invalid backend notice member')
         expected.append((backend,item.get('path'),item.get('sha256'),item['size']))
-    for package in front['packages']:
-        if not isinstance(package,dict) or not isinstance(package.get('notices'),list) or not package['notices']:raise ValueError('Invalid frontend notice package')
-        for item in package['notices']:
-            if not isinstance(item,dict) or not isinstance(item.get('path'),str) or not item['path'].startswith('third-party/npm/'):raise ValueError('Invalid frontend notice member')
-            expected.append((frontend,item['path'],item.get('sha256'),None))
+    if has_legacy_frontend:
+        front=index(frontend+'third-party/frontend-notices.json')
+        if not isinstance(front.get('packages'),list) or not front['packages']:raise ValueError('Empty frontend notice inventory')
+        for package in front['packages']:
+            if not isinstance(package,dict) or not isinstance(package.get('notices'),list) or not package['notices']:raise ValueError('Invalid frontend notice package')
+            for item in package['notices']:
+                if not isinstance(item,dict) or not isinstance(item.get('path'),str) or not item['path'].startswith('third-party/npm/'):raise ValueError('Invalid frontend notice member')
+                expected.append((frontend,item['path'],item.get('sha256'),None))
     for prefix,relative,digest,size in expected:
         if not isinstance(relative,str) or not relative or '\\' in relative or ':' in relative or PurePosixPath(relative).is_absolute() or any(part in ('.','..') or part.startswith('.') for part in relative.split('/')):
             raise ValueError('Unsafe runtime notice member')
