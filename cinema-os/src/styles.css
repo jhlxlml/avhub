@@ -7569,3 +7569,57 @@ html[data-color-scheme=light] .panel {
   flex: 1;
   min-width: 160px;
 }
+
+.update-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: min(560px, 82vw);
+}
+.update-modal-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.update-downloads-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.update-download-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.update-download-row strong {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.update-download-row span {
+  color: var(--dim);
+  white-space: nowrap;
+}
+.update-notes-box {
+  margin: 0;
+  padding: 12px;
+  max-height: 280px;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+}
