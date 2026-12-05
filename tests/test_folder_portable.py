@@ -75,6 +75,7 @@ class FolderPortableTests(unittest.TestCase):
                     data=json.loads(inventory.read_text());data['files'][0]['path']=relative;inventory.write_text(json.dumps(data))
                 with self.assertRaises(ValueError):folder.create(source,directory/'bad.zip','1.2.3','test-build')
 
+    @unittest.skipUnless((ROOT/'build/libmpv-render-spike/ffi').exists(),'Retired embedded render FFI closure not prepared')
     def test_pinned_native_ffi_closure_roundtrip_and_tampering(self):
         # Actual pinned runtime bytes in a synthetic base package; this is not
         # another real Electron/clean-machine acceptance.
@@ -101,6 +102,7 @@ class FolderPortableTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'repository pin'):
                 folder.create(source,directory/'forged.zip','1.2.3','test-build')
 
+    @unittest.skipUnless((ROOT/'build/libmpv-render-spike/ffi').exists(),'Retired embedded render FFI closure not prepared')
     def test_native_exception_never_admits_extra_modules_or_private_files(self):
         for extra in ['resources/native-render/ffi/node_modules/extra/index.js',
                       'resources/native-render/ffi/node_modules/koffi/private.mp4',

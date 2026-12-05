@@ -5,13 +5,14 @@ const fs=require('node:fs');
 const path=require('node:path');
 const config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const main=path.join(config.root,'electron','dist','main.js');
+const cinemaWindow=path.join(config.root,'electron','dist','cinemaReadOnly.js');
 const result={case:config.case,backendPid:null,descendantPid:null,windowAttempts:0,errorDialogs:0,willQuit:false};
 const persist=()=>fs.writeFileSync(config.result,JSON.stringify(result,null,2));
 app.on('will-quit',()=>{result.willQuit=true;persist();});
 const load=Module._load;
 Module._load=function(request,parent,isMain){
  const original=load.apply(this,arguments);
- if(parent?.filename!==main)return original;
+ if(parent?.filename!==main&&parent?.filename!==cinemaWindow)return original;
  if(request==='electron')return new Proxy(original,{get(target,key){
   // The test entry lives under electron/test, not the application's package.
   // Keep production's resource/cwd resolution identical to `electron .`.
