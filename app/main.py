@@ -2252,10 +2252,12 @@ def add_actor_alias(actor_id: int, body: ActorAliasInput):
 def library_stats():
     with read_connection() as db:
         rows = db.execute('''
-            SELECT size, duration, width, height, ext, watched, favorite, progress,
-                   kind, catalog_media_type, catalog_metadata_status, tags
-            FROM media
-            WHERE missing = 0
+            SELECT m.size, m.duration, m.width, m.height, m.ext, m.watched, m.favorite, m.progress,
+                   m.kind, COALESCE(c.media_type, '') AS catalog_media_type,
+                   COALESCE(c.metadata_status, '') AS catalog_metadata_status, m.tags
+            FROM media m
+            LEFT JOIN media_catalog_meta c ON c.media_id = m.id
+            WHERE m.missing = 0
         ''').fetchall()
         actor_rows = db.execute('''
             SELECT a.id, a.name, COUNT(ma.media_id) AS cnt
@@ -2341,11 +2343,13 @@ def library_stats():
 def library_duplicates():
     with read_connection() as db:
         rows = db.execute('''
-            SELECT id, title, name, path, ext, size, duration, width, height,
-                   video_codec, catalog_normalized_number, catalog_number
-            FROM media
-            WHERE missing = 0
-            ORDER BY id ASC
+            SELECT m.id, m.title, m.name, m.path, m.ext, m.size, m.duration, m.width, m.height,
+                   m.video_codec, COALESCE(c.normalized_number, '') AS catalog_normalized_number,
+                   COALESCE(c.number, '') AS catalog_number
+            FROM media m
+            LEFT JOIN media_catalog_meta c ON c.media_id = m.id
+            WHERE m.missing = 0
+            ORDER BY m.id ASC
         ''').fetchall()
     used: set[int] = set()
     groups = []

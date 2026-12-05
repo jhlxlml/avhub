@@ -1,0 +1,65 @@
+import json
+import unittest
+import test_stability
+from app import main as m
+
+
+class LibraryInsightsAndBookmarksTests(unittest.TestCase):
+    def setUp(self):
+        with m.connection() as db:
+            db.execute('DELETE FROM media_bookmarks')
+            db.execute('DELETE FROM media_actors')
+            db.execute('DELETE FROM actors')
+            db.execute('DELETE FROM media_catalog_meta')
+            db.execute('DELETE FROM media')
+            db.execute(
+                'INSERT INTO media(id,path,name,title,ext,size,duration,width,height,watched,favorite,progress,tags,created_at,updated_at) '
+                'VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,0,0)',
+                ('C:/v/a.mp4', 'a.mp4', 'Movie Alpha', '.mp4', 4_000_000_000, 3600.0, 3840, 2160, 1, 1, 0, json.dumps(['4K', '动作'])),
+            )
+            db.execute(
+                'INSERT INTO media(id,path,name,title,ext,size,duration,width,height,watched,favorite,progress,tags,created_at,updated_at) '
+                'VALUES(2,?,?,?,?,?,?,?,?,?,?,?,?,0,0)',
+                ('C:/v/b.mkv', 'b.mkv', 'Movie Alpha', '.mkv', 1_500_000_000, 3601.0, 1920, 1080, 0, 0, 120.0, json.dumps(['动作'])),
+            )
+            db.execute(
+                "INSERT INTO media_catalog_meta(media_id,media_type,metadata_status,number,normalized_number) VALUES(1,'jav','matched','ABC-123','ABC123')"
+            )
+            db.execute(
+                "INSERT INTO media_catalog_meta(media_id,media_type,metadata_status,number,normalized_number) VALUES(2,'jav','matched','ABC-123','ABC123')"
+            )
+            db.execute("INSERT INTO actors(id,name,category) VALUES(1,'Actor One','jav')")
+            db.execute('INSERT INTO media_actors(media_id,actor_id,position) VALUES(1,1,0)')
+
+    def test_library_stats_joins_catalog_meta_and_actors(self):
+        stats = m.library_stats()
+        self.assertEqual(stats['total_items'], 2)
+        self.assertEqual(stats['watched_count'], 1)
+        self.assertEqual(stats['in_progress_count'], 1)
+        self.assertEqual(stats['favorite_count'], 1)
+        self.assertEqual(stats['matched_count'], 2)
+        self.assertEqual({r['key']: r['count'] for r in stats['resolutions']}, {'4K': 1, 'FHD': 1})
+        self.assertEqual(stats['top_actors'][0]['name'], 'Actor One')
+
+    def test_library_duplicates_groups_by_catalog_number_and_recommends_highest_quality(self):
+        report = m.library_duplicates()
+        self.assertEqual(report['total_groups'], 1)
+        group = report['groups'][0]
+        self.assertEqual(group['reason'], 'number')
+        self.assertEqual([item['id'] for item in group['items']], [1, 2])
+        self.assertTrue(group['items'][0]['recommended'])
+        self.assertFalse(group['items'][1]['recommended'])
+        self.assertEqual(group['reclaimable_bytes'], 1_500_000_000)
+
+    def test_bookmarks_crud_and_ordering(self):
+        b2 = m.add_bookmark(1, m.BookmarkInput(position=600.0, label='高潮'))
+        b1 = m.add_bookmark(1, m.BookmarkInput(position=95.5, label='开场'))
+        listed = m.list_bookmarks(1)['items']
+        self.assertEqual([x['id'] for x in listed], [b1['id'], b2['id']])
+        self.assertEqual(listed[0]['label'], '开场')
+        m.delete_bookmark(1, b1['id'])
+        self.assertEqual([x['id'] for x in m.list_bookmarks(1)['items']], [b2['id']])
+
+
+if __name__ == '__main__':
+    unittest.main()
