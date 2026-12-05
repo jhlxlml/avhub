@@ -7010,3 +7010,71 @@ dialog.modal.modal-lightbox::backdrop {
     right: 10px;
   }
 }
+
+/* Global scrollbar, sidebar active indicator, card elevation & scraper lightbox zoom */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--dim) 45%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted) 72%, transparent);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.sidebar nav button {
+  position: relative;
+}
+.sidebar nav button.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+
+.media-card:hover .poster {
+  transform: translateY(-2px);
+}
+.media-card.selected .poster {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+html[data-color-scheme=light] .media-card .poster {
+  box-shadow: 0 2px 10px rgba(15, 20, 26, 0.08), 0 0 0 1px color-mix(in srgb, var(--border) 60%, transparent);
+}
+html[data-color-scheme=light] .media-card:hover .poster {
+  box-shadow: 0 12px 28px rgba(15, 20, 26, 0.14), 0 0 0 1px color-mix(in srgb, var(--border) 85%, transparent);
+}
+html[data-color-scheme=light] .panel {
+  box-shadow: 0 2px 12px rgba(15, 20, 26, 0.045);
+}
+[data-reduced="true"] .media-card:hover .poster {
+  transform: none;
+}
+
+.scraper-lightbox-zoom-wrap {
+  display: inline-flex;
+  cursor: zoom-in;
+  user-select: none;
+  transition: transform 140ms ease;
+}
+.scraper-lightbox-zoom-wrap.is-zoomed {
+  cursor: grab;
+  transition: none;
+}
+.scraper-lightbox-zoom-wrap.is-zoomed:active {
+  cursor: grabbing;
+}
