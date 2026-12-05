@@ -276,6 +276,23 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
  if(folder)search.set('folder',folder);
  return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
 }
+export type LiveBookmark={id:number;media_id:number;position:number;label:string;created_at:number};
+export async function listLiveBookmarks(mediaId:number,signal?:AbortSignal):Promise<LiveBookmark[]>{
+ const raw=object(await readLive(`/api/media/${mediaId}/bookmarks`,signal??new AbortController().signal));
+ return Array.isArray(raw.items)?raw.items.flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  const o=item as Record<string,unknown>;
+  if(typeof o.id!=='number'||typeof o.position!=='number')return [];
+  return [{id:o.id,media_id:typeof o.media_id==='number'?o.media_id:mediaId,position:o.position,label:text(o.label),created_at:number(o.created_at)}];
+ }):[];
+}
+export async function addLiveBookmark(mediaId:number,position:number,label:string):Promise<LiveBookmark>{
+ const o=object(await mutateLive('POST',`/api/media/${mediaId}/bookmarks`,{position,label}));
+ return {id:id(o.id),media_id:mediaId,position:number(o.position),label:text(o.label),created_at:number(o.created_at)};
+}
+export async function deleteLiveBookmark(mediaId:number,bookmarkId:number){
+ return object(await mutateLive('DELETE',`/api/media/${mediaId}/bookmarks/${bookmarkId}`));
+}
 export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[]};
 export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLibraryStats>{
  const raw=object(await readLive('/api/library/stats',signal??new AbortController().signal));

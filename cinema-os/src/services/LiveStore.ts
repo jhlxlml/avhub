@@ -35,11 +35,11 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
 
  const reload=useCallback(()=>setRevision(v=>v+1),[]);
 
- const launchPlay=useCallback(async(media:Media)=>{
+ const launchPlay=useCallback(async(media:Media,startOverride?:number)=>{
   const native=media.nativeData;if(!native||playBusy.current)return;
   playBusy.current=true;
   switchingRef.current=true;
-  const start=resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0;
+  const start=typeof startOverride==='number'&&Number.isFinite(startOverride)&&startOverride>=0?startOverride:(resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0);
   try{
    const current=playbackRef.current;
    const canReuse=Boolean(current?.session&&!current.error);
@@ -70,9 +70,9 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   if(target)await launchPlay(target);
  },[launchPlay]);
 
- const startPlay=useCallback(async(media:Media)=>{
+ const startPlay=useCallback(async(media:Media,startOverride?:number)=>{
   playQueueRef.current=[];
-  await launchPlay(media);
+  await launchPlay(media,startOverride);
  },[launchPlay]);
 
  const startPlayQueue=useCallback(async(queue:Media[])=>{

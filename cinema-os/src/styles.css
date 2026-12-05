@@ -7489,3 +7489,83 @@ html[data-color-scheme=light] .panel {
     grid-template-columns: 1fr;
   }
 }
+
+.detail-bookmarks-section {
+  margin-top: 22px;
+}
+.bookmark-pill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.bookmark-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.bookmark-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.bookmark-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.bookmark-play-btn:hover:not(:disabled) {
+  color: var(--accent);
+}
+.bookmark-clock {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.bookmark-text {
+  color: var(--muted);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bookmark-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.bookmark-del-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.bookmark-add-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bookmark-add-form input:first-child {
+  width: 148px;
+  font-family: var(--font-mono);
+}
+.bookmark-add-form input:nth-child(2) {
+  flex: 1;
+  min-width: 160px;
+}

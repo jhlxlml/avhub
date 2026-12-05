@@ -264,6 +264,14 @@ def bootstrap() -> None:
         if 'revision' not in playlist_columns:
             db.execute('ALTER TABLE playlists ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
         db.executescript('''
+          CREATE TABLE IF NOT EXISTS media_bookmarks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+            position REAL NOT NULL,
+            label TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_media_bookmarks_media ON media_bookmarks(media_id,position);
           CREATE INDEX IF NOT EXISTS media_root_missing ON media(root_id,missing);
           CREATE INDEX IF NOT EXISTS media_root_path ON media(root_id,missing,path COLLATE NOCASE);
           CREATE INDEX IF NOT EXISTS media_recent ON media(missing,last_played DESC,id);
@@ -2469,6 +2477,53 @@ def rename_series(series_id:int,body:SeriesTitleInput):
         if not db.execute('SELECT 1 FROM series_groups WHERE id=?',(series_id,)).fetchone():raise HTTPException(404,'剧集分组不存在')
         db.execute('UPDATE series_groups SET title=? WHERE id=?',(title,series_id))
     return {'id':series_id,'title':title}
+
+
+@app.get('/api/media/{media_id}/bookmarks')
+def list_bookmarks(media_id: int):
+    with read_connection() as db:
+        if not db.execute('SELECT 1 FROM media WHERE id=?', (media_id,)).fetchone():
+            raise HTTPException(404, '视频不存在')
+        rows = db.execute(
+            'SELECT id, media_id, position, label, created_at FROM media_bookmarks WHERE media_id=? ORDER BY position ASC, id ASC',
+            (media_id,),
+        ).fetchall()
+    return {'items': [dict(r) for r in rows]}
+
+
+class BookmarkInput(BaseModel):
+    position: float = Field(ge=0, allow_inf_nan=False)
+    label: str = Field(default='', max_length=120)
+
+
+@app.post('/api/media/{media_id}/bookmarks')
+def add_bookmark(media_id: int, body: BookmarkInput):
+    clean_label = body.label.strip()[:120]
+    with connection() as db:
+        row = db.execute('SELECT duration FROM media WHERE id=?', (media_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, '视频不存在')
+        count = db.execute('SELECT COUNT(*) FROM media_bookmarks WHERE media_id=?', (media_id,)).fetchone()[0]
+        if count >= 100:
+            raise HTTPException(400, '单个视频最多保存 100 个书签')
+        duration = float(row['duration'] or 0)
+        pos = round(min(body.position, duration) if duration > 0 else body.position, 2)
+        now = time.time()
+        cursor = db.execute(
+            'INSERT INTO media_bookmarks(media_id, position, label, created_at) VALUES(?,?,?,?)',
+            (media_id, pos, clean_label, now),
+        )
+        bm_id = cursor.lastrowid
+    return {'id': bm_id, 'media_id': media_id, 'position': pos, 'label': clean_label, 'created_at': now}
+
+
+@app.delete('/api/media/{media_id}/bookmarks/{bookmark_id}')
+def delete_bookmark(media_id: int, bookmark_id: int):
+    with connection() as db:
+        cursor = db.execute('DELETE FROM media_bookmarks WHERE id=? AND media_id=?', (bookmark_id, media_id))
+        if not cursor.rowcount:
+            raise HTTPException(404, '书签不存在')
+    return {'ok': True}
 
 
 @app.get('/api/media/{media_id}/cover-candidates')
