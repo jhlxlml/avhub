@@ -270,6 +270,18 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
  if(folder)search.set('folder',folder);
  return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
 }
+export type LiveCoverCandidate={seconds:number;label:string;dataUrl:string};
+export async function fetchLiveCoverCandidates(mediaId:number,at?:number,signal?:AbortSignal):Promise<{duration:number;frames:LiveCoverCandidate[]}>{
+ const qs=typeof at==='number'&&Number.isFinite(at)&&at>=0?`?at=${encodeURIComponent(String(Number(at.toFixed(2))))}`:'';
+ const raw=object(await readLive(`/api/media/${mediaId}/cover-candidates${qs}`,signal??new AbortController().signal));
+ const frames=Array.isArray(raw.frames)?raw.frames.flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  const obj=item as Record<string,unknown>;
+  if(typeof obj.seconds!=='number'||typeof obj.label!=='string'||typeof obj.dataUrl!=='string'||!obj.dataUrl.startsWith('data:image/'))return [];
+  return [{seconds:obj.seconds,label:obj.label,dataUrl:obj.dataUrl}];
+ }):[];
+ return {duration:typeof raw.duration==='number'&&Number.isFinite(raw.duration)?raw.duration:0,frames};
+}
 export async function setLiveCover(mediaId:number,dataUrl:string){return adaptLiveMedia(await mutateLive('PUT',`/api/media/${mediaId}/cover`,{dataUrl}));}
 export async function toUploadableCoverDataUrl(dataUrl:string):Promise<string|null>{
  if(/^data:image\/(jpeg|png);base64,/.test(dataUrl))return dataUrl;

@@ -2280,6 +2280,45 @@ def rename_series(series_id:int,body:SeriesTitleInput):
     return {'id':series_id,'title':title}
 
 
+@app.get('/api/media/{media_id}/cover-candidates')
+def cover_candidates(media_id: int, at: float | None = None):
+    import base64
+    from concurrent.futures import ThreadPoolExecutor
+    with read_connection() as db:
+        row = db.execute('SELECT path, duration, missing FROM media WHERE id=?', (media_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, '视频不存在')
+    if row['missing'] or not row['path'] or not Path(row['path']).is_file():
+        raise HTTPException(404, '原视频文件不可用，无法截取封面帧')
+    duration = max(0.0, float(row['duration'] or 0.0))
+    if at is not None:
+        if not math.isfinite(at) or at < 0:
+            raise HTTPException(400, '时间点参数无效')
+        points = [min(at, max(0.0, duration - 0.1)) if duration > 0.2 else at]
+    elif duration > 1.0:
+        ratios = (0.06, 0.16, 0.28, 0.40, 0.52, 0.64, 0.76, 0.88)
+        points = [round(min(duration * r, max(0.0, duration - 0.1)), 2) for r in ratios]
+    else:
+        points = [0.0]
+    ffmpeg = executable('ffmpeg')
+    source = str(row['path'])
+    def grab(sec: float):
+        cmd = [ffmpeg, '-v', 'error', '-nostdin', '-ss', f'{sec:.2f}', '-i', source,
+               '-frames:v', '1', '-vf', "scale='min(960,iw)':-2", '-q:v', '3',
+               '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1']
+        code, out, _ = scan_process(cmd, 12, None)
+        if code != 0 or not out or not out.startswith(b'\xff\xd8'):
+            return None
+        t = int(sec)
+        h, rem = divmod(t, 3600)
+        m, s = divmod(rem, 60)
+        label = f'{h}:{m:02d}:{s:02d}' if h else f'{m:02d}:{s:02d}'
+        return {'seconds': round(sec, 2), 'label': label, 'dataUrl': 'data:image/jpeg;base64,' + base64.b64encode(out).decode('ascii')}
+    with ThreadPoolExecutor(max_workers=min(4, len(points))) as pool:
+        frames = [item for item in pool.map(grab, points) if item]
+    return {'duration': round(duration, 2), 'frames': frames}
+
+
 @app.put('/api/media/{media_id}/cover')
 async def upload_cover(media_id:int,request:Request):
     return await covers.upload(request,DATA,media_id,connection,executable('ffmpeg'),executable('ffprobe'),scan_process,row_dict)
