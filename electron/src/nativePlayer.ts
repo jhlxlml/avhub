@@ -182,7 +182,7 @@ export class NativePlayer {
         const [runtime,prefs]=await Promise.all([this.status(),this.api('/api/preferences')]);
         if(!runtime.available)throw new Error(`${runtime.reason}；${app.isPackaged?'请使用包含完整 MPV 运行库的桌面包，或选择现有播放器，无需运行开发脚本':'可运行 npm run prepare:mpv 后重新检测'}`);
         if(this.shuttingDown)throw new Error('原生播放启动已取消');
-        if(replace&&prefs.values?.mpvWindowMode==='independent'&&this.independent.canSwitch()){
+        if(replace&&this.independent.canSwitch()){
           return this.independent.switchMedia(Number(value.mediaId),Number(value.start),value.paused===true,prefs);
         }
         // Retrying a failed startup must retry its retained cleanup first,
@@ -190,7 +190,7 @@ export class NativePlayer {
         if(this.active&&this.active===this.failedStartup){try{await this.close(true);}catch(cleanup){throw startupFailure(this.failedStartupError??new Error('原生会话清理未完成'),cleanup);}}
         await this.independent.prepareOpen();
         if(this.shuttingDown)throw new Error('原生播放启动已取消');
-        return prefs.values?.mpvWindowMode==='independent'?this.independent.open(Number(value.mediaId),Number(value.start),value.paused===true,prefs):this.open(Number(value.mediaId),Number(value.start),rect,value.paused===true);
+        return this.independent.open(Number(value.mediaId),Number(value.start),value.paused===true,prefs);
       })();this.pendingOpen=pending;
       try{return await pending;}finally{if(this.pendingOpen===pending)this.pendingOpen=null;}
     }
