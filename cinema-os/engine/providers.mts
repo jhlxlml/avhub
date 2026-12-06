@@ -8,7 +8,7 @@ export type Transport=(url:URL,options:RequestInit,maximum:number)=>Promise<{sta
 export const createTransport=(fetcher:(url:URL,options:RequestInit)=>Promise<Response>):Transport=>async(url,options,maximum)=>{
  let response:Response;
  const timeoutSignal=AbortSignal.timeout(20000);
- try{response=await fetcher(url,{...options,redirect:'manual',signal:AbortSignal.any([options.signal??new AbortController().signal,timeoutSignal])});}
+ try{response=await fetcher(url,{...options,redirect:options.redirect??'manual',signal:AbortSignal.any([options.signal??new AbortController().signal,timeoutSignal])});}
  catch(error){
   if(options.signal?.aborted)throw new Error('请求已取消');
   if(timeoutSignal.aborted)throw new Error('请求超时（20s）；请检查网络和代理配置');

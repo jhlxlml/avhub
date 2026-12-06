@@ -140,26 +140,40 @@ export async function findActorPortraitJavWeb(id:'avbase'|'javbus',name:string,s
  const safeUrl=(raw:string)=>{
   try{const u=new URL(raw);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&isJavImageHost(u.hostname)?u.href:'';}catch{return '';}
  };
+ const fetchHtml=async(targetUrl:URL)=>{
+  const response=await request(targetUrl,{method:'GET',redirect:'follow',headers:{Accept:'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8','accept-language':id==='avbase'?'ja-JP,ja;q=0.9,en;q=0.8':'zh-TW,zh;q=0.9,en;q=0.8'},signal},4*1024*1024);
+  if(response.status===429)throw new Error('来源限流，请稍后手动重试');
+  if(response.status===401||response.status===403)throw new Error('来源拒绝访问（HTTP '+response.status+'）');
+  if(response.status===404)return null;
+  if(response.status!==200)throw new Error(`来源响应失败（HTTP ${response.status}）`);
+  const html=Buffer.from(response.bytes).toString('utf8');
+  if(/cf-chl-|id=["']challenge-form|<title>\s*Just a moment/i.test(html))throw new Error('来源返回访问验证页，未绕过验证');
+  if(id==='javbus'){
+   const cls=classifyJavbusPage(html);
+   if(cls==='verification_required'||cls==='login_wall')throw new Error('JavBus 要求验证或登录');
+  }
+  return load(html);
+ };
  if(id==='javbus'){
   const url=new URL(`/searchstar/${encodeURIComponent(needle)}`,origins.javbus);
-  const $=await page('javbus',url,signal,request);
+  const $=await fetchHtml(url);
   if(!$)return '';
   let fallback='';
-  for(const el of $('a.avatar-box').toArray()){
+  for(const el of $('a.avatar-box, .avatar-box').toArray()){
    const box=$(el),img=box.find('img').first();
-   const label=normalizeText(box.find('span').first().text()||img.attr('title')||'');
+   const label=normalizeText(box.find('span').first().text()||img.attr('title')||img.attr('alt')||'');
    const rawSrc=img.attr('src')||'';
    if(!rawSrc||/nowprinting/i.test(rawSrc))continue;
    const abs=safeUrl(new URL(rawSrc,url.href).href);
    if(!abs)continue;
    if(label.toLowerCase()===needleLower)return abs;
-   if(!fallback&&label.toLowerCase().includes(needleLower))fallback=abs;
+   if(!fallback&&(!label||label.toLowerCase().includes(needleLower)))fallback=abs;
   }
   return fallback;
  }
  const worksUrl=new URL('/works',origins.avbase);
  worksUrl.searchParams.set('q',needle);
- const $=await page('avbase',worksUrl,signal,request);
+ const $=await fetchHtml(worksUrl);
  if(!$)return '';
  for(const el of $('a[href*="/talents/"]').toArray()){
   const box=$(el),img=box.find('img').first();
