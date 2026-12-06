@@ -1,4 +1,4 @@
-import {app,ipcMain,safeStorage,session,shell,type BrowserWindow} from 'electron';
+import {app,BrowserWindow as ElectronBrowserWindow,ipcMain,safeStorage,session,shell,type BrowserWindow} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -70,6 +70,8 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
  let secretFile='';
  let networkFile='';
  let requestFn:(...args:unknown[])=>Promise<{status:number}>;
+ let authWindow:BrowserWindow|null=null;
+ let networkSessionRef:Electron.Session|null=null;
 
  const ensureReady=async()=>{
   if(engine)return;
@@ -110,21 +112,28 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
    const {ScraperEngine}=await import(pathToFileURL(engineFile).href) as {
     ScraperEngine:new(dir:string,creds:()=>Credentials,storageFn:()=>string,req:(...args:unknown[])=>Promise<{status:number}>)=>ScraperEngineInstance;
    };
-   const networkSession=session.fromPartition('cinema-scraper-network',{cache:false});
+   const networkSession=session.fromPartition('persist:cinema-scraper-network',{cache:true});
+   networkSessionRef=networkSession;
    networkSession.webRequest.onBeforeRequest((details,callback)=>{
     const url=new URL(details.url);
+    if(authWindow&&!authWindow.isDestroyed()&&details.webContentsId===authWindow.webContents.id){
+     callback({cancel:url.protocol!=='https:'&&url.protocol!=='http:'});
+     return;
+    }
     const mirrors=engine?.snapshot().preferences?.mirrors;
     const mirrorHosts=[mirrors?.javdb,mirrors?.javbus].filter((h):h is string=>typeof h==='string'&&h.length>0);
     callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
    });
    networkSession.webRequest.onBeforeSendHeaders((details,callback)=>{
     const headers={...details.requestHeaders};
-    const host=new URL(details.url).hostname;
-    const mirrors=engine?.snapshot().preferences?.mirrors;
-    const javdbHost=mirrors?.javdb||'javdb.com';
-    const javbusHost=mirrors?.javbus||'www.javbus.com';
-    if(host===javdbHost&&saved.javdbCookie)headers.Cookie=saved.javdbCookie;
-    else if(host===javbusHost&&saved.javbusCookie)headers.Cookie=saved.javbusCookie;
+    if(!authWindow||authWindow.isDestroyed()||details.webContentsId!==authWindow.webContents.id){
+     const host=new URL(details.url).hostname;
+     const mirrors=engine?.snapshot().preferences?.mirrors;
+     const javdbHost=mirrors?.javdb||'javdb.com';
+     const javbusHost=mirrors?.javbus||'www.javbus.com';
+     if(host===javdbHost&&saved.javdbCookie)headers.Cookie=saved.javdbCookie;
+     else if(host===javbusHost&&saved.javbusCookie)headers.Cookie=saved.javbusCookie;
+    }
     callback({requestHeaders:headers});
    });
    const applyNetwork=async(config:NetworkConfig)=>{
@@ -132,7 +141,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     await networkSession.closeAllConnections();
    };
    await applyNetwork(network);
-   const sessionTransport=createTransport((url,options)=>networkSession.fetch(url.href,{...options,credentials:'omit'}));
+   const sessionTransport=createTransport((url,options)=>networkSession.fetch(url.href,{...options,credentials:'include'}));
    requestFn=sessionTransport;
    engine=new ScraperEngine(path.join(home,'scrape-data'),credentials,()=>storage,requestFn);
    // Store applyNetwork on engine host closure via helper map? Keep local:
@@ -201,6 +210,37 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     network=next;
     return snapshot();
    }
+   if(req.op==='open-site-auth'){
+    const target=typeof req.provider==='string'?req.provider:'';
+    if(!['javdb','javbus','avbase'].includes(target))throw new Error('仅支持 JavDB / JavBus / AVBase 登录与验证窗口');
+    const mirrors=engine.snapshot().preferences?.mirrors;
+    const host=target==='javdb'?(mirrors?.javdb||'javdb.com'):target==='javbus'?(mirrors?.javbus||'www.javbus.com'):'www.avbase.net';
+    const targetUrl=`https://${host}/`;
+    if(authWindow&&!authWindow.isDestroyed()){
+     authWindow.focus();
+     void authWindow.loadURL(targetUrl);
+     return snapshot();
+    }
+    const win=new ElectronBrowserWindow({
+     width:1040,
+     height:760,
+     title:`${target.toUpperCase()} 站点登录与验证 — 完成后关闭此窗口即可`,
+     parent:window,
+     autoHideMenuBar:true,
+     webPreferences:{partition:'persist:cinema-scraper-network',contextIsolation:true,nodeIntegration:false,sandbox:true},
+    });
+    authWindow=win;
+    win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    win.on('closed',()=>{if(authWindow===win)authWindow=null;});
+    void win.loadURL(targetUrl);
+    return snapshot();
+   }
+   if(req.op==='clear-site-session'){
+    if(networkSessionRef){
+     await networkSessionRef.clearStorageData({storages:['cookies','localstorage']});
+    }
+    return snapshot();
+   }
    if(req.op==='network-test'){
     if(typeof req.provider!=='string'||!Object.hasOwn(TEST_URLS,req.provider))throw new Error('不支持此网络检查来源');
     const mirrors=engine.snapshot().preferences?.mirrors;
@@ -219,6 +259,8 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
 
  return ()=>{
   ipcMain.removeHandler('cinema:scraper');
+  if(authWindow&&!authWindow.isDestroyed())authWindow.close();
+  authWindow=null;
   if(engine)void engine.close().catch(()=>{});
  };
 }
