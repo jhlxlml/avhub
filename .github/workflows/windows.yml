@@ -24,7 +24,7 @@ concurrency:
 jobs:
   verify:
     runs-on: windows-2025
-    # Source regressions only. Desktop artifacts and Releases are prepared locally.
+    # Source regressions run on every push/PR; stable v* tags trigger the publish job below.
     timeout-minutes: 45
     env:
       PYTHONUTF8: '1'
@@ -187,3 +187,48 @@ jobs:
           node electron/test/independent-coordination.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node cinema-os/tests/live-playback-desktop.mjs
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'jhlxlml/avhub'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.19.0'
+          cache: npm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.11'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Validate release tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python -c "import runpy,os;runpy.run_path('scripts/ci-prepare.py')['validate_release'](os.environ['RELEASE_TAG'])"
+      - name: Prepare pinned FFmpeg, SQLite and MPV runtimes
+        run: |
+          python scripts/ci-prepare.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/prepare-sqlite.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/python-runtime.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run prepare:mpv
+      - name: Build Windows portable packages
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+      - name: Generate and verify release manifest
+        run: python scripts/ci-artifacts.py
+      - name: Publish GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/publish-release.py --publish --ci

@@ -36,13 +36,18 @@ class CITests(unittest.TestCase):
         self.assertNotIn('Checksums and source manifest',commands)
         self.assertNotIn('Require successful exact-commit release candidate',commands)
         with self.assertRaises(ValueError):replay.plan({'jobs':{'verify':{'steps':[{'name':'new guard','run':'test','if':'new condition'}]}}})
-    def test_manual_release_keeps_regressions_without_cloud_packaging(self):
+    def test_tag_push_auto_release_is_gated_behind_verify(self):
         workflow=yaml.load((ROOT/'.github/workflows/windows.yml').read_text(),Loader=yaml.BaseLoader)
         steps=workflow['jobs']['verify']['steps'];names=[step.get('name') for step in steps]
         self.assertNotIn('Require successful exact-commit release candidate',names)
         self.assertNotIn('Package only tags or explicit manual runs',names)
         self.assertNotIn('Checksums and source manifest',names)
-        self.assertNotIn('publish',workflow['jobs'])
+        self.assertIn('publish',workflow['jobs'])
+        publish=workflow['jobs']['publish']
+        self.assertEqual(publish['needs'],'verify')
+        self.assertIn("github.event_name == 'push'",publish['if'])
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')",publish['if'])
+        self.assertEqual(publish['permissions']['contents'],'write')
         self.assertEqual(workflow['permissions']['actions'],'read')
         short=next(step for step in steps if step.get('name')=='Windows short-path regression')
         self.assertEqual(short['run'],'npm run test:backend:short-path')
@@ -95,15 +100,18 @@ class CITests(unittest.TestCase):
         self.assertIn('!**/.*/**',backend['filter'])
         workflow=yaml.load((ROOT/'.github/workflows/windows.yml').read_text(),Loader=yaml.BaseLoader)
         self.assertEqual(workflow['permissions']['contents'],'read')
-        self.assertNotIn('publish',workflow['jobs'])
+        self.assertIn('publish',workflow['jobs'])
         for job in workflow['jobs'].values():
             for step in job['steps']:
                 if 'uses' in step:self.assertRegex(step['uses'],r'@([a-f0-9]{40})$')
                 if step.get('name')=='Package only tags or explicit manual runs':self.assertIn('workflow_dispatch',step['if'])
-        steps=workflow['jobs']['verify']['steps']
-        commands='\n'.join(step.get('run','') for job in workflow['jobs'].values() for step in job['steps'])
-        self.assertNotIn('scripts/build-windows.ps1',commands)
-        self.assertNotIn('scripts/publish-release.py',commands)
+        verify_commands='\n'.join(step.get('run','') for step in workflow['jobs']['verify']['steps'])
+        self.assertNotIn('scripts/build-windows.ps1',verify_commands)
+        self.assertNotIn('scripts/publish-release.py',verify_commands)
+        publish_commands='\n'.join(step.get('run','') for step in workflow['jobs']['publish']['steps'])
+        self.assertIn('scripts/build-windows.ps1',publish_commands)
+        self.assertIn('scripts/ci-artifacts.py',publish_commands)
+        self.assertIn('scripts/publish-release.py --publish --ci',publish_commands)
     @unittest.skipUnless((ROOT/'build/libmpv-render-spike/ffi').exists(),'Retired embedded render FFI closure not prepared')
     def test_manifest_rejects_corruption_or_different_source(self):
         with tempfile.TemporaryDirectory() as directory:
