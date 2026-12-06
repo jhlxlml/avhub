@@ -52,7 +52,7 @@ export async function findGfriendsPortrait(names:readonly string[],cacheDir:stri
    }catch{}
   }
   if(!parsed){
-   const res=await request(new URL(GFRIENDS_INDEX_URL),{method:'GET',headers:{Accept:'application/json'},signal},24*1024*1024);
+   const res=await request(new URL(GFRIENDS_INDEX_URL),{method:'GET',redirect:'follow',headers:{Accept:'application/json'},signal},24*1024*1024);
    if(res.status!==200)throw new Error(`Gfriends 索引获取失败（HTTP ${res.status}）`);
    const text=Buffer.from(res.bytes).toString('utf8');
    parsed=JSON.parse(text);

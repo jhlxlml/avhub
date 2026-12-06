@@ -49,7 +49,7 @@ export class AssetCache{
   if(url.protocol!=='https:'||url.port||url.username||url.password||!(url.hostname==='image.tmdb.org'||isJavImageHost(url.hostname)||isGfriendsImageUrl(url)||airavImageHosts.includes(url.hostname)||url.hostname.endsWith('.airav.io')||url.hostname.endsWith('.airav.wiki')))throw new Error('图片来源不在允许名单中');
   const existing=this.entries.find(entry=>entry.url===url.href);
   if(existing&&Date.now()-existing.updatedAt<7*86400000&&this.has(source)){this.read(source);return;}
-  const response=await this.request(url,{method:'GET',signal,headers:{...(existing?.etag?{'If-None-Match':existing.etag}:{}),...(['pics.javbus.com','www.javbus.com'].includes(url.hostname)?{Referer:'https://www.javbus.com/'}:{})}},12*1024*1024);
+  const response=await this.request(url,{method:'GET',redirect:'follow',signal,headers:{...(existing?.etag?{'If-None-Match':existing.etag}:{}),...(['pics.javbus.com','www.javbus.com'].includes(url.hostname)?{Referer:'https://www.javbus.com/'}:{})}},12*1024*1024);
   if(signal.aborted)throw new Error('图片任务已取消');
   if(response.status===304&&existing){this.read(source);existing.updatedAt=Date.now();this.save();return;}
   if(response.status!==200)throw new Error(`图片请求失败（HTTP ${response.status}）`);

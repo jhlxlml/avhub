@@ -4845,19 +4845,114 @@ button.tag-chip.tag-chip-link:hover {
 }
 .network-batch-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 10px;
 }
 .network-batch-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--text) 5%, transparent);
   font-size: 12px;
+}
+.network-batch-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.network-batch-meta small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.scraper-subblock {
+  padding-top: 14px;
+  margin-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+.scraper-priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0;
+}
+.scraper-priority-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.scraper-priority-row.is-disabled {
+  opacity: 0.56;
+}
+.scraper-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.scraper-priority-row.is-disabled .scraper-rank {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+}
+.scraper-source-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.scraper-source-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.scraper-source-card-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.scraper-source-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.scraper-search-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 10px;
+}
+.scraper-search-card .scraper-search {
+  margin: 16px 0 0;
+}
+.scraper-import-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.scraper-import-card h3 {
+  margin: 0 0 4px;
+}
+.scraper-import-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .modal-two-col {

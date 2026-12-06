@@ -29,6 +29,7 @@ const TEST_URLS:Record<string,string>={
  airav:'https://airav.io/',
  mgstage:'https://www.mgstage.com/',
  fc2:'https://adult.contents.fc2.com/',
+ gfriends:'https://raw.githubusercontent.com/gfriends/gfriends/master/Filetree.json',
 };
 
 function parseNetwork(input:unknown):NetworkConfig{
@@ -256,17 +257,33 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     const cookie=req.provider==='javdb'?saved.javdbCookie:req.provider==='javbus'?saved.javbusCookie:'';
     const headers:Record<string,string>=cookie?{Cookie:cookie}:{};
     let method:'HEAD'|'GET'='HEAD';
+    let authConfigured=true;
     if(req.provider==='tmdb'){
      const rawToken=(process.env.CINEMA_TMDB_TOKEN||saved.tmdbToken||'').trim().replace(/^Bearer\s+/i,'').trim();
+     authConfigured=Boolean(rawToken);
      if(rawToken){
       method='GET';
       if(/^[a-f0-9]{32}$/i.test(rawToken))targetUrl.searchParams.set('api_key',rawToken);
       else headers.Authorization=`Bearer ${rawToken}`;
      }
+    }else if(req.provider==='dmm'){
+     const apiId=(process.env.CINEMA_DMM_API_ID||saved.dmmApiId||'').trim();
+     const affId=(process.env.CINEMA_DMM_AFFILIATE_ID||saved.dmmAffiliateId||'').trim();
+     authConfigured=Boolean(apiId&&affId);
+     if(authConfigured){
+      method='GET';
+      targetUrl.searchParams.set('api_id',apiId);
+      targetUrl.searchParams.set('affiliate_id',affId);
+      targetUrl.searchParams.set('site','FANZA');
+      targetUrl.searchParams.set('service','digital');
+      targetUrl.searchParams.set('floor','videoa');
+      targetUrl.searchParams.set('hits','1');
+      targetUrl.searchParams.set('output','json');
+     }
     }
     const start=Date.now();
     const response=await requestFn(targetUrl,{method,headers,redirect:'follow',signal:new AbortController().signal},65536);
-    return {networkTest:{provider:req.provider,status:response.status,elapsedMs:Date.now()-start,mode:network.mode}};
+    return {networkTest:{provider:req.provider,status:response.status,elapsedMs:Date.now()-start,mode:network.mode,authConfigured}};
    }
   }
   const result=await engine.invoke(input);

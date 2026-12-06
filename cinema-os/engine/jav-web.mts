@@ -128,7 +128,7 @@ export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,reque
  const rawPortraits:'actorPortraits' extends keyof typeof data?Record<string,string>:Record<string,string>='actorPortraits' in data&&data.actorPortraits?data.actorPortraits:{};
  const safePortrait=(name:string)=>{
   const raw=rawPortraits[name];if(!raw)return '';
-  try{const u=new URL(raw);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&isJavImageHost(u.hostname)?u.href:'';}catch{return '';}
+  try{const u=new URL(raw);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&(isJavImageHost(u.hostname)||u.origin===baseOrigin)?u.href:'';}catch{return '';}
  };
  const castList=data.actors.map(name=>({name,portrait:safePortrait(name),aliases:[] as string[]}));
  const fields:Record<string,Json>={title:data.title,number:data.number,sourceURL:url.href,genres:data.genres,cast:castList};
@@ -139,7 +139,7 @@ export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,reque
  if('rating' in data&&data.rating!==undefined)fields.rating={value:data.rating,scale:'ratingText' in data&&data.ratingText&&/\/\s*5(?:$|\D)/.test(data.ratingText)?5:null,source:id==='mgstage'?'MGStage':id==='javdb'?'JavDB':'JavBus'};
  const portraitAssets=castList.flatMap(item=>'portrait' in item&&item.portrait?[{role:'actor' as const,url:item.portrait}]:[]);
  const assets=[{role:'cover' as const,url:data.thumb_url},...(id==='avbase'?[{role:'poster' as const,url:data.poster_url}]:[]),...data.scene_images.slice(0,12).map(url=>({role:'gallery' as const,url})),...portraitAssets].flatMap(asset=>{
-  if(!asset.url)return [];const url=new URL(asset.url);if(url.protocol!=='https:'||url.port||url.username||url.password||!isJavImageHost(url.hostname))return [];
+  if(!asset.url)return [];const url=new URL(asset.url);if(url.protocol!=='https:'||url.port||url.username||url.password||!(isJavImageHost(url.hostname)||url.origin===baseOrigin))return [];
   return [{id:randomUUID(),role:asset.role,url:url.href}];
  });
  return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify({...data,...(id==='avbase'?{search:candidate.raw}:{}),sourceURL:url.href})) as Json};
