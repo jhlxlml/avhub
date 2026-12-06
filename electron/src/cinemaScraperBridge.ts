@@ -117,6 +117,16 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     const mirrorHosts=[mirrors?.javdb,mirrors?.javbus].filter((h):h is string=>typeof h==='string'&&h.length>0);
     callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
    });
+   networkSession.webRequest.onBeforeSendHeaders((details,callback)=>{
+    const headers={...details.requestHeaders};
+    const host=new URL(details.url).hostname;
+    const mirrors=engine?.snapshot().preferences?.mirrors;
+    const javdbHost=mirrors?.javdb||'javdb.com';
+    const javbusHost=mirrors?.javbus||'www.javbus.com';
+    if(host===javdbHost&&saved.javdbCookie)headers.Cookie=saved.javdbCookie;
+    else if(host===javbusHost&&saved.javbusCookie)headers.Cookie=saved.javbusCookie;
+    callback({requestHeaders:headers});
+   });
    const applyNetwork=async(config:NetworkConfig)=>{
     await networkSession.setProxy(config.mode==='custom'?{mode:'fixed_servers',proxyRules:config.proxy}:{mode:config.mode});
     await networkSession.closeAllConnections();
