@@ -2983,6 +2983,14 @@ def clear_history(media_id: int):
         if not cursor.rowcount: raise HTTPException(404, "视频不存在")
     return one_media(media_id)
 
+@app.delete("/api/history")
+def clear_all_history():
+    stamp = time.time() * 1000
+    with connection() as db:
+        cursor = db.execute("UPDATE media SET progress=0,watched=COALESCE(manual_watched,0),last_played=NULL,progress_updated_at=? WHERE last_played IS NOT NULL OR progress>0", (stamp,))
+        cleared = cursor.rowcount
+    return {"ok": True, "cleared": cleared}
+
 @app.get("/api/playlists")
 def playlists():
     with read_connection() as db: return [dict(x) for x in db.execute("SELECT p.*,COUNT(i.media_id) AS count FROM playlists p LEFT JOIN playlist_items i ON p.id=i.playlist_id GROUP BY p.id ORDER BY p.created_at DESC")]

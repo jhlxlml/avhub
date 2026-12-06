@@ -155,6 +155,19 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         res_all = m.export_nfo_archive(only_matched=False)
         self.assertEqual(res_all.headers.get('X-AVHub-Export-Count'), '2')
 
+    def test_clear_all_history_resets_progress_and_last_played(self):
+        with m.connection() as db:
+            db.execute('UPDATE media SET last_played=1700000000.0, progress=45.0 WHERE id=1')
+            db.execute('UPDATE media SET last_played=1700001000.0, progress=120.0 WHERE id=2')
+        res = m.clear_all_history()
+        self.assertTrue(res['ok'])
+        self.assertEqual(res['cleared'], 2)
+        with m.read_connection() as db:
+            rows = db.execute('SELECT progress, last_played FROM media ORDER BY id').fetchall()
+        for r in rows:
+            self.assertEqual(r['progress'], 0)
+            self.assertIsNone(r['last_played'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -405,6 +405,7 @@ export async function toUploadableCoverDataUrl(dataUrl:string):Promise<string|nu
 }
 export async function resetLiveCover(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/cover`));}
 export async function clearLiveHistory(mediaId:number){return adaptLiveMedia(await mutateLive('DELETE',`/api/media/${mediaId}/history`));}
+export async function clearAllLiveHistory(){return object(await mutateLive('DELETE','/api/history'));}
 export async function removeLiveRoot(rootId:number){return object(await mutateLive('DELETE',`/api/roots/${rootId}`));}
 export async function relocateLiveRoot(rootId:number,path:string){return object(await mutateLive('POST',`/api/roots/${rootId}/relocate`,{path}));}
 export async function batchLiveLibrary(payload:{media_ids:number[];changes?:{kind?:'video'|'movie'|'episode';series_title?:string;season?:number;rating?:number|null};favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]}){return object(await mutateLive('POST','/api/library/batch',payload));}

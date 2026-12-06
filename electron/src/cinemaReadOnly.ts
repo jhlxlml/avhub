@@ -50,6 +50,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=undefined;
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/history$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
+  }else if(method==='DELETE'&&url.pathname==='/api/history'&&url.search===''&&body===undefined){
+   payload=undefined;
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/bookmarks$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.position!=='number'||!Number.isFinite(body.position)||body.position<0||(body.label!==undefined&&(typeof body.label!=='string'||body.label.length>120)))throw new Error('书签参数无效');
    payload=JSON.stringify({position:body.position,label:typeof body.label==='string'?body.label.trim():''});
