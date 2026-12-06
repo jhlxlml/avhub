@@ -168,6 +168,35 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
             self.assertEqual(r['progress'], 0)
             self.assertIsNone(r['last_played'])
 
+    def test_playlist_export_and_import_m3u8_and_json(self):
+        with m.connection() as db:
+            db.execute('DELETE FROM playlist_items')
+            db.execute('DELETE FROM playlists')
+            pl_id = db.execute("INSERT INTO playlists(name,created_at) VALUES('周末片单',100.0)").lastrowid
+            db.execute('INSERT INTO playlist_items(playlist_id,media_id,position) VALUES(?,1,0)', (pl_id,))
+            db.execute('INSERT INTO playlist_items(playlist_id,media_id,position) VALUES(?,2,1)', (pl_id,))
+
+        m3u_res = m.export_playlist(pl_id, format='m3u8')
+        self.assertEqual(m3u_res.headers.get('X-AVHub-Export-Count'), '2')
+        m3u_text = m3u_res.body.decode('utf-8')
+        self.assertIn('#EXTM3U', m3u_text)
+        self.assertIn('#PLAYLIST:周末片单', m3u_text)
+        self.assertIn('C:/v/a.mp4', m3u_text)
+
+        imported_m3u = m.import_playlist(m.PlaylistImportInput(name='', format='m3u8', content=m3u_text + 'C:/v/missing.mp4\n'))
+        self.assertTrue(imported_m3u['ok'])
+        self.assertEqual(imported_m3u['name'], '周末片单 (导入)')
+        self.assertEqual(imported_m3u['matched'], 2)
+        self.assertEqual(imported_m3u['skipped'], 1)
+
+        json_res = m.export_playlist(pl_id, format='json')
+        json_text = json_res.body.decode('utf-8')
+        imported_json = m.import_playlist(m.PlaylistImportInput(name='备份恢复片单', format='json', content=json_text))
+        self.assertTrue(imported_json['ok'])
+        self.assertEqual(imported_json['name'], '备份恢复片单')
+        self.assertEqual(imported_json['matched'], 2)
+        self.assertEqual(imported_json['skipped'], 0)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -234,6 +234,50 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath,count};
  });
+ ipcMain.handle('cinema:export-playlist',async(event,input:unknown)=>{
+  trusted(event);
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('片单参数无效');
+  const req=input as {id?:unknown;name?:unknown;format?:unknown};
+  if(typeof req.id!=='number'||!Number.isInteger(req.id)||req.id<=0)throw new Error('片单参数无效');
+  const format=req.format==='json'?'json':'m3u8';
+  const safeName=String(typeof req.name==='string'?req.name:'playlist').replace(/[<>:"/\\|?*]+/g,'_').trim()||'playlist';
+  const save=await dialog.showSaveDialog(window,{
+   title:format==='json'?'导出片单 (JSON)':'导出片单 (M3U8)',
+   defaultPath:`${safeName}.${format}`,
+   filters:format==='json'?[{name:'AVHub 片单 (JSON)',extensions:['json']}]:[{name:'标准播放列表 (M3U8)',extensions:['m3u8','m3u']}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const response=await fetch(new URL(`/api/playlists/${req.id}/export?format=${format}`,origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(30000)});
+  if(!response.ok)throw new Error(`导出片单失败（${response.status}）`);
+  const count=Number(response.headers.get('x-avhub-export-count')??0)||0;
+  const bytes=Buffer.from(await response.arrayBuffer());
+  const temp=`${save.filePath}.tmp-${Date.now()}`;
+  await writeFile(temp,bytes);
+  await rename(temp,save.filePath);
+  return {ok:true,path:save.filePath,count,format};
+ });
+ ipcMain.handle('cinema:import-playlist',async event=>{
+  trusted(event);
+  const picked=await dialog.showOpenDialog(window,{
+   title:'选择要导入的片单文件 (.m3u8 / .json)',
+   properties:['openFile'],
+   filters:[{name:'片单文件 (.m3u8 / .m3u / .json)',extensions:['m3u8','m3u','json']}],
+  });
+  if(picked.canceled||!picked.filePaths.length)return {cancelled:true};
+  const filePath=picked.filePaths[0];
+  const ext=path.extname(filePath).toLowerCase();
+  const format=ext==='.json'?'json':'m3u8';
+  const raw=await readFile(filePath);
+  if(raw.length>4*1024*1024)throw new Error('片单文件过大（最大 4 MB）');
+  const stem=path.basename(filePath,ext).slice(0,72);
+  const response=await fetch(new URL('/api/playlists/import',origin),{method:'POST',headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},body:JSON.stringify({name:stem,format,content:raw.toString('utf8')}),redirect:'error',signal:AbortSignal.timeout(30000)});
+  if(!response.ok){
+   let detail=`导入片单失败（${response.status}）`;
+   try{const err=await response.json() as {detail?:string};if(err?.detail)detail=String(err.detail);}catch{}
+   throw new Error(detail);
+  }
+  return await response.json();
+ });
  ipcMain.handle('cinema:restore-backup',async event=>{
   trusted(event);
   const picked=await dialog.showOpenDialog(window,{
@@ -330,7 +374,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }

@@ -3010,6 +3010,160 @@ def playlist_detail(playlist_id: int, page: int | None = Query(None, ge=1), page
             JOIN media m ON m.id=i.media_id WHERE i.playlist_id=? ORDER BY i.position,i.media_id""", (playlist_id,))]
     return {**dict(playlist), "items": items, "count": len(items)}
 
+
+@app.get('/api/playlists/{playlist_id}/export')
+def export_playlist(playlist_id: int, format: str = Query('m3u8', pattern=r'^(m3u8|json)$')):
+    with read_connection() as db:
+        playlist = db.execute('SELECT id, name FROM playlists WHERE id=?', (playlist_id,)).fetchone()
+        if not playlist:
+            raise HTTPException(404, '播放列表不存在')
+        rows = db.execute(
+            '''SELECT m.id, m.path, m.name, m.title, m.duration
+               FROM playlist_items i JOIN media m ON m.id = i.media_id
+               WHERE i.playlist_id=?
+               ORDER BY i.position ASC, i.media_id ASC''',
+            (playlist_id,),
+        ).fetchall()
+    pl_name = str(playlist['name'])
+    if format == 'json':
+        payload = {
+            'format': 'avhub-playlist-v1',
+            'exported_at': datetime.now().isoformat(timespec='seconds'),
+            'name': pl_name,
+            'items': [
+                {
+                    'media_id': int(r['id']),
+                    'path': str(r['path']),
+                    'name': str(r['name']),
+                    'title': str(r['title']),
+                    'duration': float(r['duration'] or 0),
+                }
+                for r in rows
+            ],
+        }
+        return Response(
+            content=json.dumps(payload, ensure_ascii=False, indent=2).encode('utf-8'),
+            media_type='application/json; charset=utf-8',
+            headers={'X-AVHub-Export-Count': str(len(rows))},
+        )
+    lines = ['#EXTM3U', f'#PLAYLIST:{pl_name}']
+    for r in rows:
+        dur = int(round(float(r['duration'] or 0))) if r['duration'] else -1
+        title = str(r['title'] or r['name'] or '').replace('\r', ' ').replace('\n', ' ').strip()
+        lines.append(f'#EXTINF:{dur},{title}')
+        lines.append(str(r['path']))
+    return Response(
+        content=('\n'.join(lines) + '\n').encode('utf-8'),
+        media_type='application/vnd.apple.mpegurl; charset=utf-8',
+        headers={'X-AVHub-Export-Count': str(len(rows))},
+    )
+
+
+class PlaylistImportInput(BaseModel):
+    name: str = Field(default='', max_length=80)
+    format: str = Field(default='m3u8', pattern=r'^(m3u8|json)$')
+    content: str = Field(min_length=1, max_length=4_000_000)
+
+
+@app.post('/api/playlists/import', status_code=201)
+def import_playlist(body: PlaylistImportInput):
+    from urllib.parse import unquote
+
+    text = body.content.lstrip('\ufeff')
+    suggested_name = body.name.strip()
+    entries: list[dict] = []
+    if body.format == 'json':
+        try:
+            parsed = json.loads(text)
+        except Exception as exc:
+            raise HTTPException(400, 'JSON 片单格式无效') from exc
+        if not isinstance(parsed, dict) or not isinstance(parsed.get('items'), list):
+            raise HTTPException(400, 'JSON 片单缺少 items 列表')
+        if not suggested_name and isinstance(parsed.get('name'), str):
+            suggested_name = parsed['name'].strip()
+        for item in parsed['items']:
+            if isinstance(item, dict):
+                entries.append({
+                    'media_id': item.get('media_id') if isinstance(item.get('media_id'), int) else None,
+                    'path': str(item.get('path') or '').strip(),
+                    'name': str(item.get('name') or '').strip(),
+                })
+    else:
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith('#PLAYLIST:') and not suggested_name:
+                suggested_name = line[len('#PLAYLIST:'):].strip()
+                continue
+            if line.startswith('#'):
+                continue
+            if line.lower().startswith('file:///'):
+                line = unquote(line[8:])
+            entries.append({'media_id': None, 'path': line, 'name': Path(line).name})
+
+    base_name = (suggested_name or '导入片单')[:72]
+    with connection() as db:
+        media_rows = db.execute('SELECT id, path, name FROM media WHERE missing=0').fetchall()
+        by_norm: dict[str, int] = {}
+        by_name: dict[str, list[int]] = {}
+        valid_ids: set[int] = set()
+        for r in media_rows:
+            mid = int(r['id'])
+            valid_ids.add(mid)
+            if r['path']:
+                by_norm[os.path.normcase(os.path.normpath(str(r['path'])))] = mid
+            if r['name']:
+                by_name.setdefault(str(r['name']).lower(), []).append(mid)
+
+        matched_ids: list[int] = []
+        seen: set[int] = set()
+        skipped = 0
+        for entry in entries:
+            found: int | None = None
+            raw_path = entry.get('path') or ''
+            if raw_path:
+                found = by_norm.get(os.path.normcase(os.path.normpath(raw_path)))
+            if found is None and entry.get('media_id') in valid_ids:
+                found = int(entry['media_id'])
+            if found is None and entry.get('name'):
+                cands = by_name.get(str(entry['name']).lower(), [])
+                if len(cands) == 1:
+                    found = cands[0]
+            if found is not None:
+                if found not in seen:
+                    seen.add(found)
+                    matched_ids.append(found)
+            else:
+                skipped += 1
+
+        existing_names = {str(r[0]) for r in db.execute('SELECT name FROM playlists').fetchall()}
+        final_name = base_name
+        if final_name in existing_names:
+            candidate = f'{base_name} (导入)'
+            idx = 2
+            while candidate in existing_names:
+                candidate = f'{base_name} (导入 {idx})'
+                idx += 1
+            final_name = candidate[:80]
+
+        now = time.time()
+        cursor = db.execute('INSERT INTO playlists(name, created_at) VALUES(?, ?)', (final_name, now))
+        playlist_id = int(cursor.lastrowid)
+        for pos, mid in enumerate(matched_ids):
+            db.execute(
+                'INSERT OR IGNORE INTO playlist_items(playlist_id, media_id, position) VALUES(?, ?, ?)',
+                (playlist_id, mid, pos),
+            )
+    return {
+        'ok': True,
+        'id': playlist_id,
+        'name': final_name,
+        'matched': len(matched_ids),
+        'skipped': skipped,
+        'total': len(entries),
+    }
+
 @app.patch("/api/playlists/{playlist_id}")
 def rename_playlist(playlist_id: int, body: PlaylistInput, compact: bool = False):
     name = body.name.strip()

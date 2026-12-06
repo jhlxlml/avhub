@@ -13,6 +13,8 @@ declare global {
  setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
    exportNfo?:(onlyMatched?:boolean)=>Promise<unknown>;
+   exportPlaylist?:(id:number,name:string,format?:'m3u8'|'json')=>Promise<unknown>;
+   importPlaylist?:()=>Promise<unknown>;
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
@@ -438,6 +440,16 @@ export async function exportLiveNfo(onlyMatched=false){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.exportNfo)throw new Error('NFO 导出桥接尚未就绪');
  return object(await bridge.exportNfo(onlyMatched));
+}
+export async function exportLivePlaylist(playlistId:number,name:string,format:'m3u8'|'json'='m3u8'){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.exportPlaylist)throw new Error('片单导出桥接尚未就绪');
+ return object(await bridge.exportPlaylist(playlistId,name,format));
+}
+export async function importLivePlaylist(){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.importPlaylist)throw new Error('片单导入桥接尚未就绪');
+ return object(await bridge.importPlaylist());
 }
 export async function restoreLiveBackup(){
  const bridge=window.cinemaReadOnly;

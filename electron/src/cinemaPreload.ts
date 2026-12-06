@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  setTheme:(theme:'dark'|'light'):Promise<unknown>=>ipcRenderer.invoke('cinema:set-theme',theme),
  exportBackup:(full=false):Promise<unknown>=>ipcRenderer.invoke('cinema:export-backup',full),
  exportNfo:(onlyMatched=false):Promise<unknown>=>ipcRenderer.invoke('cinema:export-nfo',onlyMatched),
+ exportPlaylist:(id:number,name:string,format:'m3u8'|'json'='m3u8'):Promise<unknown>=>ipcRenderer.invoke('cinema:export-playlist',{id,name,format}),
+ importPlaylist:():Promise<unknown>=>ipcRenderer.invoke('cinema:import-playlist'),
  restoreBackup:():Promise<unknown>=>ipcRenderer.invoke('cinema:restore-backup'),
  cancel:(id:string):Promise<void>=>ipcRenderer.invoke('cinema:cancel',id),
  playbackStatus:():Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'status'}),
