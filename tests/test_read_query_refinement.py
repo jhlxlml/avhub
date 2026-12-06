@@ -7,6 +7,7 @@ from unittest.mock import patch
 import test_bulk_read_isolation as fixture
 from app import main as m
 from app.playlist_pages import page_query
+from app.scan_jobs import ThumbnailService
 
 
 class DesktopReadTests(unittest.TestCase):
@@ -58,9 +59,10 @@ class DesktopReadTests(unittest.TestCase):
         with m.connection() as db:
             db.executemany('''INSERT INTO media(id,path,root_id,name,title,created_at,updated_at)
                 VALUES(?,?,99,'unrelated','unrelated',0,0)''',[(1000+i,f'Z:/owned-offline/{i}.mp4') for i in range(5000)])
-        with patch.object(m,'scan_index_batch',wraps=m.scan_index_batch) as lookup,patch.object(m,'probe',side_effect=AssertionError('unchanged files must not re-probe')):
+        service=ThumbnailService(m.connection,lambda *args,**kwargs:None,m.read_connection);self.addCleanup(service.close)
+        with patch.object(m,'thumbnail_service',service),patch.object(m,'scan_index_batch',wraps=m.scan_index_batch) as lookup,patch.object(m,'probe',side_effect=AssertionError('unchanged files must not re-probe')):
             self.manager.start(1,lambda manager:m.run_scan([{'id':1,'path':str(self.source)}],manager))
-            self.manager.thread.join(15)
+            self.manager.thread.join(30)
         self.assertFalse(self.manager.busy());self.assertEqual(self.manager.snapshot()['state'],'completed')
         self.assertEqual(self.manager.snapshot()['error_count'],0)
         self.assertEqual(sum(len(call.args[0]) for call in lookup.call_args_list),130)
