@@ -11,7 +11,40 @@ type SmartFilterPreset={id:string;name:string;category:string;query:string;media
 export type MediaActions={open:(m:Media)=>void;play:(m:Media)=>void;playEpisode?:(m:Media,id:string)=>void;favorite:(m:Media)=>void;playlist:(m:Media)=>void};
 export function Library({items,category,query,privacy,actions,onBatch,onCategory,onQueryChange,readOnly=false,cardOrientation='portrait',onCardOrientationChange,liveQuery,liveRevision=0,liveFacets,liveRoots,liveListFolders,liveListSeries,liveLoadSeriesDetail,onOpenRecycleRecords,onOpenRecentRecycle,onCardOpenExternal,onCardRevealFile,onCardToggleWatched,onCardFileAction,onCardScrape,onCardClearHistory,onClearAllHistory}:{items:readonly Media[];category:string;query:string;privacy:boolean;actions:MediaActions;onBatch:(ids:string[],action:string,selectedMedia?:Media[])=>void;onCategory:(category:string)=>void;onQueryChange:(query:string)=>void;readOnly?:boolean;embedded?:boolean;cardOrientation?:'portrait'|'landscape';onCardOrientationChange?:(next:'portrait'|'landscape')=>void;liveQuery?:(params:LiveMediaQuery,signal:AbortSignal)=>Promise<{items:Media[];total:number;page:number;pages:number}>;liveRevision?:number;liveFacets?:LiveFacets;liveRoots?:readonly {id:number;path:string;available:boolean|null}[];liveListFolders?:(rootId:number,folder:string,signal:AbortSignal)=>Promise<{name:string;folder:string;count:number}[]>;liveListSeries?:(q:string,page:number,signal:AbortSignal)=>Promise<{items:{id:number;title:string;count:number;availableCount:number}[];total:number;page:number;pages:number}>;liveLoadSeriesDetail?:(seriesId:number,season:string|null,page:number,signal:AbortSignal)=>Promise<{id:number;title:string;items:Media[];seasons:{season:number|null;count:number}[];total:number;page:number;pages:number}>;onOpenRecycleRecords?:()=>void;onOpenRecentRecycle?:()=>void;onCardOpenExternal?:(m:Media)=>void;onCardRevealFile?:(m:Media)=>void;onCardToggleWatched?:(m:Media)=>void;onCardFileAction?:(m:Media)=>void;onCardScrape?:(m:Media)=>void;onCardClearHistory?:(m:Media)=>void;onClearAllHistory?:()=>void}){
  const initial={layout:'poster',sort:'added',direction:'desc',mediaKind:'',resolution:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',rootId:undefined as number|undefined,folder:'',format:'',durationBand:'',recursive:true,page:1,size:185,filters:false,folders:false,selection:[] as string[],art:false};
- const [views,setViews]=useState<Record<string,typeof initial>>({});
+ type LibraryViewState=typeof initial;
+ type PersistedViewPrefs=Pick<LibraryViewState,'layout'|'sort'|'direction'|'size'|'art'|'recursive'>;
+ const viewPrefsStorageKey='cinema-os-v2:library-view-prefs';
+ const [views,setViews]=useState<Record<string,LibraryViewState>>(()=>{
+  if(readOnly)return {};
+  try{
+   const raw=localStorage.getItem(viewPrefsStorageKey);
+   if(!raw)return {};
+   const parsed:unknown=JSON.parse(raw);
+   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {};
+   const restored:Record<string,LibraryViewState>={};
+   for(const [cat,entry] of Object.entries(parsed as Record<string,unknown>)){
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+    const rec=entry as Record<string,unknown>;
+    const base=cat==='history'?{...initial,sort:'recent'}:initial;
+    const nextLayout=rec.layout==='poster'||rec.layout==='compact'||rec.layout==='list'?rec.layout:base.layout;
+    const nextSort=typeof rec.sort==='string'&&rec.sort?rec.sort:base.sort;
+    const nextDir=rec.direction==='asc'||rec.direction==='desc'?rec.direction:base.direction;
+    const nextSize=typeof rec.size==='number'&&Number.isFinite(rec.size)&&rec.size>=140&&rec.size<=300?rec.size:base.size;
+    const nextArt=typeof rec.art==='boolean'?rec.art:base.art;
+    const nextRec=typeof rec.recursive==='boolean'?rec.recursive:base.recursive;
+    restored[cat]={...base,layout:nextLayout,sort:nextSort,direction:nextDir,size:nextSize,art:nextArt,recursive:nextRec};
+   }
+   return restored;
+  }catch{return {};}
+ });
+ const persistViews=(nextViews:Record<string,LibraryViewState>)=>{
+  if(readOnly)return;
+  const payload:Record<string,PersistedViewPrefs>={};
+  for(const [cat,v] of Object.entries(nextViews)){
+   payload[cat]={layout:v.layout,sort:v.sort,direction:v.direction,size:v.size,art:v.art,recursive:v.recursive};
+  }
+  try{localStorage.setItem(viewPrefsStorageKey,JSON.stringify(payload));}catch{}
+ };
  const [storedPageSize,setStoredPageSize]=usePreference<number>('library-page-size',48);
  const [smartPresetsRaw,setSmartPresetsRaw]=usePreference<string>('library-smart-presets','[]');
  const smartPresets=useMemo<SmartFilterPreset[]>(()=>{try{const parsed:unknown=JSON.parse(smartPresetsRaw);return Array.isArray(parsed)?parsed.filter((item):item is SmartFilterPreset=>Boolean(item)&&typeof item==='object'&&typeof (item as SmartFilterPreset).id==='string'&&typeof (item as SmartFilterPreset).name==='string'):[];}catch{return [];}},[smartPresetsRaw]);
@@ -136,7 +169,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   window.addEventListener('mousedown',onDown);
   return ()=>window.removeEventListener('mousedown',onDown);
  },[liveQuery,selectMode,layout,category]);
- const update=(patch:Partial<typeof initial>)=>setViews(previous=>({...previous,[category]:{...(previous[category]??initial),...patch,...(Object.keys(patch).some(key=>['sort','direction','mediaKind','resolution','genre','watch','status','actor','maker','label','series','date','rootId','folder','format','durationBand','recursive'].includes(key))?{page:1,selection:[]}: {})}}));
+ const update=(patch:Partial<typeof initial>)=>setViews(previous=>{const base=previous[category]??(category==='history'?{...initial,sort:'recent'}:initial);const nextView={...base,...patch,...(Object.keys(patch).some(key=>['sort','direction','mediaKind','resolution','genre','watch','status','actor','maker','label','series','date','rootId','folder','format','durationBand','recursive'].includes(key))?{page:1,selection:[]}: {})};const next={...previous,[category]:nextView};if(Object.keys(patch).some(key=>['layout','sort','direction','size','art','recursive'].includes(key)))persistViews(next);return next;});
  const previousQuery=useRef({category,query});
  useEffect(()=>{const previous=previousQuery.current;previousQuery.current={category,query};if(previous.category===category&&previous.query!==query)update({page:1,selection:[]});},[category,query]);
  const collection=['favorites','continue','history','recent','unmatched'].includes(category);
@@ -230,7 +263,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const applySmartPreset=(preset:SmartFilterPreset)=>{
   if(preset.category!==category)onCategory(preset.category);
   onQueryChange(preset.query);
-  setViews(prev=>({...prev,[preset.category]:{...(prev[preset.category]??initial),mediaKind:preset.mediaKind,resolution:preset.resolution,genre:preset.genre,watch:preset.watch,status:preset.status,actor:preset.actor,maker:preset.maker,label:preset.label,series:preset.series,date:preset.date,format:preset.format,durationBand:preset.durationBand,sort:preset.sort,direction:preset.direction,page:1,selection:[]}}));
+  setViews(prev=>{const next={...prev,[preset.category]:{...(prev[preset.category]??(preset.category==='history'?{...initial,sort:'recent'}:initial)),mediaKind:preset.mediaKind,resolution:preset.resolution,genre:preset.genre,watch:preset.watch,status:preset.status,actor:preset.actor,maker:preset.maker,label:preset.label,series:preset.series,date:preset.date,format:preset.format,durationBand:preset.durationBand,sort:preset.sort,direction:preset.direction,page:1,selection:[]}};persistViews(next);return next;});
  };
  const isPresetActive=(p:SmartFilterPreset)=>p.category===category&&p.query===query&&p.mediaKind===mediaKind&&p.resolution===resolution&&p.genre===genre&&p.watch===watch&&p.status===status&&p.actor===actor&&p.maker===maker&&p.label===label&&p.series===series&&p.date===date&&p.format===format&&p.durationBand===durationBand;
  const cardMoreItems=(m:Media)=>liveQuery?[
