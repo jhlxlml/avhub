@@ -33,8 +33,10 @@ function LivePlaylistCoverImg({media,privateImage}:{media:Media;privateImage:boo
  const src=resolved.landscape||resolved.poster||resolved.backdrop;
  return src?<img src={src} alt="" decoding="async" className={privateImage?'private-image':''}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>;
 }
-function LivePlaylistCover({media,privateImage,count}:{media?:Media;privateImage:boolean;count:number}){
- return <div className="pl-hero-cover">{media?<LivePlaylistCoverImg media={media} privateImage={privateImage}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div>;
+function LivePlaylistCover({items,privacy,count}:{items:readonly Media[];privacy:boolean;count:number}){
+ const collage=items.length>=4?items.slice(0,4):[];
+ const first=items[0];
+ return <div className={`pl-hero-cover ${collage.length?'is-collage':''}`}>{collage.length?<div className="pl-cover-collage">{collage.map(m=><LivePlaylistCoverImg key={m.id} media={m} privateImage={privacy&&m.mediaType==='jav'}/>)}</div>:first?<LivePlaylistCoverImg media={first} privateImage={privacy&&first.mediaType==='jav'}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-scrim" aria-hidden="true"/><span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div>;
 }
 function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,draggable,dragging,dragOver,onDragStart,onDragOver,onDrop,onDragEnd,onToggle,onPlay,onOpen,onMoveUp,onMoveDown,onRemove}:{media:Media;index:number;total:number;selecting:boolean;checked:boolean;privateImage:boolean;draggable?:boolean;dragging?:boolean;dragOver?:boolean;onDragStart?:()=>void;onDragOver?:(e:React.DragEvent)=>void;onDrop?:()=>void;onDragEnd?:()=>void;onToggle:()=>void;onPlay:()=>void;onOpen:()=>void;onMoveUp:()=>void;onMoveDown:()=>void;onRemove:()=>void}){
  const resolved=useLiveArtwork(media);
@@ -43,7 +45,11 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
  const res=resolutionTag(media.technical.resolution);
  const prog=formatClock(media.nativeData?.progressSeconds??0);
  const offline=media.fileState==='missing';
- return <li className={`pl-video-row ${offline?'is-offline':''} ${dragging?'is-dragging':''} ${dragOver?'is-drag-over':''}`} draggable={draggable} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} onContextMenu={e=>{
+ const strippedFile=media.filename.replace(/\.[^.]+$/,'').trim().toLowerCase();
+ const showFilename=Boolean(media.filename)&&strippedFile!==media.title.trim().toLowerCase();
+ const castPreview=!showFilename&&media.cast.length>0?media.cast.slice(0,3).map(a=>a.name).join(' / '):'';
+ const progPct=media.watched?100:media.progress>0?Math.min(100,Math.max(4,media.progress)):0;
+ return <li className={`pl-video-row ${offline?'is-offline':''} ${checked?'is-checked':''} ${dragging?'is-dragging':''} ${dragOver?'is-drag-over':''}`} draggable={draggable} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} onContextMenu={e=>{
   if(selecting)return;
   openContextMenu(e,[
    ...(!offline?[{label:'立即播放',icon:Play,onSelect:onPlay}]:[]),
@@ -59,8 +65,9 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
    <span className="pl-index">{index+1}</span>
    <span className="pl-item-cover">
     {src?<img src={src} alt="" loading="lazy" decoding="async" className={privateImage?'private-image':''}/>:<span className="pl-cover-placeholder"><Film size={20}/></span>}
+    {!offline&&!selecting&&<span className="pl-cover-play" aria-hidden="true"><Play size={18} fill="currentColor"/></span>}
     {dur&&<span className="pl-item-dur">{dur}</span>}
-    {media.progress>0&&!media.watched&&<span className="pl-item-prog" style={{width:`${Math.min(100,media.progress)}%`}}/>}
+    {progPct>0&&<span className="pl-item-prog-track"><span className={`pl-item-prog ${media.watched?'is-watched':''}`} style={{width:`${progPct}%`}}/></span>}
    </span>
    <span className="pl-item-copy">
     <span className="pl-item-title">{privateImage?'隐私作品':media.title}</span>
@@ -68,11 +75,11 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
      {offline?<span className="pl-offline-text">文件离线</span>:<>
       {res&&<span className="card-res-pill">{res}</span>}
       <span>{media.technical.container&&media.technical.container!=='未提供'?media.technical.container:'视频'}</span>
-      {media.watched?<span>· 已看完</span>:prog?<span>· 看到 {prog}</span>:null}
+      {media.watched?<span className="pl-watched-pill">已看完</span>:prog?<span>· 看到 {prog}</span>:null}
       {media.nativeData?.userRating!=null&&<span className="card-rating-pill"><Star size={11} fill="currentColor"/>{media.nativeData.userRating}</span>}
      </>}
     </span>
-    <span className="pl-item-filename" title={media.filename}>{privateImage?'文件名已隐藏':media.filename}</span>
+    {showFilename?<span className="pl-item-filename" title={media.filename}>{privateImage?'文件名已隐藏':media.filename}</span>:castPreview?<span className="pl-item-filename">{privateImage?'演员已隐藏':castPreview}</span>:null}
    </span>
   </button>
   <div className="pl-item-actions">
@@ -107,19 +114,18 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
   };
   return <section className="pl-inline-page">
    <div className="pl-page-header">
-    <div className="pl-header-meta"><span className="pl-library-count">{lists.length} 个片单</span></div>
+    <nav className="pl-tab-strip" aria-label="播放列表">
+     {lists.length?lists.map(list=><button type="button" key={list.id} className={list.id===selected?.id?'selected':''} aria-pressed={list.id===selected?.id} onClick={()=>{onSelect(list.id);setQuery('');setPage(1);setSelection([]);setSelecting(false);setEditingName(false);setConfirmDelete(false);}}><ListVideo size={14}/><span>{list.name}</span><small>{list.ids.length}</small></button>):<span className="pl-no-lists">还没有播放列表，右侧输入名称即可创建</span>}
+    </nav>
     <form className="pl-create-form" onSubmit={event=>{event.preventDefault();const n=createName.trim();if(!n)return;void liveOps.create(n).then(()=>{setCreateName('');setQuery('');setPage(1);}).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'创建片单失败'));}}>
      <input aria-label="播放列表名称" maxLength={80} placeholder="新建片单…" value={createName} onChange={e=>setCreateName(e.target.value)}/>
-     <Button className="primary" type="submit" disabled={!createName.trim()}><Plus size={15}/>新建片单</Button>
+     <Button className="primary pl-create-btn" type="submit" disabled={!createName.trim()}><Plus size={15}/>新建片单</Button>
      {liveOps.importList&&<Button type="button" onClick={()=>{void liveOps.importList?.().catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导入片单失败'));}}><Upload size={15}/>导入片单</Button>}
     </form>
    </div>
-   <nav className="pl-tab-strip" aria-label="播放列表">
-    {lists.length?lists.map(list=><button type="button" key={list.id} className={list.id===selected?.id?'selected':''} aria-pressed={list.id===selected?.id} onClick={()=>{onSelect(list.id);setQuery('');setPage(1);setSelection([]);setSelecting(false);setEditingName(false);setConfirmDelete(false);}}><ListVideo size={15}/><span>{list.name}</span><small>{list.ids.length}</small></button>):<span className="pl-no-lists">还没有播放列表，上方输入名称即可创建</span>}
-   </nav>
    {!selected?<Empty title="暂无片单">在上方输入名称创建片单，再从视频卡片加入作品。</Empty>:<div className="pl-workspace-grid">
     <aside className="pl-summary-card" aria-label="片单信息">
-     <LivePlaylistCover media={coverMedia} privateImage={Boolean(coverMedia&&privacy&&coverMedia.mediaType==='jav')} count={selected.ids.length}/>
+     <LivePlaylistCover items={allSelectedMedia} privacy={privacy} count={selected.ids.length}/>
      <div className="pl-summary-heading">
       {editingName?<form className="pl-inline-rename" onSubmit={e=>{e.preventDefault();const n=name.trim();if(!n)return;void liveOps.rename(Number(selected.id),n).then(()=>setEditingName(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'重命名失败'));}}>
        <input aria-label="片单名称" maxLength={80} autoFocus value={name} onChange={e=>setName(e.target.value)}/>
@@ -130,24 +136,32 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
       <Button className="primary" disabled={!playable.length} onClick={()=>playAll(false)}><Play size={15}/>播放全部</Button>
       <Button disabled={!playable.length} onClick={()=>playAll(true)}><Shuffle size={15}/>随机播放</Button>
      </div>
-     <div className="pl-manage-actions">
+     {confirmDelete?<div className="pl-confirm-delete-row">
+      <Button className="danger" onClick={()=>{void liveOps.remove(Number(selected.id)).then(()=>setConfirmDelete(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'删除片单失败'));}}>确认删除片单</Button>
+      <Button onClick={()=>setConfirmDelete(false)}>取消</Button>
+     </div>:<div className="pl-manage-grid">
       <Button aria-label="重命名片单" onClick={()=>{setName(selected.name);setEditingName(true);setConfirmDelete(false);}}><SquarePen size={14}/>重命名</Button>
-      {!confirmDelete?<Button className="danger-ghost" aria-label="删除片单" onClick={()=>setConfirmDelete(true)}><Trash2 size={14}/>删除列表</Button>:<><Button className="danger" onClick={()=>{void liveOps.remove(Number(selected.id)).then(()=>setConfirmDelete(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'删除片单失败'));}}>确认删除</Button><Button onClick={()=>setConfirmDelete(false)}>取消</Button></>}
-     </div>
-     {liveOps.exportList&&<div className="pl-manage-actions">
-      <Button disabled={!selected.ids.length} onClick={()=>{void liveOps.exportList?.(Number(selected.id),selected.name,'m3u8').catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导出 M3U8 失败'));}}><Download size={14}/>导出 M3U8</Button>
-      <Button disabled={!selected.ids.length} onClick={()=>{void liveOps.exportList?.(Number(selected.id),selected.name,'json').catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导出 JSON 失败'));}}><Download size={14}/>导出 JSON</Button>
+      <Button className="danger-ghost" aria-label="删除片单" onClick={()=>setConfirmDelete(true)}><Trash2 size={14}/>删除列表</Button>
+      {liveOps.exportList&&<>
+       <Button disabled={!selected.ids.length} onClick={()=>{void liveOps.exportList?.(Number(selected.id),selected.name,'m3u8').catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导出 M3U8 失败'));}}><Download size={14}/>导出 M3U8</Button>
+       <Button disabled={!selected.ids.length} onClick={()=>{void liveOps.exportList?.(Number(selected.id),selected.name,'json').catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导出 JSON 失败'));}}><Download size={14}/>导出 JSON</Button>
+      </>}
      </div>}
     </aside>
     <section className="pl-videos-panel" aria-label="片单视频">
      <div className="pl-videos-toolbar">
-      <span><List size={15}/>{query?`${filtered.length} 个搜索结果`:'片单顺序'}</span>
+      <div className="pl-toolbar-left">
+       <span className="pl-order-label"><List size={15}/>{query?`${filtered.length} 个搜索结果`:'片单顺序'}</span>
+       <Button className="pl-select-toggle" aria-pressed={selecting} disabled={!visible.length} onClick={()=>{setSelecting(v=>!v);setSelection([]);}}><Check size={14}/>{selecting?'结束多选':'多选视频'}</Button>
+      </div>
       <div className="pl-search-wrap"><Search size={15}/><input aria-label="片单搜索" placeholder="搜索此片单" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);setSelection([]);}}/>{query&&<button type="button" className="search-clear-btn" aria-label="清空片单搜索" onClick={()=>{setQuery('');setPage(1);setSelection([]);}}><X size={12}/></button>}</div>
      </div>
-     <div className="pl-bulk-row">
-      <Button aria-pressed={selecting} disabled={!visible.length} onClick={()=>{setSelecting(v=>!v);setSelection([]);}}><Check size={14}/>{selecting?'结束多选':'多选视频'}</Button>
-      {selecting&&<><span>已选 {selection.length} 项</span><Button onClick={()=>setSelection(visible.map(m=>m.id))}>选中本页</Button><Button disabled={!selection.length} onClick={()=>setSelection([])}>清空选择</Button><Button className="danger" disabled={!selection.length} onClick={()=>update(selected.ids.filter(id=>!selection.includes(id)))}><X size={14}/>移除所选（{selection.length}）</Button></>}
-     </div>
+     {selecting&&<div className="pl-bulk-row">
+      <span>已选 {selection.length} 项</span>
+      <Button onClick={()=>setSelection(visible.map(m=>m.id))}>选中本页</Button>
+      <Button disabled={!selection.length} onClick={()=>setSelection([])}>清空选择</Button>
+      <Button className="danger" disabled={!selection.length} onClick={()=>update(selected.ids.filter(id=>!selection.includes(id)))}><X size={14}/>移除所选（{selection.length}）</Button>
+     </div>}
      {filtered.length===0?<Empty title={query?'片单中没有匹配的作品':'片单等待你的第一部作品'}>从任意视频卡片或详情页点击“加入片单”。</Empty>:<ol className="pl-video-list">
       {visible.map(media=>{
        const idx=selected.ids.indexOf(media.id);
