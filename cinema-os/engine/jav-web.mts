@@ -1,6 +1,24 @@
 import {randomUUID} from 'node:crypto';
-import {load} from 'cheerio';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import type * as CheerioNS from 'cheerio';
 import {classifyJavbusPage,parseJavbusDetail,parseJavdbDetail,normalizeText} from './mdcz-pages.mjs';
+
+function resolveCheerioLoad():typeof CheerioNS.load{
+ const resourcesPath=(process as NodeJS.Process&{resourcesPath?:string}).resourcesPath;
+ const candidates:string[]=[import.meta.url,...(resourcesPath?[path.join(resourcesPath,'app.asar','package.json')]:[])];
+ let lastError:unknown;
+ for(const base of candidates){
+  try{
+   const mod=createRequire(base)('cheerio') as typeof CheerioNS;
+   if(typeof mod.load==='function')return mod.load;
+  }catch(err){
+   lastError=err;
+  }
+ }
+ throw lastError;
+}
+const load=resolveCheerioLoad();
 import type {Candidate,Json,Asset} from './contracts.mjs';
 import type {Transport} from './providers.mjs';
 import {compareCandidateNumber} from './query.mjs';
