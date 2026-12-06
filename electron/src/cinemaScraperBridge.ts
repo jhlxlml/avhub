@@ -119,7 +119,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
    };
    await applyNetwork(network);
    const sessionTransport=createTransport((url,options)=>networkSession.fetch(url.href,{...options,credentials:'omit'}));
-   requestFn=(...args:unknown[])=>network.mode==='direct'?transport(...args):sessionTransport(...args);
+   requestFn=sessionTransport;
    engine=new ScraperEngine(path.join(home,'scrape-data'),credentials,()=>storage,requestFn);
    // Store applyNetwork on engine host closure via helper map? Keep local:
    applyNetworkRef=applyNetwork;

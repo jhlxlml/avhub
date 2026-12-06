@@ -16,7 +16,7 @@ export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com
 export const isJavImageHost=(hostname:string)=>javImageHosts.includes(hostname)||/^storage\d{5,6}\.contents\.fc2\.com$/.test(hostname);
 
 async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport){
- const response=await request(url,{method:'GET',headers:{Accept:'text/html','accept-language':id==='mgstage'?'ja-JP,ja;q=0.9':'zh-TW,zh;q=0.9'},signal},4*1024*1024);
+ const response=await request(url,{method:'GET',headers:{Accept:'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8','accept-language':id==='mgstage'||id==='avbase'?'ja-JP,ja;q=0.9,en;q=0.8':'zh-TW,zh;q=0.9,en;q=0.8'},signal},4*1024*1024);
  if(response.status===429)throw new Error('来源限流，请稍后手动重试');
  if(response.status>=300&&response.status<400)throw new Error('来源要求跳转或验证，当前不自动跟随；请检查来源访问权限');
  if(response.status===401||response.status===403)throw new Error('来源拒绝访问，可能需要登录、验证或存在地区限制');
