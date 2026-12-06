@@ -7,6 +7,7 @@ import {writeNfo} from './nfo.mjs';
 import {recognizeQuery,recognizeBatch,type QueryRecognition,type BatchPreview} from './query.mjs';
 import {searchProvider,searchSources,hydrateCandidate,enrichCandidate,transport,type Transport} from './providers.mjs';
 import {findActorPortraitJavWeb} from './jav-web.mjs';
+import {findGfriendsPortrait} from './gfriends.mjs';
 import {object,string,list,kind,provider,fields,revision,defaultScraperPreferences,type Json,type Store,type Task,type RecordItem,type Credentials,type Snapshot,type Candidate,type ProviderStatus,type ImageResult} from './contracts.mjs';
 
 const owner='avhub-cinema-scraper-v1' as const;
@@ -55,7 +56,7 @@ export class ScraperEngine{
  private updateTask(id:string,patch:Partial<Task>,log:string){this.commit({...this.state,tasks:this.state.tasks.map(task=>task.id===id?{...task,...patch,updatedAt:new Date().toISOString(),logs:[...task.logs.slice(-19),log]}:task)});}
  snapshot():Snapshot{
   const secrets=this.credentials();
-  const providers:ProviderStatus[]=[{id:'local',label:'本地 NFO / JSON',status:'local',description:'仅明确选择文件；资料存入独立目录'},{id:'tmdb',label:'TMDB',status:secrets.tmdbToken?'configured':'credentials-required',description:'官方 API；已实现协议适配，实际连通性以请求结果为准'},{id:'dmm',label:'DMM / FANZA',status:secrets.dmmApiId&&secrets.dmmAffiliateId?'configured':'credentials-required',description:'官方 Affiliate API；受账号权限及地区限制'},...(['javdb','javbus','avbase','mgstage','fc2'] as const).map(id=>({id,label:id==='javdb'?'JavDB':id==='avbase'?'AVBase':id==='mgstage'?'MGStage':id==='fc2'?'FC2':'JavBus',status:'public-page' as const,description:'MDCz 页面解析适配；无需 API 凭证，可能需要登录或地区验证，实际可用性以任务结果为准'}))];
+  const providers:ProviderStatus[]=[{id:'local',label:'本地 NFO / JSON',status:'local',description:'仅明确选择文件；资料存入独立目录'},{id:'tmdb',label:'TMDB',status:secrets.tmdbToken?'configured':'credentials-required',description:'官方 API；已实现协议适配，实际连通性以请求结果为准'},{id:'dmm',label:'DMM / FANZA',status:secrets.dmmApiId&&secrets.dmmAffiliateId?'configured':'credentials-required',description:'官方 Affiliate API；受账号权限及地区限制'},...(['avbase','airav','javdb','javbus','mgstage','fc2'] as const).map(id=>({id,label:id==='javdb'?'JavDB':id==='avbase'?'AVBase':id==='airav'?'AirAV（中文）':id==='mgstage'?'MGStage':id==='fc2'?'FC2':'JavBus',status:'public-page' as const,description:id==='airav'?'中文标题、中文简介与剧照补充源；支持自动按字段补全':'MDCz 页面解析适配；无需 API 凭证，可能需要登录或地区验证，实际可用性以任务结果为准'}))];
   return structuredClone({storageError:this.storageError,records:this.state.records,tasks:this.state.tasks,providers,preferences:this.state.preferences??defaultScraperPreferences,cache:this.cache.stats(),credentialStorage:this.storage(),cookieConfigured:{javdb:Boolean(secrets.javdbCookie),javbus:Boolean(secrets.javbusCookie)}});
  }
  private enqueueMany(inputs:NewTask[]){
@@ -124,9 +125,9 @@ export class ScraperEngine{
   }
   if(this.storageError)throw new Error(this.storageError);
   if(op==='source-preferences'){
-   const javPriority=list(input.javPriority,5).map(provider);if(!javPriority.length||new Set(javPriority).size!==javPriority.length||javPriority.some(id=>!['dmm','javdb','javbus','avbase','mgstage'].includes(id))||!['first','all'].includes(String(input.mode)))throw new Error('来源排序或策略无效');
+   const javPriority=list(input.javPriority,6).map(provider);if(!javPriority.length||new Set(javPriority).size!==javPriority.length||javPriority.some(id=>!['dmm','javdb','javbus','avbase','mgstage','airav'].includes(id))||!['first','all'].includes(String(input.mode)))throw new Error('来源排序或策略无效');
    const currentAps=this.state.preferences?.actorPortraitSource??'auto';
-   const aps=input.actorPortraitSource===undefined?currentAps:(['auto','avbase','javbus','tmdb'].includes(String(input.actorPortraitSource))?String(input.actorPortraitSource) as 'auto'|'avbase'|'javbus'|'tmdb':(()=>{throw new Error('演员头像默认来源无效');})());
+   const aps=input.actorPortraitSource===undefined?currentAps:(['auto','gfriends','avbase','javbus','tmdb'].includes(String(input.actorPortraitSource))?String(input.actorPortraitSource) as 'auto'|'gfriends'|'avbase'|'javbus'|'tmdb':(()=>{throw new Error('演员头像默认来源无效');})());
    let mirrors=this.state.preferences?.mirrors??{};
    if(input.mirrors!==undefined){
     const rawMirrors=object(input.mirrors);
@@ -144,9 +145,9 @@ export class ScraperEngine{
   }
   if(op==='actor-portrait-source'){
    const raw=String(input.source??'auto');
-   if(!['auto','avbase','javbus','tmdb'].includes(raw))throw new Error('演员头像默认来源无效');
+   if(!['auto','gfriends','avbase','javbus','tmdb'].includes(raw))throw new Error('演员头像默认来源无效');
    const prev=this.state.preferences??defaultScraperPreferences;
-   this.commit({...this.state,preferences:{...prev,actorPortraitSource:raw as 'auto'|'avbase'|'javbus'|'tmdb'}});
+   this.commit({...this.state,preferences:{...prev,actorPortraitSource:raw as 'auto'|'gfriends'|'avbase'|'javbus'|'tmdb'}});
    return this.snapshot();
   }
   if(op==='fetch-actor-portrait'){
@@ -154,7 +155,7 @@ export class ScraperEngine{
    if(!name)throw new Error('演员姓名不能为空');
    const aliases=Array.isArray(input.aliases)?input.aliases.filter((x):x is string=>typeof x==='string'&&x.trim().length>0).slice(0,10):[];
    const category=input.category==='general'?'general':'jav';
-   const requestedSource=typeof input.source==='string'&&['auto','avbase','javbus','tmdb'].includes(input.source)?input.source as 'auto'|'avbase'|'javbus'|'tmdb':(this.state.preferences?.actorPortraitSource??'auto');
+   const requestedSource=typeof input.source==='string'&&['auto','gfriends','avbase','javbus','tmdb'].includes(input.source)?input.source as 'auto'|'gfriends'|'avbase'|'javbus'|'tmdb':(this.state.preferences?.actorPortraitSource??'auto');
    const names=[name,...aliases].map(s=>s.trim()).filter(Boolean);
    const nameSet=new Set(names.map(s=>s.toLowerCase()));
    const findInRecords=(preferredProvider?:string)=>{
@@ -179,12 +180,26 @@ export class ScraperEngine{
      return {dataUrl:this.cache.read(cachedHit.url),provider:cachedHit.provider,url:cachedHit.url};
     }catch{}
    }
-   const order:('avbase'|'javbus'|'tmdb')[]=requestedSource==='auto'?(category==='general'?['tmdb','avbase','javbus']:['avbase','javbus','tmdb']):[requestedSource];
+   const order:('gfriends'|'avbase'|'javbus'|'tmdb')[]=requestedSource==='auto'?(category==='general'?['tmdb','gfriends','avbase','javbus']:['gfriends','avbase','javbus','tmdb']):[requestedSource];
    const attempts:string[]=[];
    const controller=new AbortController();
    for(const src of order){
     let srcError='';
     let srcConnected=false;
+    if(src==='gfriends'){
+     try{
+      const portraitUrl=await findGfriendsPortrait(names,this.directory,controller.signal,this.request);
+      srcConnected=true;
+      if(portraitUrl){
+       if(!this.cache.has(portraitUrl))await this.cache.download(portraitUrl,controller.signal);
+       return {dataUrl:this.cache.read(portraitUrl),provider:'gfriends',url:portraitUrl};
+      }
+     }catch(err){
+      srcError=err instanceof Error?err.message:'请求失败';
+     }
+     attempts.push(`GFRIENDS: ${srcError||(srcConnected?'已连接，未找到匹配头像':'未找到匹配头像')}`);
+     continue;
+    }
     for(const qName of names.slice(0,2)){
      try{
       let portraitUrl='';

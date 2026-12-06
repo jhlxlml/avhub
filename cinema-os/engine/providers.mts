@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {object,list,string,type Candidate,type Credentials,type MediaKind,type Json,type Asset,type ProviderId,type SearchProvider,type ScraperPreferences,type SourceAttempt} from './contracts.mjs';
 import {recognizeQuery} from './query.mjs';
 import {searchJavWeb,hydrateJavWeb} from './jav-web.mjs';
+import {searchAirav,hydrateAirav} from './mdcz-airav.mjs';
 import {translateGoogle} from './mdcz-google.mjs';
 
 export type Transport=(url:URL,options:RequestInit,maximum:number)=>Promise<{status:number;headers:Headers;bytes:Uint8Array}>;
@@ -80,6 +81,11 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  if(recognized.kind==='fc2'&&id!=='fc2'&&id!=='javdb')throw new Error('FC2 编号仅发送到 FC2 或 JavDB 来源，不转交其他供应商');
  if(id==='fc2'&&recognized.kind!=='fc2')throw new Error('FC2 来源需要明确的 FC2-PPV 编号');
  query=recognized.query;
+ if(id==='airav'){
+  if(mediaType!=='jav')throw new Error('AirAV 仅用于 JAV');
+  if(recognized.kind==='dmm-id')throw new Error('DMM 内容 ID 不能作为 AirAV 查询，请使用番号或片名');
+  return searchAirav(query,signal,request);
+ }
  if(id==='javbus'||id==='javdb'||id==='avbase'||id==='mgstage'||id==='fc2'){
   if(mediaType!=='jav')throw new Error('JavBus / JavDB / AVBase / MGStage 仅用于 JAV');
   if(recognized.kind==='dmm-id')throw new Error('DMM 内容 ID 不能作为 JavBus / JavDB / AVBase / MGStage 查询，请使用番号或片名');
@@ -115,9 +121,42 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  });
 }
 
+export function mergeMissingFields(primary:Candidate,supplement:Candidate):Candidate{
+ const mergedFields:Record<string,Json>={...primary.fields};
+ const origins:Record<string,string>={...(primary.fieldOrigins??{})};
+ const fillIfEmpty=(key:string)=>{
+  const cur=mergedFields[key];
+  const empty=cur===undefined||cur===null||(typeof cur==='string'&&!cur.trim())||(Array.isArray(cur)&&cur.length===0);
+  const val=supplement.fields[key];
+  const hasVal=val!==undefined&&val!==null&&(typeof val!=='string'||val.trim().length>0)&&(!Array.isArray(val)||val.length>0);
+  if(empty&&hasVal){
+   mergedFields[key]=val;
+   origins[key]=supplement.provider;
+  }
+ };
+ ['localizedTitle','localizedOverview','overview','releaseDate','maker','studio','genres','cast'].forEach(fillIfEmpty);
+ const existingUrls=new Set(primary.assets.map(a=>a.url));
+ const extraAssets=supplement.assets.filter(a=>a.role==='gallery'&&!existingUrls.has(a.url)).slice(0,6);
+ return {...primary,fields:mergedFields,fieldOrigins:origins,assets:[...primary.assets,...extraAssets]};
+}
+
 export async function hydrateCandidate(candidate:Candidate,credentials:Credentials,signal:AbortSignal,request:Transport=transport,preferences?:ScraperPreferences){
  if(candidate.hydrated)return candidate;
- if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase'||candidate.provider==='mgstage'||candidate.provider==='fc2')return hydrateJavWeb(candidate,signal,request,javWebOptions(candidate.provider,credentials,preferences));
+ if(candidate.provider==='airav'){
+  const full=await hydrateAirav(candidate.externalId,candidate.numberCheck?.query??candidate.externalId,signal,request);
+  return full?{...full,id:candidate.id}:{...candidate,hydrated:true};
+ }
+ if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase'||candidate.provider==='mgstage'||candidate.provider==='fc2'){
+  let hydrated=await hydrateJavWeb(candidate,signal,request,javWebOptions(candidate.provider,credentials,preferences));
+  const needsChinese=!(typeof hydrated.fields.localizedTitle==='string'&&hydrated.fields.localizedTitle.trim())||!(typeof hydrated.fields.overview==='string'&&hydrated.fields.overview.trim());
+  const airavEnabled=Boolean(preferences?.javPriority?.includes('airav'));
+  const num=typeof hydrated.fields.number==='string'?hydrated.fields.number.trim():'';
+  if(needsChinese&&airavEnabled&&num){
+   const sup=await hydrateAirav(num,num,signal,request).catch(()=>null);
+   if(sup)hydrated=mergeMissingFields(hydrated,sup);
+  }
+  return hydrated;
+ }
  if(candidate.provider!=='tmdb')throw new Error('来源不支持详情请求');
  const candidates=await searchProvider('tmdb',candidate.identity,candidate.mediaType,credentials,signal,request,preferences);
  return {...candidates[0],id:candidate.id};

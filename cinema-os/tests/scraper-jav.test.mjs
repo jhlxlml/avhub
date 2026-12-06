@@ -9,6 +9,7 @@ import {writeNfo} from '../../build/cinema-os/scraper-engine/nfo.mjs';
 import {parseBackup} from '../../build/cinema-os/scraper-engine/backups.mjs';
 import {ScraperEngine} from '../../build/cinema-os/scraper-engine/engine.mjs';
 import {searchProvider,hydrateCandidate} from '../../build/cinema-os/scraper-engine/providers.mjs';
+import {findGfriendsPortrait,isGfriendsImageUrl} from '../../build/cinema-os/scraper-engine/gfriends.mjs';
 import {recognizeBatch,compareCandidateNumber} from '../../build/cinema-os/scraper-engine/query.mjs';
 
 const credentials={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
@@ -157,4 +158,48 @@ test('website requests refuse wrong type, DMM IDs, FC2 and foreign detail links 
   assert.equal(recognizeBatch(['cid:fixture'],'jav',provider)[0].status,'blocked');
  }
  const [candidate]=await searchProvider('javdb','DEMO-00123','jav',credentials,signal(),async()=>response(dbSearch));await assert.rejects(()=>hydrateCandidate({...candidate,externalId:'../search?q=private'},credentials,signal(),request),/详情地址/);assert.equal(calls,0);
+});
+
+test('Gfriends portrait lookup parses Filetree.json, matches aliases, and caches index locally',async()=>{
+ mkdirSync('build/cinema-os',{recursive:true});
+ const dir=mkdtempSync(path.resolve('build/cinema-os/gfriends-test-'));
+ const filetree=JSON.stringify({Content:{'9-Studio':{'虚构演员.jpg':'AI-Fix-虚构演员.jpg?t=12345'}}});
+ let calls=0;
+ const req=async(url)=>{calls++;assert.equal(url.hostname,'raw.githubusercontent.com');return {status:200,headers:new Headers({'content-type':'application/json'}),bytes:Buffer.from(filetree)};};
+ const url1=await findGfriendsPortrait(['未知别名','虚构演员'],dir,signal(),req);
+ assert.ok(url1.startsWith('https://raw.githubusercontent.com/gfriends/gfriends/master/Content/9-Studio/'));
+ assert.equal(isGfriendsImageUrl(new URL(url1)),true);
+ const url2=await findGfriendsPortrait(['虚构演员'],dir,signal(),req);
+ assert.equal(url2,url1);
+ assert.equal(calls,1);
+});
+
+test('AirAV JSON adapter parses Chinese title, overview, actors, tags and assets',async()=>{
+ const jsonResp=(obj,status=200)=>({status,headers:new Headers({'content-type':'application/json'}),bytes:Buffer.from(JSON.stringify(obj))});
+ const airavItem={barcode:'DEMO-00123',name:'中文标题样例',description:'这是一段中文剧情简介。',publish_date:'2024-05-01',actors:[{name:'虚构演员'}],tags:[{name:'剧情'},{name:'高清'}],factories:[{name:'虚构片商'}],img_url:'https://wiki-img.airav.wiki/cover/demo.jpg',images:['https://wiki-img.airav.wiki/sample/1.jpg','http://evil.invalid/bad.jpg']};
+ const list=await searchProvider('airav','DEMO-00123','jav',credentials,signal(),async()=>jsonResp({result:[airavItem]}));
+ assert.equal(list.length,1);
+ assert.equal(list[0].identity,'airav:DEMO-00123');
+ assert.equal(list[0].fields.title,'中文标题样例');
+ assert.equal(list[0].fields.localizedTitle,'中文标题样例');
+ assert.equal(list[0].fields.overview,'这是一段中文剧情简介。');
+ assert.deepEqual(list[0].fields.genres,['剧情','高清']);
+ assert.equal(list[0].fields.cast[0].name,'虚构演员');
+ assert.deepEqual(list[0].assets.map(a=>a.role),['cover','gallery']);
+});
+
+test('hydrateCandidate auto-supplements missing localizedTitle and overview from AirAV without overwriting primary fields',async()=>{
+ const jsonResp=(obj)=>({status:200,headers:new Headers({'content-type':'application/json'}),bytes:Buffer.from(JSON.stringify(obj))});
+ const airavDetail={result:{barcode:'DEMO-00123',name:'中文补全标题',description:'来自 AirAV 的中文简介',actors:[{name:'补充演员'}],tags:[{name:'中文标签'}]}};
+ const request=async(url)=>{
+  if(url.hostname==='www.airav.wiki')return jsonResp(airavDetail);
+  return response(url.pathname==='/search'?dbSearch:dbDetail);
+ };
+ const [candidate]=await searchProvider('javdb','DEMO-00123','jav',credentials,signal(),request);
+ const merged=await hydrateCandidate(candidate,credentials,signal(),request,{javPriority:['avbase','airav','javdb'],mode:'first'});
+ assert.equal(merged.fields.title,'虚构资料甲 & 原名');
+ assert.equal(merged.fields.localizedTitle,'中文补全标题');
+ assert.equal(merged.fields.overview,'来自 AirAV 的中文简介');
+ assert.deepEqual(merged.fields.genres,['剧情']);
+ assert.equal(merged.fields.cast[0].name,'虚构演员');
 });

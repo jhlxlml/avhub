@@ -18,7 +18,7 @@ export function parseBackup(value:unknown){
  });
  if(new Set(records.map(record=>record.id)).size!==records.length)throw new Error('备份包含重复资料 ID');
  let preferences:ScraperPreferences|undefined;
- if(input.preferences){const value=object(input.preferences),javPriority=list(value.javPriority,5).map(provider);if(!javPriority.length||new Set(javPriority).size!==javPriority.length||javPriority.some(id=>!['dmm','javdb','javbus','avbase','mgstage'].includes(id))||!['first','all'].includes(String(value.mode)))throw new Error('备份来源设置无效');const aps=typeof value.actorPortraitSource==='string'&&['auto','avbase','javbus','tmdb'].includes(value.actorPortraitSource)?value.actorPortraitSource as 'auto'|'avbase'|'javbus'|'tmdb':'auto';preferences={javPriority,mode:value.mode as 'first'|'all',actorPortraitSource:aps};}
+ if(input.preferences){const value=object(input.preferences),javPriority=list(value.javPriority,6).map(provider);if(!javPriority.length||new Set(javPriority).size!==javPriority.length||javPriority.some(id=>!['dmm','javdb','javbus','avbase','mgstage','airav'].includes(id))||!['first','all'].includes(String(value.mode)))throw new Error('备份来源设置无效');const aps=typeof value.actorPortraitSource==='string'&&['auto','gfriends','avbase','javbus','tmdb'].includes(value.actorPortraitSource)?value.actorPortraitSource as 'auto'|'gfriends'|'avbase'|'javbus'|'tmdb':'auto';preferences={javPriority,mode:value.mode as 'first'|'all',actorPortraitSource:aps};}
  return {records,preferences};
 }
 

@@ -17,6 +17,7 @@ const ALLOWED_HOSTS=[
  'www.mgstage.com','adult.contents.fc2.com','translate.googleapis.com','image.tmdb.org',
  'pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','c0.jdbstatic.com',
  'pics.javbus.com','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com',
+ 'raw.githubusercontent.com','www.airav.wiki','wiki-img.airav.wiki','img.airav.wiki','cdn.airav.wiki',
 ];
 
 const TEST_URLS:Record<string,string>={
@@ -25,6 +26,7 @@ const TEST_URLS:Record<string,string>={
  javdb:'https://javdb.com/',
  javbus:'https://www.javbus.com/',
  avbase:'https://www.avbase.net/',
+ airav:'https://www.airav.wiki/',
  mgstage:'https://www.mgstage.com/',
  fc2:'https://adult.contents.fc2.com/',
 };
@@ -126,7 +128,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     }
     const mirrors=engine?.snapshot().preferences?.mirrors;
     const mirrorHosts=[mirrors?.javdb,mirrors?.javbus].filter((h):h is string=>typeof h==='string'&&h.length>0);
-    callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
+    callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||url.hostname.endsWith('.airav.wiki')||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
    });
    networkSession.webRequest.onBeforeSendHeaders((details,callback)=>{
     const headers={...details.requestHeaders};
