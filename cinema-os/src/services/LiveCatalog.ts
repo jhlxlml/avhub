@@ -362,6 +362,18 @@ export async function getLivePlaybackState(mediaId:number,signal?:AbortSignal):P
 export async function patchLivePlaybackState(mediaId:number,source:string,changes:{audio?:number|null;subtitle?:string|null;delay?:number}){
  return object(await mutateLive('PATCH',`/api/media/${mediaId}/playback-state`,{source,changes}));
 }
+const hoverPreviewCache=new Map<number,string[]>();
+export async function fetchLiveHoverPreview(mediaId:number,signal:AbortSignal):Promise<string[]>{
+ const cached=hoverPreviewCache.get(mediaId);
+ if(cached)return cached;
+ const raw=object(await readLive(`/api/media/${mediaId}/hover-preview`,signal));
+ const frames=Array.isArray(raw.frames)?raw.frames.filter((x):x is string=>typeof x==='string'&&x.startsWith('data:image/')):[];
+ if(frames.length){
+  if(hoverPreviewCache.size>80){const oldest=hoverPreviewCache.keys().next().value;if(oldest!==undefined)hoverPreviewCache.delete(oldest);}
+  hoverPreviewCache.set(mediaId,frames);
+ }
+ return frames;
+}
 export type LiveCoverCandidate={seconds:number;label:string;dataUrl:string};
 export async function fetchLiveCoverCandidates(mediaId:number,at?:number,signal?:AbortSignal):Promise<{duration:number;frames:LiveCoverCandidate[]}>{
  const qs=typeof at==='number'&&Number.isFinite(at)&&at>=0?`?at=${encodeURIComponent(String(Number(at.toFixed(2))))}`:'';

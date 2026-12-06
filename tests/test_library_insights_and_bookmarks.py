@@ -91,6 +91,38 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
             m.delete_bookmark(1, bm['id'])
             self.assertFalse(Path(res1.path).exists())
 
+    def test_hover_preview_caches_frames_and_invalidates_on_source_change(self):
+        from pathlib import Path
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / 'movie.mp4'
+            sample.write_bytes(b'original-video-bytes')
+            with m.connection() as db:
+                db.execute('UPDATE media SET path=?, duration=120.0 WHERE id=1', (str(sample),))
+            fake_jpeg = b'\xff\xd8\xff\xe0HOVERJPEG\xff\xd9'
+            calls = []
+
+            def fake_scan(cmd, timeout, cancel):
+                calls.append(cmd)
+                return (0, fake_jpeg, b'')
+
+            with mock.patch.object(m, 'scan_process', side_effect=fake_scan):
+                first = m.hover_preview(1)
+                second = m.hover_preview(1)
+            self.assertEqual(len(first['frames']), 5)
+            self.assertEqual(first['frames'], second['frames'])
+            self.assertEqual(len(calls), 5)
+
+            sample.write_bytes(b'modified-video-bytes-longer')
+            with mock.patch.object(m, 'scan_process', side_effect=fake_scan):
+                third = m.hover_preview(1)
+            self.assertEqual(len(third['frames']), 5)
+            self.assertEqual(len(calls), 10)
+            cache_files = list((m.DATA / 'hover-previews').glob('hp_1_*.json'))
+            self.assertEqual(len(cache_files), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

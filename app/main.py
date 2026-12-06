@@ -2626,6 +2626,66 @@ def cover_candidates(media_id: int, at: float | None = None):
     return {'duration': round(duration, 2), 'frames': frames}
 
 
+@app.get('/api/media/{media_id}/hover-preview')
+def hover_preview(media_id: int):
+    import base64
+    from concurrent.futures import ThreadPoolExecutor
+    with read_connection() as db:
+        row = db.execute('SELECT path, duration, missing FROM media WHERE id=?', (media_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, '视频不存在')
+    source_path = Path(row['path']) if row['path'] else None
+    if row['missing'] or not source_path or not source_path.is_file():
+        raise HTTPException(404, '原视频文件不可用')
+    st = source_path.stat()
+    digest = hashlib.sha1(f'{media_id}:{st.st_size}:{st.st_mtime_ns}'.encode('utf-8')).hexdigest()[:16]
+    cache_dir = DATA / 'hover-previews'
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_file = cache_dir / f'hp_{media_id}_{digest}.json'
+    if cache_file.is_file():
+        try:
+            cached = json.loads(cache_file.read_text(encoding='utf-8'))
+            if isinstance(cached, dict) and isinstance(cached.get('frames'), list) and cached['frames']:
+                return {'frames': cached['frames']}
+        except Exception:
+            cache_file.unlink(missing_ok=True)
+    duration = max(0.0, float(row['duration'] or 0.0))
+    if duration > 1.0:
+        ratios = (0.12, 0.28, 0.48, 0.68, 0.84)
+        points = [round(min(duration * r, max(0.0, duration - 0.1)), 2) for r in ratios]
+    else:
+        points = [0.0]
+    ffmpeg = executable('ffmpeg')
+    source = str(source_path)
+
+    def grab(sec: float):
+        cmd = [
+            ffmpeg, '-v', 'error', '-nostdin', '-ss', f'{sec:.2f}', '-i', source,
+            '-frames:v', '1', '-vf', "scale='min(400,iw)':-2", '-q:v', '6',
+            '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1',
+        ]
+        code, out, _ = scan_process(cmd, 10, None)
+        if code != 0 or not out or not out.startswith(b'\xff\xd8'):
+            return None
+        return 'data:image/jpeg;base64,' + base64.b64encode(out).decode('ascii')
+
+    with ThreadPoolExecutor(max_workers=min(3, len(points))) as pool:
+        frames = [item for item in pool.map(grab, points) if item]
+    if frames:
+        tmp_file = cache_dir / f'.tmp_hp_{media_id}_{digest}_{os.getpid()}.json'
+        tmp_file.write_text(json.dumps({'frames': frames}), encoding='utf-8')
+        os.replace(tmp_file, cache_file)
+        for stale in cache_dir.glob(f'hp_{media_id}_*.json'):
+            if stale != cache_file:
+                stale.unlink(missing_ok=True)
+        existing = list(cache_dir.glob('hp_*.json'))
+        if len(existing) > 500:
+            existing.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0.0)
+            for old in existing[:-500]:
+                old.unlink(missing_ok=True)
+    return {'frames': frames}
+
+
 @app.put('/api/media/{media_id}/cover')
 async def upload_cover(media_id:int,request:Request):
     return await covers.upload(request,DATA,media_id,connection,executable('ffmpeg'),executable('ffprobe'),scan_process,row_dict)

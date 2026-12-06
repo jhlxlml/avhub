@@ -21,6 +21,7 @@ type LiveTabId=(typeof liveTabs)[number]['id'];
 const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:string}[]=[
  {tab:'外观与首页',title:'界面主题',desc:'8 款深色影院与浅色美术馆主题',keywords:'主题 皮肤 暗黑 亮色 深色 浅色 外观 配色 石墨 温暖 纸色 午夜 星海 胶片 琥珀 霓虹 极光 绯红 樱雾 晨光 晴空 蔚蓝'},
  {tab:'外观与首页',title:'减少动画',desc:'同步尊重系统 prefers-reduced-motion',keywords:'动画 动效 过渡 性能 减少'},
+ {tab:'外观与首页',title:'卡片悬停多帧预览',desc:'鼠标悬停媒体卡片时自动轮播关键帧预览（基于自有缓存）',keywords:'悬停 预览 多帧 缩略图 卡片 轮播 缓存'},
  {tab:'外观与首页',title:'JAV 隐私展示',desc:'即时隐藏标题番号并模糊封面',keywords:'隐私 模糊 封面 番号 隐藏'},
  {tab:'外观与首页',title:'启动时自动增量扫描',desc:'打开应用时静默扫描已绑定目录，自动入库新增与变更文件',keywords:'启动 自动 扫描 刷新 增量 目录 同步'},
  {tab:'外观与首页',title:'首页精选轮播',desc:'自动切换、切换间隔、淡入叠化与悬停暂停',keywords:'首页 轮播 精选 切换 间隔 淡入 过渡 悬停 聚焦 固定'},
@@ -86,6 +87,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  const [diagnostics,setDiagnostics]=useState<Record<string,unknown>|null>(null);
  const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;autoNext:boolean;queueScope:'directory'|'series';mpvSeekPolicy:'exact'|'fast'|'smart';subtitleSize:22|26|30|34|38;subtitleColor:'#ffffff'|'#ffe38a'|'#9de7ff';subtitleBg:number;screenshotDir:string;screenshotEffective:string;loaded:boolean}>({mouseSeekSeconds:5,autoNext:true,queueScope:'directory',mpvSeekPolicy:'fast',subtitleSize:30,subtitleColor:'#ffffff',subtitleBg:0.65,screenshotDir:'',screenshotEffective:'',loaded:false});
  const [panelTick,setPanelTick]=useState(0);
+ const [hoverPreview,setHoverPreview]=useState(()=>{try{return localStorage.getItem('cinema-os-hover-preview')!=='false';}catch{return true;}});
 
  useEffect(()=>{
   const valid=liveMode?(liveIds as readonly string[]):previewGroups;
@@ -202,6 +204,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
         </button>)}
        </div>
        <div className="setting-row"><div><h3>减少动画</h3><p>同步尊重系统 prefers-reduced-motion</p></div><input aria-label="减少动画" type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/></div>
+       <div className="setting-row"><div><h3>卡片悬停多帧预览</h3><p>悬停媒体卡片 0.4 秒后自动轮播关键帧预览，减弱动画或隐私模式下自动停用</p></div><input aria-label="卡片悬停多帧预览" type="checkbox" checked={hoverPreview} onChange={e=>{const next=e.target.checked;setHoverPreview(next);try{localStorage.setItem('cinema-os-hover-preview',next?'true':'false');}catch{}document.documentElement.dataset.hoverPreview=next?'true':'false';}}/></div>
        <div className="setting-row"><div><h3>JAV 隐私展示</h3><p>即时隐藏标题番号并模糊封面</p></div><input aria-label="JAV 隐私展示" type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/></div>
        {setAutoScanOnStart&&<div className="setting-row"><div><h3>启动时自动增量扫描</h3><p>打开应用时静默扫描已绑定目录，自动入库新增与变更文件</p></div><input aria-label="启动时自动增量扫描" type="checkbox" checked={autoScanOnStart} onChange={e=>setAutoScanOnStart(e.target.checked)}/></div>}
       </div>

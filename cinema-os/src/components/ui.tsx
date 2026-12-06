@@ -2,7 +2,11 @@ import {memo,useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttri
 import {X,ArrowUpRight,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
 import {openContextMenu} from './ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
+import {fetchLiveHoverPreview} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
+if(typeof document!=='undefined'&&typeof localStorage!=='undefined'){
+ try{document.documentElement.dataset.hoverPreview=localStorage.getItem('cinema-os-hover-preview')==='false'?'false':'true';}catch{}
+}
 export function Button({children,className='',title,...props}:ButtonHTMLAttributes<HTMLButtonElement>){return <button className={`button ${className}`} title={title??props['aria-label']} {...props}>{children}</button>;}
 export function MoreMenu({label='更多操作',items,compact=false}:{label?:string;items:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];compact?:boolean}){
  const id=useId(),popover=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),[open,setOpen]=useState(false);
@@ -61,6 +65,39 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
  const liveBadge=live?'':(media.dataOrigin==='snapshot'?'只读快照':media.mediaType==='jav'?'JAV · 合成':media.technical.resolution.startsWith('3840')?'4K · 合成':'PREVIEW');
  const remainSec=live&&media.progress>0&&!media.watched&&media.nativeData?.durationSeconds?Math.max(0,media.nativeData.durationSeconds-(media.nativeData.progressSeconds||0)):0;
  const remainLabel=remainSec>=60?`剩 ${Math.ceil(remainSec/60)} 分钟`:remainSec>0?`剩 ${Math.ceil(remainSec)} 秒`:'';
+ const [previewFrames,setPreviewFrames]=useState<string[]>([]),[previewIdx,setPreviewIdx]=useState(0);
+ const hoverTimerRef=useRef<number|null>(null),cycleTimerRef=useRef<number|null>(null),hoverAbortRef=useRef<AbortController|null>(null);
+ const stopPreview=()=>{
+  if(hoverTimerRef.current!==null){window.clearTimeout(hoverTimerRef.current);hoverTimerRef.current=null;}
+  if(cycleTimerRef.current!==null){window.clearInterval(cycleTimerRef.current);cycleTimerRef.current=null;}
+  if(hoverAbortRef.current){hoverAbortRef.current.abort();hoverAbortRef.current=null;}
+  setPreviewFrames([]);setPreviewIdx(0);
+ };
+ useEffect(()=>stopPreview,[media.id,hidden,selectMode]);
+ const startPreview=()=>{
+  const mediaId=media.nativeData?.mediaId;
+  if(!live||!mediaId||media.fileState==='missing'||hidden||selectMode)return;
+  if(typeof document!=='undefined'&&(document.documentElement.dataset.reduced==='true'||document.documentElement.dataset.hoverPreview==='false'))return;
+  if(hoverTimerRef.current!==null||hoverAbortRef.current||previewFrames.length)return;
+  hoverTimerRef.current=window.setTimeout(()=>{
+   hoverTimerRef.current=null;
+   const controller=new AbortController();
+   hoverAbortRef.current=controller;
+   void fetchLiveHoverPreview(mediaId,controller.signal).then(frames=>{
+    if(controller.signal.aborted||!frames.length)return;
+    setPreviewFrames(frames);
+    setPreviewIdx(0);
+    if(frames.length>1){
+     cycleTimerRef.current=window.setInterval(()=>{
+      setPreviewIdx(idx=>(idx+1)%frames.length);
+     },900);
+    }
+   }).catch(()=>{}).finally(()=>{
+    if(hoverAbortRef.current===controller)hoverAbortRef.current=null;
+   });
+  },420);
+ };
+ const activePreviewSrc=previewFrames.length>0?previewFrames[previewIdx%previewFrames.length]:'';
  return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onContextMenu={e=>{
   if(selectMode)return;
   const items=[
@@ -74,8 +111,10 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
   ];
   openContextMenu(e,items);
  }}>
-  <div className="poster"><button className="poster-link" onClick={e=>{if(selectMode&&onSelect)onSelect(e.shiftKey);else onOpen();}} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
+  <div className="poster" onMouseEnter={startPreview} onMouseLeave={stopPreview}><button className="poster-link" onClick={e=>{if(selectMode&&onSelect)onSelect(e.shiftKey);else onOpen();}} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
    {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
+   {activePreviewSrc&&!hidden&&<img className="poster-preview-frame" src={activePreviewSrc} alt="" aria-hidden="true" decoding="async"/>}
+   {previewFrames.length>1&&!hidden&&<div className="poster-preview-bars" aria-hidden="true">{previewFrames.map((_,i)=><span key={i} className={i===previewIdx?'is-active':''}/>)}</div>}
    {liveBadge&&<div className="poster-type">{liveBadge}</div>}
    {live&&media.watched&&<span className="poster-watched" title="已看完"><Check size={11} strokeWidth={2.6}/>已看</span>}
    {!live&&<span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span>}
