@@ -1407,13 +1407,31 @@ def _build_nfo_xml(row: dict, actors: list[str]) -> str:
 
 
 @app.get('/api/export/nfo')
-def export_nfo_archive(only_matched: bool = False):
+def export_nfo_archive(only_matched: bool = False, media_ids: str = ''):
     import io
     import zipfile
 
+    id_list: list[int] = []
+    if media_ids.strip():
+        for part in media_ids.split(','):
+            part = part.strip()
+            if part.isdigit() and int(part) > 0:
+                id_list.append(int(part))
+        id_list = list(dict.fromkeys(id_list))[:500]
+        if not id_list:
+            raise HTTPException(400, '媒体 ID 参数无效')
+
     with read_connection() as db:
         roots = {int(r['id']): Path(r['path']) for r in db.execute('SELECT id, path FROM roots').fetchall()}
-        where = "m.missing = 0 AND c.metadata_status = 'matched'" if only_matched else 'm.missing = 0'
+        clauses = ['m.missing = 0']
+        params: list[int] = []
+        if only_matched:
+            clauses.append("c.metadata_status = 'matched'")
+        if id_list:
+            placeholders = ','.join('?' for _ in id_list)
+            clauses.append(f'm.id IN ({placeholders})')
+            params.extend(id_list)
+        where = ' AND '.join(clauses)
         rows = db.execute(
             f'''SELECT m.id, m.path, m.root_id, m.name, m.title, m.kind, m.season, m.episode,
                        m.duration, m.width, m.height, m.video_codec, m.rating, m.tags,
@@ -1422,7 +1440,8 @@ def export_nfo_archive(only_matched: bool = False):
                 FROM media m
                 LEFT JOIN media_catalog_meta c ON c.media_id = m.id
                 WHERE {where}
-                ORDER BY m.id ASC'''
+                ORDER BY m.id ASC''',
+            params,
         ).fetchall()
         actor_rows = db.execute(
             'SELECT ma.media_id, a.name FROM media_actors ma JOIN actors a ON a.id = ma.actor_id ORDER BY ma.media_id ASC, ma.position ASC'
@@ -2391,6 +2410,23 @@ def add_actor_alias(actor_id: int, body: ActorAliasInput):
             aliases.append(clean)
         db.execute('UPDATE actors SET aliases_json=?, updated_at=? WHERE id=?', (json.dumps(aliases, ensure_ascii=False), time.time(), actor_id))
         return {'id': actor_id, 'aliases': aliases}
+
+
+class ActorUpdateInput(BaseModel):
+    biography: str | None = Field(default=None, max_length=4000)
+    category: str | None = Field(default=None, pattern=r'^(jav|general)$')
+
+
+@app.patch('/api/catalog/actors/{actor_id}')
+def update_actor(actor_id: int, body: ActorUpdateInput):
+    with connection() as db:
+        row = db.execute('SELECT id, biography, category FROM actors WHERE id=?', (actor_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, '演员不存在')
+        next_bio = row['biography'] if body.biography is None else body.biography.strip()
+        next_cat = row['category'] if body.category is None else body.category
+        db.execute('UPDATE actors SET biography=?, category=?, updated_at=? WHERE id=?', (next_bio, next_cat, time.time(), actor_id))
+    return {'id': actor_id, 'biography': next_bio, 'category': next_cat}
 
 
 @app.get('/api/library/stats')

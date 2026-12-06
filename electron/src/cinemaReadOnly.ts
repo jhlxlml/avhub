@@ -130,6 +130,13 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&/^\/api\/catalog\/actors\/[1-9]\d*\/aliases$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.alias!=='string'||!body.alias.trim()||body.alias.trim().length>60||Object.keys(body).length!==1)throw new Error('演员别名参数无效');
    payload=JSON.stringify({alias:body.alias.trim()});
+  }else if(method==='PATCH'&&/^\/api\/catalog\/actors\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body))throw new Error('演员资料参数无效');
+   const out:Record<string,unknown>={};
+   if('biography' in body){if(typeof body.biography!=='string'||body.biography.length>4000)throw new Error('演员简介参数无效');out.biography=body.biography;}
+   if('category' in body){if(body.category!=='jav'&&body.category!=='general')throw new Error('演员分类参数无效');out.category=body.category;}
+   if(!Object.keys(out).length)throw new Error('演员资料参数为空');
+   payload=JSON.stringify(out);
   }else if(method==='PUT'&&/^\/api\/catalog\/actors\/[1-9]\d*\/portrait$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.dataUrl!=='string'||Object.keys(body).length!==1)throw new Error('演员头像参数无效');
    const match=/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(body.dataUrl);
@@ -216,16 +223,26 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath};
  });
- ipcMain.handle('cinema:export-nfo',async(event,onlyMatched:unknown)=>{
+ ipcMain.handle('cinema:export-nfo',async(event,options:unknown)=>{
   trusted(event);
-  const matchedOnly=onlyMatched===true;
+  let matchedOnly=options===true;
+  let mediaIds:number[]=[];
+  if(options&&typeof options==='object'&&!Array.isArray(options)){
+   const opts=options as {onlyMatched?:unknown;mediaIds?:unknown};
+   matchedOnly=opts.onlyMatched===true;
+   if(Array.isArray(opts.mediaIds))mediaIds=opts.mediaIds.filter((n):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>0).slice(0,500);
+  }
   const save=await dialog.showSaveDialog(window,{
    title:'导出标准 .nfo 元数据包',
-   defaultPath:matchedOnly?'avhub-nfo-matched.zip':'avhub-nfo-all.zip',
+   defaultPath:mediaIds.length?`avhub-nfo-selected-${mediaIds.length}.zip`:matchedOnly?'avhub-nfo-matched.zip':'avhub-nfo-all.zip',
    filters:[{name:'Kodi / Jellyfin / Emby NFO 压缩包 (ZIP)',extensions:['zip']}],
   });
   if(save.canceled||!save.filePath)return {cancelled:true};
-  const response=await fetch(new URL(matchedOnly?'/api/export/nfo?only_matched=true':'/api/export/nfo',origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(120000)});
+  const params=new URLSearchParams();
+  if(matchedOnly)params.set('only_matched','true');
+  if(mediaIds.length)params.set('media_ids',mediaIds.join(','));
+  const qs=params.toString()?`?${params.toString()}`:'';
+  const response=await fetch(new URL(`/api/export/nfo${qs}`,origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(120000)});
   if(!response.ok)throw new Error(`导出 .nfo 失败（${response.status}）`);
   const count=Number(response.headers.get('x-avhub-export-count')??0)||0;
   const bytes=Buffer.from(await response.arrayBuffer());

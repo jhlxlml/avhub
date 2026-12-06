@@ -12,7 +12,7 @@ declare global {
    dataLocation?:()=>Promise<unknown>;
  setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
-   exportNfo?:(onlyMatched?:boolean)=>Promise<unknown>;
+   exportNfo?:(options?:boolean|{onlyMatched?:boolean;mediaIds?:number[]})=>Promise<unknown>;
    exportPlaylist?:(id:number,name:string,format?:'m3u8'|'json')=>Promise<unknown>;
    importPlaylist?:()=>Promise<unknown>;
    restoreBackup?:()=>Promise<unknown>;
@@ -268,6 +268,9 @@ export async function loadLiveGalleryImage(path:string,signal:AbortSignal){
 export async function addLiveActorAlias(actorId:number,alias:string){
  return object(await mutateLive('POST',`/api/catalog/actors/${actorId}/aliases`,{alias}));
 }
+export async function updateLiveActor(actorId:number,payload:{biography?:string;category?:'jav'|'general'}){
+ return object(await mutateLive('PATCH',`/api/catalog/actors/${actorId}`,payload));
+}
 export async function fetchLiveFacets(signal:AbortSignal):Promise<LiveFacets>{
  const raw=await readLive('/api/catalog/facets',signal);
  const arr=(v:unknown)=>Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];
@@ -436,10 +439,10 @@ export async function exportLiveBackup(full=false){
  if(!bridge?.exportBackup)throw new Error('备份导出桥接尚未就绪');
  return object(await bridge.exportBackup(full));
 }
-export async function exportLiveNfo(onlyMatched=false){
+export async function exportLiveNfo(options:boolean|{onlyMatched?:boolean;mediaIds?:number[]}=false){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.exportNfo)throw new Error('NFO 导出桥接尚未就绪');
- return object(await bridge.exportNfo(onlyMatched));
+ return object(await bridge.exportNfo(options));
 }
 export async function exportLivePlaylist(playlistId:number,name:string,format:'m3u8'|'json'='m3u8'){
  const bridge=window.cinemaReadOnly;

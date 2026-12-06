@@ -197,6 +197,18 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         self.assertEqual(imported_json['matched'], 2)
         self.assertEqual(imported_json['skipped'], 0)
 
+    def test_update_actor_bio_and_selected_nfo_export(self):
+        updated = m.update_actor(1, m.ActorUpdateInput(biography='实力派演员简介', category='general'))
+        self.assertEqual(updated['biography'], '实力派演员简介')
+        self.assertEqual(updated['category'], 'general')
+        with m.read_connection() as db:
+            row = db.execute('SELECT biography, category FROM actors WHERE id=1').fetchone()
+        self.assertEqual(row['biography'], '实力派演员简介')
+        self.assertEqual(row['category'], 'general')
+
+        selected_nfo = m.export_nfo_archive(only_matched=False, media_ids='2')
+        self.assertEqual(selected_nfo.headers.get('X-AVHub-Export-Count'), '1')
+
 
 if __name__ == '__main__':
     unittest.main()

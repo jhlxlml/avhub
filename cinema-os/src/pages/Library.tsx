@@ -350,7 +350,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    <Button disabled={!selection.length} onClick={()=>onBatch(selection,'edit')}><SquarePen size={15}/>编辑所选</Button>
    <Button disabled={!selection.length} onClick={()=>onBatch(selection,'playlist')}><Plus size={15}/>加入片单</Button>
    <Button className="danger" disabled={!selection.length} onClick={()=>onBatch(selection,'recycle')}><Trash2 size={15}/>移入回收站</Button>
-   {selection.length>0&&<MoreMenu label="所选媒体操作" items={[{label:'批量收藏',onSelect:()=>onBatch(selection,'favorite')},{label:'批量取消收藏',onSelect:()=>onBatch(selection,'unfavorite')},{label:'标为已看',onSelect:()=>onBatch(selection,'watched')},{label:'标为未看',onSelect:()=>onBatch(selection,'unwatched')},{label:'批量移除标签',onSelect:()=>onBatch(selection,'remove-tag')}]}/>}
+   {selection.length>0&&<MoreMenu label="所选媒体操作" items={[{label:'批量收藏',onSelect:()=>onBatch(selection,'favorite')},{label:'批量取消收藏',onSelect:()=>onBatch(selection,'unfavorite')},{label:'标为已看',onSelect:()=>onBatch(selection,'watched')},{label:'标为未看',onSelect:()=>onBatch(selection,'unwatched')},{label:'批量移除标签',onSelect:()=>onBatch(selection,'remove-tag')},{label:'批量设为 5 星',onSelect:()=>onBatch(selection,'rate-5')},{label:'批量设为 4 星',onSelect:()=>onBatch(selection,'rate-4')},{label:'批量设为 3 星',onSelect:()=>onBatch(selection,'rate-3')},{label:'批量清除评分',onSelect:()=>onBatch(selection,'rate-clear')},{label:'导出所选 .nfo (.zip)',onSelect:()=>onBatch(selection,'export-nfo')}]}/>}
   </div>
   <span className="bulk-sep" aria-hidden="true"/>
   <Button className="bulk-exit-btn" onClick={()=>{setSelectMode(false);update({selection:[]});}}><X size={15}/>退出批量</Button>
