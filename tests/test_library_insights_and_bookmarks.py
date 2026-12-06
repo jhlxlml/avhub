@@ -54,11 +54,42 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
     def test_bookmarks_crud_and_ordering(self):
         b2 = m.add_bookmark(1, m.BookmarkInput(position=600.0, label='高潮'))
         b1 = m.add_bookmark(1, m.BookmarkInput(position=95.5, label='开场'))
+        self.assertEqual(b1['thumb_url'], f'/bookmark-thumbs/1/{b1["id"]}')
         listed = m.list_bookmarks(1)['items']
         self.assertEqual([x['id'] for x in listed], [b1['id'], b2['id']])
         self.assertEqual(listed[0]['label'], '开场')
+        self.assertEqual(listed[0]['thumb_url'], f'/bookmark-thumbs/1/{b1["id"]}')
         m.delete_bookmark(1, b1['id'])
         self.assertEqual([x['id'] for x in m.list_bookmarks(1)['items']], [b2['id']])
+
+    def test_bookmark_thumbnail_caches_and_cleans_up_on_delete(self):
+        from pathlib import Path
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / 'clip.mp4'
+            sample.write_bytes(b'fake-video-content')
+            with m.connection() as db:
+                db.execute('UPDATE media SET path=? WHERE id=1', (str(sample),))
+            bm = m.add_bookmark(1, m.BookmarkInput(position=12.5, label='章节一'))
+            fake_jpeg = b'\xff\xd8\xff\xe0FAKEJPEG\xff\xd9'
+            calls = []
+
+            def fake_scan(cmd, timeout, cancel):
+                calls.append(cmd)
+                return (0, fake_jpeg, b'')
+
+            with mock.patch.object(m, 'scan_process', side_effect=fake_scan):
+                res1 = m.bookmark_thumbnail(1, bm['id'])
+                res2 = m.bookmark_thumbnail(1, bm['id'])
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(Path(res1.path), Path(res2.path))
+            self.assertTrue(Path(res1.path).is_file())
+            self.assertEqual(Path(res1.path).read_bytes(), fake_jpeg)
+
+            m.delete_bookmark(1, bm['id'])
+            self.assertFalse(Path(res1.path).exists())
 
 
 if __name__ == '__main__':

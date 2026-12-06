@@ -2483,6 +2483,21 @@ def rename_series(series_id:int,body:SeriesTitleInput):
     return {'id':series_id,'title':title}
 
 
+def _bookmark_thumb_dir() -> Path:
+    return DATA / 'bookmark-thumbs'
+
+
+def _purge_bookmark_thumbs(media_id: int, bookmark_id: int, keep: Path | None = None):
+    directory = _bookmark_thumb_dir()
+    if not directory.is_dir():
+        return
+    prefix = f'bm_{media_id}_{bookmark_id}_'
+    for candidate in directory.glob(f'{prefix}*.jpg'):
+        if keep and candidate == keep:
+            continue
+        candidate.unlink(missing_ok=True)
+
+
 @app.get('/api/media/{media_id}/bookmarks')
 def list_bookmarks(media_id: int):
     with read_connection() as db:
@@ -2492,7 +2507,7 @@ def list_bookmarks(media_id: int):
             'SELECT id, media_id, position, label, created_at FROM media_bookmarks WHERE media_id=? ORDER BY position ASC, id ASC',
             (media_id,),
         ).fetchall()
-    return {'items': [dict(r) for r in rows]}
+    return {'items': [{**dict(r), 'thumb_url': f'/bookmark-thumbs/{media_id}/{r["id"]}'} for r in rows]}
 
 
 class BookmarkInput(BaseModel):
@@ -2518,7 +2533,7 @@ def add_bookmark(media_id: int, body: BookmarkInput):
             (media_id, pos, clean_label, now),
         )
         bm_id = cursor.lastrowid
-    return {'id': bm_id, 'media_id': media_id, 'position': pos, 'label': clean_label, 'created_at': now}
+    return {'id': bm_id, 'media_id': media_id, 'position': pos, 'label': clean_label, 'created_at': now, 'thumb_url': f'/bookmark-thumbs/{media_id}/{bm_id}'}
 
 
 @app.delete('/api/media/{media_id}/bookmarks/{bookmark_id}')
@@ -2527,7 +2542,49 @@ def delete_bookmark(media_id: int, bookmark_id: int):
         cursor = db.execute('DELETE FROM media_bookmarks WHERE id=? AND media_id=?', (bookmark_id, media_id))
         if not cursor.rowcount:
             raise HTTPException(404, '书签不存在')
+    _purge_bookmark_thumbs(media_id, bookmark_id)
     return {'ok': True}
+
+
+@app.get('/bookmark-thumbs/{media_id}/{bookmark_id}')
+def bookmark_thumbnail(media_id: int, bookmark_id: int):
+    with read_connection() as db:
+        row = db.execute(
+            'SELECT b.position, m.path, m.duration, m.missing '
+            'FROM media_bookmarks b JOIN media m ON m.id = b.media_id '
+            'WHERE b.id=? AND b.media_id=?',
+            (bookmark_id, media_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, '书签不存在')
+    source_path = Path(row['path']) if row['path'] else None
+    if row['missing'] or not source_path or not source_path.is_file():
+        raise HTTPException(404, '原视频文件不可用')
+    st = source_path.stat()
+    duration = max(0.0, float(row['duration'] or 0.0))
+    pos = max(0.0, float(row['position'] or 0.0))
+    if duration > 0.2:
+        pos = min(pos, max(0.0, duration - 0.1))
+    digest = hashlib.sha1(f'{media_id}:{bookmark_id}:{pos:.2f}:{st.st_size}:{st.st_mtime_ns}'.encode('utf-8')).hexdigest()[:16]
+    cache_dir = _bookmark_thumb_dir()
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_file = cache_dir / f'bm_{media_id}_{bookmark_id}_{digest}.jpg'
+    if cache_file.is_file() and cache_file.stat().st_size > 0:
+        return FileResponse(cache_file, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=3600'})
+    ffmpeg = executable('ffmpeg')
+    cmd = [
+        ffmpeg, '-v', 'error', '-nostdin', '-ss', f'{pos:.2f}', '-i', str(source_path),
+        '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '4',
+        '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1',
+    ]
+    code, out, _ = scan_process(cmd, 12, None)
+    if code != 0 or not out or not out.startswith(b'\xff\xd8'):
+        raise HTTPException(404, '无法截取书签预览帧')
+    tmp_file = cache_dir / f'.tmp_{media_id}_{bookmark_id}_{digest}_{os.getpid()}.jpg'
+    tmp_file.write_bytes(out)
+    os.replace(tmp_file, cache_file)
+    _purge_bookmark_thumbs(media_id, bookmark_id, keep=cache_file)
+    return FileResponse(cache_file, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=3600'})
 
 
 @app.get('/api/media/{media_id}/cover-candidates')
