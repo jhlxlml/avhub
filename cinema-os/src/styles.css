@@ -8606,3 +8606,347 @@ progress {
     width: 100%;
   }
 }
+
+/* ==========================================================================
+   Unified Cinema OS Polish: Detail, Library List, Management & Settings
+   ========================================================================== */
+
+/* 1. Detail Page: Cast cards, Overview card, Specs & Disclosures */
+.detail-about-card {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg, 16px);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+}
+.detail-spec-pill {
+  border: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
+}
+.detail-cast-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 10px;
+}
+.actor-row.actor-card-chip {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  text-align: left;
+  min-width: 0;
+  transition: transform var(--motion-fast), background var(--motion-fast), box-shadow var(--motion-fast);
+}
+.actor-row.actor-card-chip:hover {
+  transform: translateY(-2px);
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent), 0 8px 20px rgba(0, 0, 0, 0.16);
+}
+.detail-cast-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 22%, var(--field)), color-mix(in srgb, var(--surface-raised) 85%, transparent));
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+}
+.detail-cast-avatar img,
+.detail-cast-avatar .actor-avatar-placeholder {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.detail-cast-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.detail-cast-info strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-cast-info small {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-cast-empty {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.detail-disclosure {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  padding: 10px 14px;
+}
+.detail-disclosure summary {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* 2. Library List View & Filter Drawer */
+.table-wrap {
+  border-radius: var(--radius-lg, 14px);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  overflow-x: auto;
+}
+.table-wrap table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table-wrap tbody tr {
+  transition: background var(--motion-fast);
+}
+.table-wrap tbody tr:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.table-media-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 240px;
+}
+.table-thumb-wrap {
+  position: relative;
+  width: 84px;
+  height: 48px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--text) 6%, var(--field));
+}
+.table-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  display: block;
+}
+.table-thumb-empty {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--field)), var(--surface));
+}
+.table-thumb-dur {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(8, 10, 14, 0.78);
+  color: #f4f6f8;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+.table-thumb-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.table-thumb-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.table-media-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.table-media-title {
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 440px;
+}
+.table-media-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.table-spec-tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.table-media-cast {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+.table-row-actions .button.is-fav-active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.sort-combo-pill {
+  border: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+}
+.sort-combo-pill .button {
+  border-left: 0 !important;
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text) 9%, transparent);
+}
+.filter-drawer {
+  border-left: 0;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.32), inset 1px 0 0 color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* 3. Management Center: Health Overview, Root Cards & Insights */
+.mgmt-health-card {
+  border: 0;
+  border-radius: 14px;
+  padding: 15px 18px;
+  gap: 6px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+.mgmt-health-card:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent), var(--shadow-md);
+}
+.mgmt-health-card.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent), var(--shadow-sm);
+}
+.mgmt-health-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mgmt-health-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+}
+.mgmt-health-card.is-active .mgmt-health-icon {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.mgmt-health-card.is-warn .mgmt-health-icon {
+  background: color-mix(in srgb, var(--rating) 16%, transparent);
+  color: var(--rating);
+}
+.root-card {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  padding: 16px 18px;
+}
+.root-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.root-card-icon.is-offline {
+  background: color-mix(in srgb, var(--rating) 16%, transparent);
+  color: var(--rating);
+}
+.root-card-perms .perm-toggle {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.root-card-perms .perm-toggle:has(input:checked) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.root-card-perms .perm-toggle.is-danger:has(input:checked) {
+  background: color-mix(in srgb, var(--danger, #e11d48) 14%, transparent);
+  color: var(--danger, #fb7185);
+}
+.insights-kpi {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+/* 4. Settings: Topbar Pill Nav, Grouped Cards & About Hero */
+.settings-pill-nav {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--field) 88%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+}
+.settings-pill-nav button.active {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent), var(--shadow-sm);
+}
+.settings-filter-box {
+  border: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+}
+.settings-filter-box:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 52%, transparent), 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.settings-card {
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+.settings-card > .setting-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+  transition: background var(--motion-fast);
+}
+.settings-card > .setting-row:hover {
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+.settings-about-hero {
+  border-radius: 16px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--surface)), color-mix(in srgb, var(--surface-raised) 86%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent), var(--shadow-sm);
+}
+.subtitle-cinema-stage {
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+}

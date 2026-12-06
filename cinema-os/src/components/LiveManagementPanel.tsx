@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight} from 'lucide-react';
+import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
 import {fetchLiveDuplicates,fetchLiveLibraryStats,fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
@@ -253,17 +253,17 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  return <section className="library-workspace">
   <div className="mgmt-health-strip" role="region" aria-label="媒体库健康概览">
    <button type="button" className={`mgmt-health-card ${tab==='roots'?'is-active':''}`} onClick={()=>setTab('roots')}>
-    <span className="mgmt-health-label">媒体目录</span>
+    <div className="mgmt-health-top"><span className="mgmt-health-label">媒体目录</span><span className="mgmt-health-icon"><Folder size={15}/></span></div>
     <strong className="mgmt-health-value">{onlineRootsCount} / {roots.length}</strong>
     <small>{roots.length===0?'尚未添加目录':onlineRootsCount===roots.length?'全部在线':'含离线目录'}</small>
    </button>
    <button type="button" className={`mgmt-health-card ${tab==='states'?'is-active':''} ${stateData.total>0?'is-warn':''}`} onClick={()=>setTab('states')}>
-    <span className="mgmt-health-label">异常文件状态</span>
+    <div className="mgmt-health-top"><span className="mgmt-health-label">异常文件状态</span><span className="mgmt-health-icon"><AlertTriangle size={15}/></span></div>
     <strong className="mgmt-health-value">{stateData.total}</strong>
     <small>{stateData.total>0?'点击核对或批量清理':'所有文件正常在位'}</small>
    </button>
    <button type="button" className={`mgmt-health-card ${tab==='recycle'?'is-active':''}`} onClick={()=>setTab('recycle')}>
-    <span className="mgmt-health-label">回收记录</span>
+    <div className="mgmt-health-top"><span className="mgmt-health-label">回收记录</span><span className="mgmt-health-icon"><Trash2 size={15}/></span></div>
     <strong className="mgmt-health-value">{recycleData.total}</strong>
     <small>{recycleData.total>0?'可查看恢复或清除':'回收记录为空'}</small>
    </button>
@@ -300,6 +300,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     return <article className="panel root-card" key={r.id}>
      <div className="root-card-header">
       <div className="root-card-title">
+       <span className={`root-card-icon ${online===false?'is-offline':''}`} aria-hidden="true"><Folder size={17}/></span>
        <strong title={r.path}>{r.path}</strong>
        {online!==null&&<Badge tone={online?'green':'amber'}>{online?'在线':'离线'}</Badge>}
       </div>
