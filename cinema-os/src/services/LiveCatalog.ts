@@ -268,7 +268,7 @@ export async function loadLiveGalleryImage(path:string,signal:AbortSignal){
 export async function addLiveActorAlias(actorId:number,alias:string){
  return object(await mutateLive('POST',`/api/catalog/actors/${actorId}/aliases`,{alias}));
 }
-export async function updateLiveActor(actorId:number,payload:{biography?:string;category?:'jav'|'general'}){
+export async function updateLiveActor(actorId:number,payload:{biography?:string;category?:'jav'|'general';aliases?:string[]}){
  return object(await mutateLive('PATCH',`/api/catalog/actors/${actorId}`,payload));
 }
 export async function fetchLiveFacets(signal:AbortSignal):Promise<LiveFacets>{

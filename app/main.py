@@ -2415,18 +2415,37 @@ def add_actor_alias(actor_id: int, body: ActorAliasInput):
 class ActorUpdateInput(BaseModel):
     biography: str | None = Field(default=None, max_length=4000)
     category: str | None = Field(default=None, pattern=r'^(jav|general)$')
+    aliases: list[str] | None = Field(default=None, max_length=64)
 
 
 @app.patch('/api/catalog/actors/{actor_id}')
 def update_actor(actor_id: int, body: ActorUpdateInput):
     with connection() as db:
-        row = db.execute('SELECT id, biography, category FROM actors WHERE id=?', (actor_id,)).fetchone()
+        row = db.execute('SELECT id, name, biography, category, aliases_json FROM actors WHERE id=?', (actor_id,)).fetchone()
         if not row:
             raise HTTPException(404, '演员不存在')
         next_bio = row['biography'] if body.biography is None else body.biography.strip()
         next_cat = row['category'] if body.category is None else body.category
-        db.execute('UPDATE actors SET biography=?, category=?, updated_at=? WHERE id=?', (next_bio, next_cat, time.time(), actor_id))
-    return {'id': actor_id, 'biography': next_bio, 'category': next_cat}
+        if body.aliases is None:
+            try:
+                next_aliases = json.loads(row['aliases_json'] or '[]')
+            except Exception:
+                next_aliases = []
+            if not isinstance(next_aliases, list):
+                next_aliases = []
+        else:
+            seen: set[str] = set()
+            next_aliases = []
+            for raw in body.aliases:
+                clean = str(raw).strip()[:60]
+                if clean and clean != row['name'] and clean not in seen:
+                    seen.add(clean)
+                    next_aliases.append(clean)
+        db.execute(
+            'UPDATE actors SET biography=?, category=?, aliases_json=?, updated_at=? WHERE id=?',
+            (next_bio, next_cat, json.dumps(next_aliases, ensure_ascii=False), time.time(), actor_id),
+        )
+    return {'id': actor_id, 'biography': next_bio, 'category': next_cat, 'aliases': next_aliases}
 
 
 @app.get('/api/library/stats')

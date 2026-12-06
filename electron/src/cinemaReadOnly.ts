@@ -135,6 +135,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    const out:Record<string,unknown>={};
    if('biography' in body){if(typeof body.biography!=='string'||body.biography.length>4000)throw new Error('演员简介参数无效');out.biography=body.biography;}
    if('category' in body){if(body.category!=='jav'&&body.category!=='general')throw new Error('演员分类参数无效');out.category=body.category;}
+   if('aliases' in body){if(!Array.isArray(body.aliases)||body.aliases.length>64||body.aliases.some(a=>typeof a!=='string'||a.length>60))throw new Error('演员别名列表无效');out.aliases=body.aliases;}
    if(!Object.keys(out).length)throw new Error('演员资料参数为空');
    payload=JSON.stringify(out);
   }else if(method==='PUT'&&/^\/api\/catalog\/actors\/[1-9]\d*\/portrait$/.test(url.pathname)&&url.search===''){
