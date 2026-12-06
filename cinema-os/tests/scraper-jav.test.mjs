@@ -192,7 +192,7 @@ test('hydrateCandidate auto-supplements missing localizedTitle and overview from
  const jsonResp=(obj)=>({status:200,headers:new Headers({'content-type':'application/json'}),bytes:Buffer.from(JSON.stringify(obj))});
  const airavDetail={result:{barcode:'DEMO-00123',name:'中文补全标题',description:'来自 AirAV 的中文简介',actors:[{name:'补充演员'}],tags:[{name:'中文标签'}]}};
  const request=async(url)=>{
-  if(url.hostname==='www.airav.wiki')return jsonResp(airavDetail);
+  if(url.hostname==='airav.io'||url.hostname==='www.airav.wiki')return jsonResp(airavDetail);
   return response(url.pathname==='/search'?dbSearch:dbDetail);
  };
  const [candidate]=await searchProvider('javdb','DEMO-00123','jav',credentials,signal(),request);

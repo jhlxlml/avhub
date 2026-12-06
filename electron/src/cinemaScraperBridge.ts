@@ -17,7 +17,7 @@ const ALLOWED_HOSTS=[
  'www.mgstage.com','adult.contents.fc2.com','translate.googleapis.com','image.tmdb.org',
  'pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','c0.jdbstatic.com',
  'pics.javbus.com','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com',
- 'raw.githubusercontent.com','www.airav.wiki','wiki-img.airav.wiki','img.airav.wiki','cdn.airav.wiki',
+ 'raw.githubusercontent.com','airav.io','www.airav.io','www.airav.wiki','wiki-img.airav.wiki','img.airav.wiki','cdn.airav.wiki',
 ];
 
 const TEST_URLS:Record<string,string>={
@@ -26,7 +26,7 @@ const TEST_URLS:Record<string,string>={
  javdb:'https://javdb.com/',
  javbus:'https://www.javbus.com/',
  avbase:'https://www.avbase.net/',
- airav:'https://www.airav.wiki/',
+ airav:'https://airav.io/',
  mgstage:'https://www.mgstage.com/',
  fc2:'https://adult.contents.fc2.com/',
 };
@@ -128,7 +128,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     }
     const mirrors=engine?.snapshot().preferences?.mirrors;
     const mirrorHosts=[mirrors?.javdb,mirrors?.javbus].filter((h):h is string=>typeof h==='string'&&h.length>0);
-    callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||url.hostname.endsWith('.airav.wiki')||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
+    callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||url.hostname.endsWith('.airav.io')||url.hostname.endsWith('.airav.wiki')||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
    });
    networkSession.webRequest.onBeforeSendHeaders((details,callback)=>{
     const headers={...details.requestHeaders};
@@ -219,9 +219,9 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
    }
    if(req.op==='open-site-auth'){
     const target=typeof req.provider==='string'?req.provider:'';
-    if(!['javdb','javbus','avbase'].includes(target))throw new Error('仅支持 JavDB / JavBus / AVBase 登录与验证窗口');
+    if(!['javdb','javbus','avbase','airav'].includes(target))throw new Error('仅支持 JavDB / JavBus / AVBase / AirAV 登录与验证窗口');
     const mirrors=engine.snapshot().preferences?.mirrors;
-    const host=target==='javdb'?(mirrors?.javdb||'javdb.com'):target==='javbus'?(mirrors?.javbus||'www.javbus.com'):'www.avbase.net';
+    const host=target==='javdb'?(mirrors?.javdb||'javdb.com'):target==='javbus'?(mirrors?.javbus||'www.javbus.com'):target==='airav'?'airav.io':'www.avbase.net';
     const targetUrl=`https://${host}/`;
     if(authWindow&&!authWindow.isDestroyed()){
      authWindow.focus();
@@ -256,7 +256,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     const cookie=req.provider==='javdb'?saved.javdbCookie:req.provider==='javbus'?saved.javbusCookie:'';
     const headers:Record<string,string>=cookie?{Cookie:cookie}:{};
     const start=Date.now();
-    const response=await requestFn(new URL(url),{method:'HEAD',headers,signal:new AbortController().signal},4096);
+    const response=await requestFn(new URL(url),{method:'HEAD',headers,redirect:'follow',signal:new AbortController().signal},4096);
     return {networkTest:{provider:req.provider,status:response.status,elapsedMs:Date.now()-start,mode:network.mode}};
    }
   }
