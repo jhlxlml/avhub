@@ -8283,3 +8283,280 @@ progress {
   padding: 4px 8px;
   font-size: 12px;
 }
+
+/* Actors List & Profile Cinematic Overhaul */
+.actors-stage,
+.actor-detail-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.actor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.actor-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.actor-toolbar-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.actor-summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: -6px;
+}
+
+.actor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: 18px;
+}
+
+.actor-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  text-align: center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 150ms ease, box-shadow 180ms ease;
+}
+.actor-tile:hover {
+  transform: translateY(-3px);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 10px 24px -14px rgba(0, 0, 0, 0.45);
+}
+
+.actor-tile-avatar {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.45), 0 0 0 2px color-mix(in srgb, var(--text) 10%, transparent);
+  transition: box-shadow 180ms ease;
+}
+.actor-tile:hover .actor-tile-avatar {
+  box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.5), 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.actor-tile-avatar img,
+.actor-tile-avatar .actor-placeholder {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.actor-tile-avatar .actor-placeholder.actor-initial {
+  font-size: 32px;
+}
+
+.actor-tile-info {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.actor-tile-info h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.actor-tile-info p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.actor-tile-meta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Actor Detail / Profile Hero */
+.actor-back-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.actor-profile.actor-profile-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+  padding: 24px 26px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 8%, var(--surface)), var(--surface) 60%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.actor-portrait-frame {
+  width: 160px;
+  height: 204px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 14px 28px -14px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+  background: var(--surface-raised);
+}
+.actor-portrait-frame img,
+.actor-portrait-frame .actor-placeholder {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.actor-portrait-frame .actor-placeholder.is-large {
+  font-size: 52px;
+}
+
+.actor-profile-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.actor-profile-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.actor-profile-head h2 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.actor-bio-text {
+  margin: 0;
+  max-width: 68ch;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.actor-alias-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+.actor-alias-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+}
+.actor-alias-form input {
+  flex: 1;
+  min-width: 0;
+}
+.actor-sources-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Scraper Workspace Actor Detail Grid */
+.scraper-actor-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.scraper-actor-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.scraper-actor-detail-head h2 {
+  margin: 0;
+}
+.scraper-actor-works {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.scraper-actor-work-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.scraper-actor-work-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.scraper-actor-work-head h3 {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+}
+.scraper-actor-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.scraper-actor-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+@media (max-width: 720px) {
+  .actor-profile.actor-profile-hero {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 20px 18px;
+  }
+  .actor-profile-head,
+  .actor-stats-row,
+  .actor-alias-section .tag-row,
+  .actor-sources-strip {
+    justify-content: center;
+  }
+  .actor-alias-form {
+    margin: 0 auto;
+    width: 100%;
+  }
+}
