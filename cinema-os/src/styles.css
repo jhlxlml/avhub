@@ -7693,3 +7693,164 @@ html[data-color-scheme=light] .panel {
   outline-offset: 2px;
   transform: translateY(-2px);
 }
+
+/* ==========================================================================
+   Cinema OS Comprehensive Visual Polish Pass
+   ========================================================================== */
+
+/* 1. Unified Form Inputs, Selects & Focus Rings */
+input:not([type=checkbox]):not([type=radio]):not([type=range]),
+select,
+textarea {
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+html[data-color-scheme=light] .panel input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html[data-color-scheme=light] .panel select,
+html[data-color-scheme=light] .modal input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html[data-color-scheme=light] .modal select,
+html[data-color-scheme=light] .modal textarea,
+html[data-color-scheme=light] .bookmark-add-form input,
+html[data-color-scheme=light] .tag-add-form input {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+/* 2. Modals, Backdrops & Popover Menus */
+.modal:not(.frameless) {
+  border: 1px solid color-mix(in srgb, var(--border-strong) 88%, transparent);
+  box-shadow: var(--shadow-lg);
+}
+.modal:not(.frameless)::backdrop {
+  background: rgba(8, 12, 16, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+html[data-color-scheme=light] .modal:not(.frameless)::backdrop {
+  background: rgba(15, 23, 32, 0.34);
+}
+.more-popover {
+  border: 1px solid color-mix(in srgb, var(--border-strong) 80%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding: 5px;
+}
+.more-popover > button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  transition: background 110ms ease;
+}
+
+/* 3. Tabs & Empty States */
+.tabs {
+  gap: 6px;
+}
+.tabs .button[aria-pressed=true] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  color: var(--text);
+}
+.empty {
+  border-radius: var(--radius-md);
+  border: 1px dashed color-mix(in srgb, var(--border-strong) 75%, transparent);
+  background: color-mix(in srgb, var(--surface) 48%, transparent);
+}
+
+/* 4. MediaCard Quick Tools, Progress & Table Polish */
+.media-card .card-tools .button {
+  background: rgba(12, 16, 20, 0.72);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.media-card .card-tools .button:hover {
+  background: rgba(12, 16, 20, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.media-card .card-tools .button[aria-pressed=true] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+.media-card .watch-line {
+  height: 3.5px;
+  background: rgba(0, 0, 0, 0.42);
+}
+.table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.table-wrap th {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--dim);
+  background: color-mix(in srgb, var(--surface-raised) 65%, var(--surface));
+}
+.table-wrap tbody tr {
+  transition: background 110ms ease;
+}
+.table-wrap tbody tr:hover {
+  background: var(--hover);
+}
+
+/* 5. Section Heading & Editorial Link Micro-motion */
+.section-heading .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 130ms ease;
+}
+.section-heading .text-button svg {
+  transition: transform 160ms var(--ease-spring);
+}
+.section-heading .text-button:hover svg {
+  transform: translate(2px, -2px);
+}
+
+/* 6. Management Health Cards, Insights KPI & Scraper Cards */
+.mgmt-health-card,
+.insights-kpi {
+  transition: transform 160ms var(--ease-spring), border-color 160ms ease, box-shadow 160ms ease;
+}
+.mgmt-health-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+}
+.mgmt-health-card.is-active {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-border), var(--shadow-sm);
+}
+.scraper-record,
+.candidate-card {
+  transition: transform 160ms var(--ease-spring), border-color 160ms ease, box-shadow 160ms ease;
+}
+.scraper-record:hover,
+.candidate-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+.candidate-card.is-exact {
+  border-color: color-mix(in srgb, var(--green) 60%, transparent);
+  background: color-mix(in srgb, var(--green) 7%, var(--surface));
+}
+progress {
+  accent-color: var(--accent);
+}
+[data-reduced="true"] .mgmt-health-card:hover,
+[data-reduced="true"] .scraper-record:hover,
+[data-reduced="true"] .candidate-card:hover,
+[data-reduced="true"] .section-heading .text-button:hover svg {
+  transform: none;
+}
