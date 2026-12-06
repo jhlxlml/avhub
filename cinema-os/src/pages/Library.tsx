@@ -28,6 +28,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const recycleMenuRef=useRef<HTMLDivElement>(null);
  const posterGridRef=useRef<HTMLDivElement>(null);
  const marqueeAreaRef=useRef<HTMLDivElement>(null);
+ const selectionRef=useRef<string[]>([]);
  const [marqueeRect,setMarqueeRect]=useState<{left:number;top:number;width:number;height:number}|null>(null);
  const lastSelectIdx=useRef<number>(-1);
  useEffect(()=>{
@@ -42,53 +43,6 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   document.addEventListener('keydown',onEsc);
   return ()=>document.removeEventListener('keydown',onEsc);
  },[selectMode,category]);
- const startMarquee=(e:React.MouseEvent<HTMLDivElement>)=>{
-  if(!liveQuery||!selectMode||layout==='list'||e.button!==0)return;
-  const target=e.target as HTMLElement|null;
-  if(!target||target.closest('input,select,textarea,.bulk-selection-bar,.more-popover,.more-trigger,.card-external-btn'))return;
-  const startPageX=e.clientX+window.scrollX,startPageY=e.clientY+window.scrollY;
-  const additive=e.ctrlKey||e.metaKey||e.shiftKey;
-  const baseSelection=selection;
-  let dragging=false;
-  const onMove=(ev:MouseEvent)=>{
-   if(ev.clientY>window.innerHeight-56)window.scrollBy(0,16);
-   else if(ev.clientY<72)window.scrollBy(0,-16);
-   const anchorX=startPageX-window.scrollX,anchorY=startPageY-window.scrollY;
-   const dx=ev.clientX-anchorX,dy=ev.clientY-anchorY;
-   if(!dragging){
-    if(Math.hypot(dx,dy)<8)return;
-    dragging=true;
-    document.body.classList.add('is-marquee-selecting');
-   }
-   const left=Math.min(anchorX,ev.clientX),top=Math.min(anchorY,ev.clientY),width=Math.abs(dx),height=Math.abs(dy);
-   setMarqueeRect({left,top,width,height});
-   const host=marqueeAreaRef.current;
-   if(!host)return;
-   const hit:string[]=[];
-   host.querySelectorAll<HTMLElement>('.media-card[data-media-id]').forEach(el=>{
-    const r=el.getBoundingClientRect();
-    if(r.right>=left&&r.left<=left+width&&r.bottom>=top&&r.top<=top+height){
-     const mid=el.dataset.mediaId;
-     if(mid)hit.push(mid);
-    }
-   });
-   const next=additive?Array.from(new Set([...baseSelection,...hit])):hit;
-   update({selection:next});
-  };
-  const onUp=()=>{
-   window.removeEventListener('mousemove',onMove);
-   window.removeEventListener('mouseup',onUp);
-   document.body.classList.remove('is-marquee-selecting');
-   setMarqueeRect(null);
-   if(dragging){
-    const suppress=(clickEv:MouseEvent)=>{clickEv.preventDefault();clickEv.stopPropagation();};
-    window.addEventListener('click',suppress,{capture:true,once:true});
-    window.setTimeout(()=>window.removeEventListener('click',suppress,{capture:true}),60);
-   }
-  };
-  window.addEventListener('mousemove',onMove);
-  window.addEventListener('mouseup',onUp);
- };
  useEffect(()=>{
   if(!sizeMenuOpen&&!recycleMenuOpen)return;
   const outside=(e:PointerEvent)=>{
@@ -104,6 +58,83 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const liveResOptions=[['8K','8K'],['4K','4K'],['QHD','2K'],['FHD','FHD'],['HD','HD'],['SD','SD']] as const;
  const view=views[category]??(category==='history'?{...initial,sort:'recent'}:initial);
  const {layout,sort,direction,mediaKind,resolution,genre,watch,status,actor,maker,label,series,date,rootId,folder,format,durationBand,recursive,page,size,filters,folders,art}=view;
+ selectionRef.current=view.selection;
+ useEffect(()=>{
+  if(!liveQuery||!selectMode||layout==='list')return;
+  const onDown=(e:MouseEvent)=>{
+   if(e.button!==0||document.querySelector('dialog[open]'))return;
+   const host=marqueeAreaRef.current;
+   if(!host||host.offsetParent===null)return;
+   const target=e.target as HTMLElement|null;
+   if(!target)return;
+   if(target.closest('.sidebar,.topbar,.collection-actions,.result-bar,.bulk-selection-bar,.filter-drawer-backdrop,.filter-panel,.folder-strip,.smart-presets-bar,.more-popover,.cover-size-popover,.recycle-popover,.floating-pagination,.more-trigger,.card-external-btn,input,select,textarea,dialog'))return;
+   const sidebar=document.querySelector<HTMLElement>('.sidebar');
+   const minLeft=sidebar?sidebar.getBoundingClientRect().right:0;
+   const topbar=document.querySelector<HTMLElement>('.topbar');
+   const minTop=topbar?topbar.getBoundingClientRect().bottom:0;
+   if(e.clientX<minLeft||e.clientY<minTop)return;
+   const startPageX=e.clientX+window.scrollX,startPageY=e.clientY+window.scrollY;
+   const additive=e.ctrlKey||e.metaKey||e.shiftKey;
+   const baseSelection=selectionRef.current;
+   let dragging=false,lastClientX=e.clientX,lastClientY=e.clientY,rafId=0;
+   const compute=()=>{
+    const anchorX=startPageX-window.scrollX,anchorY=startPageY-window.scrollY;
+    const dx=lastClientX-anchorX,dy=lastClientY-anchorY;
+    const left=Math.min(anchorX,lastClientX),top=Math.min(anchorY,lastClientY),width=Math.abs(dx),height=Math.abs(dy);
+    setMarqueeRect({left,top,width,height});
+    const hit:string[]=[];
+    host.querySelectorAll<HTMLElement>('.media-card[data-media-id]').forEach(el=>{
+     const r=el.getBoundingClientRect();
+     if(r.right>=left&&r.left<=left+width&&r.bottom>=top&&r.top<=top+height){
+      const mid=el.dataset.mediaId;
+      if(mid)hit.push(mid);
+     }
+    });
+    const next=additive?Array.from(new Set([...baseSelection,...hit])):hit;
+    update({selection:next});
+   };
+   const tick=()=>{
+    rafId=0;
+    if(!dragging)return;
+    let dyScroll=0;
+    if(lastClientY>window.innerHeight-56)dyScroll=14;
+    else if(lastClientY<minTop+48)dyScroll=-14;
+    if(dyScroll!==0){
+     const prevY=window.scrollY;
+     window.scrollBy(0,dyScroll);
+     if(window.scrollY!==prevY)compute();
+     rafId=window.requestAnimationFrame(tick);
+    }
+   };
+   const onMove=(ev:MouseEvent)=>{
+    lastClientX=ev.clientX;lastClientY=ev.clientY;
+    const anchorX=startPageX-window.scrollX,anchorY=startPageY-window.scrollY;
+    if(!dragging){
+     if(Math.hypot(lastClientX-anchorX,lastClientY-anchorY)<5)return;
+     dragging=true;
+     document.body.classList.add('is-marquee-selecting');
+    }
+    compute();
+    if(!rafId&&(lastClientY>window.innerHeight-56||lastClientY<minTop+48))rafId=window.requestAnimationFrame(tick);
+   };
+   const onUp=()=>{
+    window.removeEventListener('mousemove',onMove);
+    window.removeEventListener('mouseup',onUp);
+    if(rafId)window.cancelAnimationFrame(rafId);
+    document.body.classList.remove('is-marquee-selecting');
+    setMarqueeRect(null);
+    if(dragging){
+     const suppress=(clickEv:MouseEvent)=>{clickEv.preventDefault();clickEv.stopPropagation();};
+     window.addEventListener('click',suppress,{capture:true,once:true});
+     window.setTimeout(()=>window.removeEventListener('click',suppress,{capture:true}),60);
+    }
+   };
+   window.addEventListener('mousemove',onMove);
+   window.addEventListener('mouseup',onUp);
+  };
+  window.addEventListener('mousedown',onDown);
+  return ()=>window.removeEventListener('mousedown',onDown);
+ },[liveQuery,selectMode,layout,category]);
  const update=(patch:Partial<typeof initial>)=>setViews(previous=>({...previous,[category]:{...(previous[category]??initial),...patch,...(Object.keys(patch).some(key=>['sort','direction','mediaKind','resolution','genre','watch','status','actor','maker','label','series','date','rootId','folder','format','durationBand','recursive'].includes(key))?{page:1,selection:[]}: {})}}));
  const previousQuery=useRef({category,query});
  useEffect(()=>{const previous=previousQuery.current;previousQuery.current={category,query};if(previous.category===category&&previous.query!==query)update({page:1,selection:[]});},[category,query]);
@@ -331,7 +362,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   <div className="actions"><Button onClick={()=>{setSelectedSeries(null);setSelectedSeason(null);}}>返回剧集分组</Button><strong>{selectedSeries.title}</strong>{selectedSeries.seasons.map(s=><Button key={String(s.season)} aria-pressed={selectedSeason===(s.season===null?'none':String(s.season))} onClick={()=>setSelectedSeason(s.season===null?'none':String(s.season))}>{s.season===null?'未分季':`第 ${s.season} 季`} ({s.count})</Button>)}</div>
   <div className={`poster-grid ${layout==='compact'?'compact':''} ${cardOrientation==='landscape'?'landscape-grid':''}`} style={{'--card-size':`${layout==='compact'?140:size}px`} as React.CSSProperties}>{selectedSeries.items.map(m=><MediaCard key={m.id} media={m} landscape={cardOrientation==='landscape'} privacy={privacy} onOpen={()=>actions.open(m)} onPlay={()=>actions.play(m)} onFavorite={()=>actions.favorite(m)} onPlaylist={()=>actions.playlist(m)} moreItems={cardMoreItems(m)} onOpenExternal={onCardOpenExternal?()=>onCardOpenExternal(m):undefined}/>)}</div>
  </>:seriesGroups.length===0?<Empty title="暂无剧集分组"/>:<div className="live-series-grid">{seriesGroups.map(group=><button className="panel" key={group.id} onClick={()=>{setSelectedSeason(null);setSelectedSeries({id:group.id,title:group.title,items:[],seasons:[]});}}><h3>{group.title}</h3><p>{group.availableCount} / {group.count} 集可用</p></button>)}</div>):<>
-  <div ref={marqueeAreaRef} className={liveQuery&&selectMode&&layout!=='list'?'marquee-area':undefined} onMouseDown={startMarquee}>
+  <div ref={marqueeAreaRef} className={liveQuery&&selectMode&&layout!=='list'?'marquee-area':undefined}>
    {visible.length===0&&liveLoading?<div className={`poster-grid ${layout==='compact'?'compact':''} ${cardOrientation==='landscape'||(jav&&art)?'landscape-grid':''}`} style={{'--card-size':`${layout==='compact'?140:size}px`} as React.CSSProperties} aria-label="正在加载媒体">{Array.from({length:12},(_,i)=><div key={i} className="poster-skeleton-card"><div className="poster-skeleton-thumb"/><div className="poster-skeleton-line"/><div className="poster-skeleton-line short"/></div>)}</div>:visible.length===0&&!liveLoading?<Empty action={showConditionsBar?<Button onClick={()=>{onQueryChange('');update({mediaKind:'',resolution:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',folder:'',format:'',durationBand:'',recursive:true,page:1,selection:[]});}}>清除全部筛选</Button>:undefined}/>:layout==='list'?<div className={`table-wrap ${liveLoading?'is-loading':''}`}><table><thead><tr><th>{readOnly?'资料':'选择'}</th><th>作品 / 番号</th><th>类型</th><th>文件状态</th><th>来源</th><th>操作</th></tr></thead><tbody>{visible.map((m,idx)=>{const stateMap:Record<string,[string,string]>={online:['在线','green'],offline:['离线',''],missing:['缺失','amber'],changed:['待确认','amber'],recycled:['已回收','amber']};const [stLabel,stTone]=stateMap[m.fileState]??[m.fileState,''];const handleToggle=(shift?:boolean)=>{if(shift&&lastSelectIdx.current>=0&&lastSelectIdx.current<visible.length){const lo=Math.min(lastSelectIdx.current,idx),hi=Math.max(lastSelectIdx.current,idx);update({selection:Array.from(new Set([...selection,...visible.slice(lo,hi+1).map(x=>x.id)]))});}else{lastSelectIdx.current=idx;update({selection:selection.includes(m.id)?selection.filter(id=>id!==m.id):[...selection,m.id]});}};return <tr key={m.id} onContextMenu={e=>{if(readOnly)return;const extra=cardMoreItems(m)??[];openContextMenu(e,[{label:liveQuery?'播放':'模拟播放',icon:Play,onSelect:()=>actions.play(m)},{label:'查看详情',icon:ArrowUpRight,onSelect:()=>actions.open(m)},{label:m.favorite?'取消收藏':'收藏',icon:Heart,onSelect:()=>actions.favorite(m)},{label:'加入片单',icon:Plus,onSelect:()=>actions.playlist(m)},...extra.map((it,i)=>({...it,dividerBefore:i===0}))]);}}><td>{readOnly?<Badge>只读</Badge>:<input type="checkbox" aria-label={`选择 ${privacy&&m.mediaType==='jav'?'隐私作品':m.title}`} checked={selection.includes(m.id)} onClick={e=>{if(e.shiftKey){e.preventDefault();handleToggle(true);}}} onChange={()=>handleToggle(false)}/>}</td><td><div className="table-media-cell">{m.poster&&<img className={`table-thumb ${privacy&&m.mediaType==='jav'?'private-image':''}`} src={m.landscape||m.poster} alt="" loading="lazy"/>}<button className="text-button" onClick={()=>actions.open(m)}>{privacy&&m.mediaType==='jav'?'已隐藏作品':m.mediaType==='jav'?`${m.number} · ${m.title}`:m.title}</button></div></td><td>{mediaLabels[m.mediaType]}</td><td><Badge tone={stTone}>{stLabel}</Badge></td><td>{m.provider}</td><td><div className="table-row-actions">{!readOnly&&<Button className="table-play-btn" aria-label={`播放 ${m.title}`} onClick={()=>actions.play(m)}><Play size={14} fill="currentColor"/></Button>}<Button onClick={()=>readOnly?actions.open(m):actions.favorite(m)}>{readOnly?'查看资料':m.favorite?'取消收藏':'收藏'}</Button></div></td></tr>;})}</tbody></table></div>:category==='history'?<div className={`history-timeline ${liveLoading?'is-loading':''}`}>{(()=>{const now=new Date(),startToday=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime(),startYesterday=startToday-86400000,startWeek=startToday-6*86400000,buckets=new Map<string,{label:string;items:{m:Media;idx:number}[]}>();visible.forEach((m,idx)=>{const ts=m.lastPlayed||0;let key='earlier',label='更早';if(ts>=startToday){key='today';label='今天';}else if(ts>=startYesterday){key='yesterday';label='昨天';}else if(ts>=startWeek){key='week';label='最近 7 天';}else if(ts>0){const d=new Date(ts);key=`${d.getFullYear()}-${d.getMonth()+1}`;label=`${d.getFullYear()} 年 ${d.getMonth()+1} 月`;}const bucket=buckets.get(key)??{label,items:[]};bucket.items.push({m,idx});buckets.set(key,bucket);});return Array.from(buckets.entries()).map(([key,group])=><div key={key} className="history-group"><div className="history-group-head"><span className="history-dot" aria-hidden="true"/><h3>{group.label}</h3><span className="history-group-count">{group.items.length} 部</span></div><div className={`poster-grid ${layout==='compact'?'compact':''} ${cardOrientation==='landscape'||(jav&&art)?'landscape-grid':''}`} style={{'--card-size':`${layout==='compact'?140:size}px`} as React.CSSProperties}>{group.items.map(({m,idx})=><MediaCard key={m.id} media={m} landscape={cardOrientation==='landscape'||(jav&&art)} privacy={privacy} selected={selection.includes(m.id)} selectMode={selectMode} readOnly={readOnly} onSelect={readOnly?undefined:(shift)=>{if(shift&&lastSelectIdx.current>=0&&lastSelectIdx.current<visible.length){const lo=Math.min(lastSelectIdx.current,idx),hi=Math.max(lastSelectIdx.current,idx);update({selection:Array.from(new Set([...selection,...visible.slice(lo,hi+1).map(x=>x.id)]))});}else{lastSelectIdx.current=idx;update({selection:selection.includes(m.id)?selection.filter(id=>id!==m.id):[...selection,m.id]});}}} onOpen={()=>actions.open(m)} onPlay={()=>actions.play(m)} onFavorite={()=>actions.favorite(m)} onPlaylist={()=>actions.playlist(m)} moreItems={cardMoreItems(m)} onOpenExternal={onCardOpenExternal?()=>onCardOpenExternal(m):undefined}/>)}</div></div>);})()}</div>:<div ref={posterGridRef} className={`poster-grid ${layout==='compact'?'compact':''} ${cardOrientation==='landscape'||(jav&&art)?'landscape-grid':''} ${liveLoading?'is-loading':''}`} style={{'--card-size':`${layout==='compact'?140:size}px`} as React.CSSProperties} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))return;const target=e.target as HTMLElement|null;if(!target||['INPUT','TEXTAREA','SELECT'].includes(target.tagName))return;const card=target.closest<HTMLElement>('.media-card');const grid=posterGridRef.current;if(!card||!grid)return;const cards=Array.from(grid.querySelectorAll<HTMLElement>('.media-card'));const idx=cards.indexOf(card);if(idx<0)return;if(e.key===' '){if(target.classList.contains('poster-link')||target.classList.contains('card-title')){e.preventDefault();const item=visible[idx];if(item)actions.play(item);}return;}const cols=Math.max(1,getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).length);const delta=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:e.key==='ArrowDown'?cols:-cols;const nextIdx=Math.max(0,Math.min(cards.length-1,idx+delta));if(nextIdx!==idx){e.preventDefault();cards[nextIdx]?.querySelector<HTMLButtonElement>('.poster-link')?.focus();}}}>{visible.map((m,idx)=><MediaCard key={m.id} media={m} landscape={cardOrientation==='landscape'||(jav&&art)} privacy={privacy} selected={selection.includes(m.id)} selectMode={selectMode} readOnly={readOnly} onSelect={readOnly?undefined:(shift)=>{if(shift&&lastSelectIdx.current>=0&&lastSelectIdx.current<visible.length){const lo=Math.min(lastSelectIdx.current,idx),hi=Math.max(lastSelectIdx.current,idx);update({selection:Array.from(new Set([...selection,...visible.slice(lo,hi+1).map(x=>x.id)]))});}else{lastSelectIdx.current=idx;update({selection:selection.includes(m.id)?selection.filter(id=>id!==m.id):[...selection,m.id]});}}} onOpen={()=>actions.open(m)} onPlay={()=>actions.play(m)} onFavorite={()=>actions.favorite(m)} onPlaylist={()=>actions.playlist(m)} moreItems={cardMoreItems(m)} onOpenExternal={onCardOpenExternal?()=>onCardOpenExternal(m):undefined}/>)}</div>}
   {clearHistoryOpen&&onClearAllHistory&&<Modal title="清空播放历史" onClose={()=>setClearHistoryOpen(false)}><div className="stack"><p>确定要清除所有视频的播放记录与进度吗？此操作不会影响收藏、片单或任何本地视频文件。</p><div className="actions"><Button className="danger" onClick={()=>{setClearHistoryOpen(false);onClearAllHistory();}}>确认清空</Button><Button onClick={()=>setClearHistoryOpen(false)}>取消</Button></div></div></Modal>}
   </div>
