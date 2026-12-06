@@ -68,7 +68,12 @@ function tmdbCandidate(row:Record<string,unknown>,mediaType:MediaKind,hydrated=f
  return {id:randomUUID(),provider:'tmdb',externalId,mediaType,identity:`tmdb:${television?'tv':'movie'}:${externalId}`,fields,assets,hydrated,raw:rawRecord(row)};
 }
 
-export async function searchProvider(id:ProviderId,query:string,mediaType:MediaKind,credentials:Credentials,signal:AbortSignal,request:Transport=transport):Promise<Candidate[]>{
+function javWebOptions(id:ProviderId,credentials:Credentials,preferences?:ScraperPreferences){
+ if(id==='javdb')return {origin:preferences?.mirrors?.javdb,cookie:credentials.javdbCookie};
+ if(id==='javbus')return {origin:preferences?.mirrors?.javbus,cookie:credentials.javbusCookie};
+ return undefined;
+}
+export async function searchProvider(id:ProviderId,query:string,mediaType:MediaKind,credentials:Credentials,signal:AbortSignal,request:Transport=transport,preferences?:ScraperPreferences):Promise<Candidate[]>{
  if(id==='local')throw new Error('本地来源请通过明确选取文件导入');
  const recognized=recognizeQuery(query,mediaType);
  if(recognized.kind==='invalid')throw new Error(recognized.message);
@@ -78,7 +83,7 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  if(id==='javbus'||id==='javdb'||id==='avbase'||id==='mgstage'||id==='fc2'){
   if(mediaType!=='jav')throw new Error('JavBus / JavDB / AVBase / MGStage 仅用于 JAV');
   if(recognized.kind==='dmm-id')throw new Error('DMM 内容 ID 不能作为 JavBus / JavDB / AVBase / MGStage 查询，请使用番号或片名');
-  return searchJavWeb(id,query,signal,request);
+  return searchJavWeb(id,query,signal,request,javWebOptions(id,credentials,preferences));
  }
  if(id==='tmdb'){
   if(!credentials.tmdbToken)throw new Error('请先配置 TMDB API Key（v3）或 Read Access Token（v4）');
@@ -110,11 +115,11 @@ export async function searchProvider(id:ProviderId,query:string,mediaType:MediaK
  });
 }
 
-export async function hydrateCandidate(candidate:Candidate,credentials:Credentials,signal:AbortSignal,request:Transport=transport){
+export async function hydrateCandidate(candidate:Candidate,credentials:Credentials,signal:AbortSignal,request:Transport=transport,preferences?:ScraperPreferences){
  if(candidate.hydrated)return candidate;
- if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase'||candidate.provider==='mgstage'||candidate.provider==='fc2')return hydrateJavWeb(candidate,signal,request);
+ if(candidate.provider==='javbus'||candidate.provider==='javdb'||candidate.provider==='avbase'||candidate.provider==='mgstage'||candidate.provider==='fc2')return hydrateJavWeb(candidate,signal,request,javWebOptions(candidate.provider,credentials,preferences));
  if(candidate.provider!=='tmdb')throw new Error('来源不支持详情请求');
- const candidates=await searchProvider('tmdb',candidate.identity,candidate.mediaType,credentials,signal,request);
+ const candidates=await searchProvider('tmdb',candidate.identity,candidate.mediaType,credentials,signal,request,preferences);
  return {...candidates[0],id:candidate.id};
 }
 
@@ -124,7 +129,7 @@ export async function searchSources(id:SearchProvider,query:string,mediaType:Med
  const candidates:Candidate[]=[],attempts:SourceAttempt[]=[];
  for(const source of order){
   signal.throwIfAborted();let attempt:SourceAttempt;
-  try{const found=await searchProvider(source,query,mediaType,credentials,signal,request);candidates.push(...found);attempt={provider:source,state:found.length?'candidates':'empty',count:found.length,reason:found.length?'候选仍需人工审阅':'来源没有候选'};}
+  try{const found=await searchProvider(source,query,mediaType,credentials,signal,request,preferences);candidates.push(...found);attempt={provider:source,state:found.length?'candidates':'empty',count:found.length,reason:found.length?'候选仍需人工审阅':'来源没有候选'};}
   catch(error){if(signal.aborted)throw error;attempt={provider:source,state:'failed',count:0,reason:error instanceof Error?error.message:'来源请求失败'};}
   attempts.push(attempt);onAttempt(attempt,attempts.length,order.length);
   if(id==='auto'&&preferences.mode==='first'&&candidates.length)break;

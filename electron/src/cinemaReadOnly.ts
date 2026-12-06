@@ -296,6 +296,51 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }
   return await response.json();
  });
+ ipcMain.handle('cinema:import-actor-portraits',async event=>{
+  trusted(event);
+  const picked=await dialog.showOpenDialog(window,{
+   title:'选择包含演员头像图片的本地文件夹（按演员名或别名自动匹配）',
+   properties:['openDirectory'],
+  });
+  if(picked.canceled||!picked.filePaths.length)return {cancelled:true};
+  const folderPath=picked.filePaths[0];
+  const {readdir}=await import('node:fs/promises');
+  const fileMap=new Map<string,string>();
+  const scanDir=async(dir:string,depth:number)=>{
+   const entries=await readdir(dir,{withFileTypes:true}).catch(()=>[]);
+   for(const ent of entries){
+    if(fileMap.size>=500)break;
+    const full=path.join(dir,ent.name);
+    if(ent.isDirectory()&&depth<1){await scanDir(full,depth+1);continue;}
+    if(!ent.isFile())continue;
+    const ext=path.extname(ent.name).toLowerCase();
+    if(!['.jpg','.jpeg','.png'].includes(ext))continue;
+    const stem=path.basename(ent.name,ext).trim().toLowerCase();
+    if(stem&&!fileMap.has(stem))fileMap.set(stem,full);
+   }
+  };
+  await scanDir(folderPath,0);
+  if(!fileMap.size)return {ok:true,matched:0,skipped:0,totalFiles:0};
+  const actorsRes=await fetch(new URL('/api/catalog/actors?limit=2000',origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!actorsRes.ok)throw new Error(`读取演员列表失败（${actorsRes.status}）`);
+  const actorsData=await actorsRes.json() as {items?:{id?:number;name?:string;aliases?:string[];portrait?:string}[]};
+  const actors=Array.isArray(actorsData.items)?actorsData.items:[];
+  let matched=0,skipped=0;
+  for(const actor of actors){
+   if(typeof actor.id!=='number'||!actor.name)continue;
+   const keys=[actor.name,...(Array.isArray(actor.aliases)?actor.aliases:[])].map(s=>s.trim().toLowerCase()).filter(Boolean);
+   const hitPath=keys.map(k=>fileMap.get(k)).find(Boolean);
+   if(!hitPath)continue;
+   const bytes=await readFile(hitPath).catch(()=>null);
+   if(!bytes||!bytes.length||bytes.length>8*1024*1024){skipped++;continue;}
+   const ext=path.extname(hitPath).toLowerCase();
+   const mime=ext==='.png'?'image/png':'image/jpeg';
+   const putRes=await fetch(new URL(`/api/catalog/actors/${actor.id}/portrait`,origin),{method:'PUT',headers:{'X-AVHub-Token':token,'Content-Type':mime},body:bytes,redirect:'error',signal:AbortSignal.timeout(15000)}).catch(()=>null);
+   if(putRes&&putRes.ok)matched++;
+   else skipped++;
+  }
+  return {ok:true,matched,skipped,totalFiles:fileMap.size};
+ });
  ipcMain.handle('cinema:restore-backup',async event=>{
   trusted(event);
   const picked=await dialog.showOpenDialog(window,{
@@ -392,7 +437,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }

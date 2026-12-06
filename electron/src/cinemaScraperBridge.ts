@@ -4,9 +4,9 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 type NetworkConfig={mode:'direct'|'system'|'custom';proxy:string};
-type Credentials={tmdbToken:string;dmmApiId:string;dmmAffiliateId:string};
+type Credentials={tmdbToken:string;dmmApiId:string;dmmAffiliateId:string;javdbCookie?:string;javbusCookie?:string};
 type ScraperEngineInstance={
- snapshot:()=>{tasks:{state:string}[];[key:string]:unknown};
+ snapshot:()=>{tasks:{state:string}[];preferences?:{mirrors?:{javdb?:string;javbus?:string}};[key:string]:unknown};
  exportPath:(id:string)=>string;
  invoke:(input:unknown)=>Promise<Record<string,unknown>>;
  close:()=>Promise<void>;
@@ -99,6 +99,8 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     tmdbToken:process.env.CINEMA_TMDB_TOKEN||saved.tmdbToken,
     dmmApiId:process.env.CINEMA_DMM_API_ID||saved.dmmApiId,
     dmmAffiliateId:process.env.CINEMA_DMM_AFFILIATE_ID||saved.dmmAffiliateId,
+    javdbCookie:saved.javdbCookie||'',
+    javbusCookie:saved.javbusCookie||'',
    });
    const {isJavImageHost}=await import(pathToFileURL(javWebFile).href) as {isJavImageHost:(host:string)=>boolean};
    const {createTransport,transport}=await import(pathToFileURL(providersFile).href) as {
@@ -111,7 +113,9 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
    const networkSession=session.fromPartition('cinema-scraper-network',{cache:false});
    networkSession.webRequest.onBeforeRequest((details,callback)=>{
     const url=new URL(details.url);
-    callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||isJavImageHost(url.hostname))});
+    const mirrors=engine?.snapshot().preferences?.mirrors;
+    const mirrorHosts=[mirrors?.javdb,mirrors?.javbus].filter((h):h is string=>typeof h==='string'&&h.length>0);
+    callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
    });
    const applyNetwork=async(config:NetworkConfig)=>{
     await networkSession.setProxy(config.mode==='custom'?{mode:'fixed_servers',proxyRules:config.proxy}:{mode:config.mode});
@@ -153,14 +157,16 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     return snapshot();
    }
    if(req.op==='configure'){
-    const keys=req.provider==='tmdb'?['tmdbToken']:req.provider==='dmm'?['dmmApiId','dmmAffiliateId']:[];
+    const keys=req.provider==='tmdb'?['tmdbToken']:req.provider==='dmm'?['dmmApiId','dmmAffiliateId']:req.provider==='javdb'?['javdbCookie']:req.provider==='javbus'?['javbusCookie']:[];
     if(!keys.length)throw new Error('来源无效');
-    if(keys.some(key=>typeof req[key]!=='string'||(req[key] as string).length>4096||/[\r\n]/.test(req[key] as string))||typeof req.remember!=='boolean')throw new Error('凭证格式无效');
+    if(keys.some(key=>typeof req[key]!=='string'||(req[key] as string).length>8192||/[\r\n]/.test(req[key] as string))||typeof req.remember!=='boolean')throw new Error('凭证格式无效');
     const next:Credentials={...saved};
     for(const key of keys){
      if(key==='tmdbToken')next.tmdbToken=(req.tmdbToken as string).trim();
      if(key==='dmmApiId')next.dmmApiId=(req.dmmApiId as string).trim();
      if(key==='dmmAffiliateId')next.dmmAffiliateId=(req.dmmAffiliateId as string).trim();
+     if(key==='javdbCookie')next.javdbCookie=(req.javdbCookie as string).trim();
+     if(key==='javbusCookie')next.javbusCookie=(req.javbusCookie as string).trim();
     }
     if(req.remember){
      if(!safeStorage.isEncryptionAvailable())throw new Error('安全存储不可用，请取消记住凭证后仅在本次会话使用');
@@ -187,9 +193,13 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
    }
    if(req.op==='network-test'){
     if(typeof req.provider!=='string'||!Object.hasOwn(TEST_URLS,req.provider))throw new Error('不支持此网络检查来源');
-    const url=TEST_URLS[req.provider];
+    const mirrors=engine.snapshot().preferences?.mirrors;
+    const mirrorHost=req.provider==='javdb'?mirrors?.javdb:req.provider==='javbus'?mirrors?.javbus:undefined;
+    const url=mirrorHost?`https://${mirrorHost}/`:TEST_URLS[req.provider];
+    const cookie=req.provider==='javdb'?saved.javdbCookie:req.provider==='javbus'?saved.javbusCookie:'';
+    const headers:Record<string,string>=cookie?{Cookie:cookie}:{};
     const start=Date.now();
-    const response=await requestFn(new URL(url),{method:'HEAD',signal:new AbortController().signal},4096);
+    const response=await requestFn(new URL(url),{method:'HEAD',headers,signal:new AbortController().signal},4096);
     return {networkTest:{provider:req.provider,status:response.status,elapsedMs:Date.now()-start,mode:network.mode}};
    }
   }

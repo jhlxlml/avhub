@@ -56,7 +56,7 @@ export class ScraperEngine{
  snapshot():Snapshot{
   const secrets=this.credentials();
   const providers:ProviderStatus[]=[{id:'local',label:'本地 NFO / JSON',status:'local',description:'仅明确选择文件；资料存入独立目录'},{id:'tmdb',label:'TMDB',status:secrets.tmdbToken?'configured':'credentials-required',description:'官方 API；已实现协议适配，实际连通性以请求结果为准'},{id:'dmm',label:'DMM / FANZA',status:secrets.dmmApiId&&secrets.dmmAffiliateId?'configured':'credentials-required',description:'官方 Affiliate API；受账号权限及地区限制'},...(['javdb','javbus','avbase','mgstage','fc2'] as const).map(id=>({id,label:id==='javdb'?'JavDB':id==='avbase'?'AVBase':id==='mgstage'?'MGStage':id==='fc2'?'FC2':'JavBus',status:'public-page' as const,description:'MDCz 页面解析适配；无需 API 凭证，可能需要登录或地区验证，实际可用性以任务结果为准'}))];
-  return structuredClone({storageError:this.storageError,records:this.state.records,tasks:this.state.tasks,providers,preferences:this.state.preferences??defaultScraperPreferences,cache:this.cache.stats(),credentialStorage:this.storage()});
+  return structuredClone({storageError:this.storageError,records:this.state.records,tasks:this.state.tasks,providers,preferences:this.state.preferences??defaultScraperPreferences,cache:this.cache.stats(),credentialStorage:this.storage(),cookieConfigured:{javdb:Boolean(secrets.javdbCookie),javbus:Boolean(secrets.javbusCookie)}});
  }
  private enqueueMany(inputs:NewTask[]){
   const retained=this.state.tasks.length+inputs.length>50?this.state.tasks.filter(task=>!terminal.includes(task.state)):this.state.tasks;
@@ -127,7 +127,20 @@ export class ScraperEngine{
    const javPriority=list(input.javPriority,5).map(provider);if(!javPriority.length||new Set(javPriority).size!==javPriority.length||javPriority.some(id=>!['dmm','javdb','javbus','avbase','mgstage'].includes(id))||!['first','all'].includes(String(input.mode)))throw new Error('来源排序或策略无效');
    const currentAps=this.state.preferences?.actorPortraitSource??'auto';
    const aps=input.actorPortraitSource===undefined?currentAps:(['auto','avbase','javbus','tmdb'].includes(String(input.actorPortraitSource))?String(input.actorPortraitSource) as 'auto'|'avbase'|'javbus'|'tmdb':(()=>{throw new Error('演员头像默认来源无效');})());
-   this.commit({...this.state,preferences:{javPriority,mode:input.mode as 'first'|'all',actorPortraitSource:aps}});return this.snapshot();
+   let mirrors=this.state.preferences?.mirrors??{};
+   if(input.mirrors!==undefined){
+    const rawMirrors=object(input.mirrors);
+    const parseHost=(v:unknown)=>{
+     if(v===undefined||v===null||v==='')return undefined;
+     const clean=string(v,128).replace(/^https?:\/\//i,'').replace(/\/+$/,'').toLowerCase();
+     if(!clean)return undefined;
+     if(!/^[a-z0-9][a-z0-9.-]{1,120}\.[a-z]{2,}$/.test(clean))throw new Error('镜像域名格式无效，请仅填写域名（如 javdb.com）');
+     return clean;
+    };
+    const javdbHost=parseHost(rawMirrors.javdb),javbusHost=parseHost(rawMirrors.javbus);
+    mirrors={...(javdbHost?{javdb:javdbHost}:{}),...(javbusHost?{javbus:javbusHost}:{})};
+   }
+   this.commit({...this.state,preferences:{javPriority,mode:input.mode as 'first'|'all',actorPortraitSource:aps,mirrors}});return this.snapshot();
   }
   if(op==='actor-portrait-source'){
    const raw=String(input.source??'auto');
@@ -195,7 +208,8 @@ export class ScraperEngine{
         srcError=`HTTP ${res.status}`;
        }
       }else{
-       portraitUrl=await findActorPortraitJavWeb(src,qName,controller.signal,this.request);
+       const javOpts=src==='javbus'?{origin:this.state.preferences?.mirrors?.javbus,cookie:this.credentials().javbusCookie}:undefined;
+       portraitUrl=await findActorPortraitJavWeb(src,qName,controller.signal,this.request,javOpts);
        srcConnected=true;
       }
       if(portraitUrl){
@@ -253,7 +267,7 @@ export class ScraperEngine{
    // Hydration is also cancellable through the task control. It never applies data.
    if(this.controller)throw new Error('请先等待或暂停当前来源任务');
    const controller=new AbortController();this.controller=controller;this.updateTask(task.id,{state:'searching',reason:op==='enrich'?'正在补充候选资料':'正在加载候选详情'},op==='enrich'?'明确请求补充资料，完成后仍需审阅':'请求完整资料与图片清单');
-   try{const complete=op==='enrich'?await enrichCandidate(candidate,input,this.credentials(),controller.signal,this.request):await hydrateCandidate(candidate,this.credentials(),controller.signal,this.request);if(!controller.signal.aborted)this.updateTask(task.id,{state:'needs-confirmation',candidates:task.candidates.map(item=>item.id===candidate.id?complete:item),reason:'请核对候选身份'},'详情已加载，尚未应用');}
+   try{const complete=op==='enrich'?await enrichCandidate(candidate,input,this.credentials(),controller.signal,this.request):await hydrateCandidate(candidate,this.credentials(),controller.signal,this.request,this.state.preferences);if(!controller.signal.aborted)this.updateTask(task.id,{state:'needs-confirmation',candidates:task.candidates.map(item=>item.id===candidate.id?complete:item),reason:'请核对候选身份'},'详情已加载，尚未应用');}
    catch(error){if(!controller.signal.aborted)this.updateTask(task.id,{state:op==='enrich'?'needs-confirmation':'failed',reason:(op==='enrich'?'补充失败：':'')+(error instanceof Error?error.message:'详情加载失败')},'来源请求失败，未应用新字段');}
    finally{if(this.controller===controller)this.controller=null;this.kick();}return this.snapshot();
   }

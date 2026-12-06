@@ -3,8 +3,9 @@ export type MediaKind='movie'|'series'|'anime'|'documentary'|'jav'|'other';
 export type ProviderId='tmdb'|'dmm'|'local'|'javbus'|'javdb'|'avbase'|'mgstage'|'fc2';
 export type SearchProvider=ProviderId|'auto';
 export type ActorPortraitSource='auto'|'avbase'|'javbus'|'tmdb';
-export type ScraperPreferences={javPriority:ProviderId[];mode:'first'|'all';actorPortraitSource?:ActorPortraitSource};
-export const defaultScraperPreferences:ScraperPreferences={javPriority:['javdb','javbus','avbase','mgstage','dmm'],mode:'first',actorPortraitSource:'auto'};
+export type MirrorHosts={javdb?:string;javbus?:string};
+export type ScraperPreferences={javPriority:ProviderId[];mode:'first'|'all';actorPortraitSource?:ActorPortraitSource;mirrors?:MirrorHosts};
+export const defaultScraperPreferences:ScraperPreferences={javPriority:['javdb','javbus','avbase','mgstage','dmm'],mode:'first',actorPortraitSource:'auto',mirrors:{}};
 export type SourceAttempt={provider:ProviderId;state:'candidates'|'empty'|'failed';count:number;reason:string};
 export type NetworkSettings={mode:'direct'|'system'|'custom';proxy:string};
 export type Asset={id:string;role:'poster'|'cover'|'backdrop'|'gallery'|'actor';url:string;variant?:'original'|'thumbnail'};
@@ -15,9 +16,9 @@ export type RecordItem={id:string;mediaType:MediaKind;identity:string;revision:n
 export type ImageResult={url:string;state:'pending'|'complete'|'failed';reason:string};
 export type Task={id:string;kind:'search'|'images';provider:SearchProvider;query:string;mediaType:MediaKind;state:'queued'|'searching'|'downloading'|'needs-confirmation'|'complete'|'partial'|'failed'|'paused'|'cancelled';progress:number;reason:string;logs:string[];candidates:Candidate[];sourceAttempts?:SourceAttempt[];imageResults?:ImageResult[];imageAssetIds?:string[];recordId?:string;recordRevision?:number;createdAt:string;updatedAt:string};
 export type Store={owner:'avhub-cinema-scraper-v1';version:1;records:RecordItem[];tasks:Task[];preferences?:ScraperPreferences};
-export type Credentials={tmdbToken:string;dmmApiId:string;dmmAffiliateId:string};
+export type Credentials={tmdbToken:string;dmmApiId:string;dmmAffiliateId:string;javdbCookie?:string;javbusCookie?:string};
 export type ProviderStatus={id:string;label:string;status:'configured'|'credentials-required'|'local'|'not-implemented'|'public-page';description:string};
-export type Snapshot={storageError:string;records:RecordItem[];tasks:Task[];providers:ProviderStatus[];preferences:ScraperPreferences;network?:NetworkSettings;cache:{bytes:number;limit:number;entries:number};credentialStorage:'encrypted'|'session'|'empty'};
+export type Snapshot={storageError:string;records:RecordItem[];tasks:Task[];providers:ProviderStatus[];preferences:ScraperPreferences;network?:NetworkSettings;cache:{bytes:number;limit:number;entries:number};credentialStorage:'encrypted'|'session'|'empty';cookieConfigured?:{javdb:boolean;javbus:boolean}};
 
 export function object(value:unknown){if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('需要对象格式的数据');return value as Record<string,unknown>;}
 export function string(value:unknown,max=1000){if(typeof value!=='string'||value.length>max)throw new Error('文本格式或长度不正确');return value.trim();}
