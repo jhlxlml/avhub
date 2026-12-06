@@ -6,6 +6,7 @@ import {parseBackup,type BackupPreview} from './backups.mjs';
 import {writeNfo} from './nfo.mjs';
 import {recognizeQuery,recognizeBatch,type QueryRecognition,type BatchPreview} from './query.mjs';
 import {searchProvider,searchSources,hydrateCandidate,enrichCandidate,transport,type Transport} from './providers.mjs';
+import {findActorPortraitJavWeb} from './jav-web.mjs';
 import {object,string,list,kind,provider,fields,revision,defaultScraperPreferences,type Json,type Store,type Task,type RecordItem,type Credentials,type Snapshot,type Candidate,type ProviderStatus,type ImageResult} from './contracts.mjs';
 
 const owner='avhub-cinema-scraper-v1' as const;
@@ -107,7 +108,7 @@ export class ScraperEngine{
    finally{if(this.controller===controller)this.controller=null;}
   }
  }
- async invoke(value:unknown):Promise<Snapshot|{id:string}|{ids:string[]}|{dataUrl:string}|{recognition:QueryRecognition}|{batch:BatchPreview}|{backup:BackupPreview}> {
+ async invoke(value:unknown):Promise<Snapshot|{id:string}|{ids:string[]}|{dataUrl:string;provider?:string;url?:string;reason?:string}|{recognition:QueryRecognition}|{batch:BatchPreview}|{backup:BackupPreview}> {
   if(this.closed)throw new Error('刮削服务正在关闭');
   const input=object(value),op=string(input.op,40);
   if(op==='snapshot')return this.snapshot();
@@ -124,7 +125,83 @@ export class ScraperEngine{
   if(this.storageError)throw new Error(this.storageError);
   if(op==='source-preferences'){
    const javPriority=list(input.javPriority,5).map(provider);if(!javPriority.length||new Set(javPriority).size!==javPriority.length||javPriority.some(id=>!['dmm','javdb','javbus','avbase','mgstage'].includes(id))||!['first','all'].includes(String(input.mode)))throw new Error('来源排序或策略无效');
-   this.commit({...this.state,preferences:{javPriority,mode:input.mode as 'first'|'all'}});return this.snapshot();
+   const currentAps=this.state.preferences?.actorPortraitSource??'auto';
+   const aps=input.actorPortraitSource===undefined?currentAps:(['auto','avbase','javbus','tmdb'].includes(String(input.actorPortraitSource))?String(input.actorPortraitSource) as 'auto'|'avbase'|'javbus'|'tmdb':(()=>{throw new Error('演员头像默认来源无效');})());
+   this.commit({...this.state,preferences:{javPriority,mode:input.mode as 'first'|'all',actorPortraitSource:aps}});return this.snapshot();
+  }
+  if(op==='actor-portrait-source'){
+   const raw=String(input.source??'auto');
+   if(!['auto','avbase','javbus','tmdb'].includes(raw))throw new Error('演员头像默认来源无效');
+   const prev=this.state.preferences??defaultScraperPreferences;
+   this.commit({...this.state,preferences:{...prev,actorPortraitSource:raw as 'auto'|'avbase'|'javbus'|'tmdb'}});
+   return this.snapshot();
+  }
+  if(op==='fetch-actor-portrait'){
+   const name=string(input.name,120);
+   if(!name)throw new Error('演员姓名不能为空');
+   const aliases=Array.isArray(input.aliases)?input.aliases.filter((x):x is string=>typeof x==='string'&&x.trim().length>0).slice(0,10):[];
+   const category=input.category==='general'?'general':'jav';
+   const requestedSource=typeof input.source==='string'&&['auto','avbase','javbus','tmdb'].includes(input.source)?input.source as 'auto'|'avbase'|'javbus'|'tmdb':(this.state.preferences?.actorPortraitSource??'auto');
+   const names=[name,...aliases].map(s=>s.trim()).filter(Boolean);
+   const nameSet=new Set(names.map(s=>s.toLowerCase()));
+   const findInRecords=(preferredProvider?:string)=>{
+    for(const rec of this.state.records){
+     if(preferredProvider&&!rec.sources.some(s=>s.provider===preferredProvider))continue;
+     const cast=Array.isArray(rec.fields.cast)?rec.fields.cast:[];
+     for(const item of cast){
+      if(!item||typeof item!=='object'||Array.isArray(item))continue;
+      const c=item as Record<string,unknown>;
+      const nm=typeof c.name==='string'?c.name.trim().toLowerCase():'',pUrl=typeof c.portrait==='string'?c.portrait.trim():'';
+      if(!nm||!pUrl||!nameSet.has(nm))continue;
+      const asset=rec.assets.find(a=>a.role==='actor'&&a.url===pUrl);
+      if(asset)return {url:asset.url,provider:rec.sources[0]?.provider??'local'};
+     }
+    }
+    return null;
+   };
+   const cachedHit=findInRecords(requestedSource==='auto'?undefined:requestedSource)??(requestedSource==='auto'?null:findInRecords());
+   if(cachedHit){
+    try{
+     if(!this.cache.has(cachedHit.url))await this.cache.download(cachedHit.url,new AbortController().signal);
+     return {dataUrl:this.cache.read(cachedHit.url),provider:cachedHit.provider,url:cachedHit.url};
+    }catch{}
+   }
+   const order:('avbase'|'javbus'|'tmdb')[]=requestedSource==='auto'?(category==='general'?['tmdb','avbase','javbus']:['avbase','javbus','tmdb']):[requestedSource];
+   let lastReason='';
+   const controller=new AbortController();
+   for(const src of order){
+    for(const qName of names.slice(0,2)){
+     try{
+      let portraitUrl='';
+      if(src==='tmdb'){
+       const token=this.credentials().tmdbToken.trim();
+       if(!token){lastReason='TMDB 未配置凭证';break;}
+       const url=new URL('https://api.themoviedb.org/3/search/person');
+       url.searchParams.set('query',qName);
+       url.searchParams.set('language','zh-CN');
+       const cleanTok=token.replace(/^Bearer\s+/i,'').trim();
+       const headers:Record<string,string>={Accept:'application/json'};
+       if(/^[a-f0-9]{32}$/i.test(cleanTok))url.searchParams.set('api_key',cleanTok);
+       else headers.Authorization=`Bearer ${cleanTok}`;
+       const res=await this.request(url,{method:'GET',headers,signal:controller.signal},2*1024*1024);
+       if(res.status>=200&&res.status<300){
+        const parsed=JSON.parse(Buffer.from(res.bytes).toString('utf8')) as {results?:{profile_path?:unknown}[]};
+        const hit=Array.isArray(parsed.results)?parsed.results.find(r=>typeof r?.profile_path==='string'&&/^\/[A-Za-z0-9_./-]+\.(jpg|png|webp)$/.test(r.profile_path)):null;
+        if(hit&&typeof hit.profile_path==='string')portraitUrl=`https://image.tmdb.org/t/p/w500${hit.profile_path}`;
+       }
+      }else{
+       portraitUrl=await findActorPortraitJavWeb(src,qName,controller.signal,this.request);
+      }
+      if(portraitUrl){
+       if(!this.cache.has(portraitUrl))await this.cache.download(portraitUrl,controller.signal);
+       return {dataUrl:this.cache.read(portraitUrl),provider:src,url:portraitUrl};
+      }
+     }catch(err){
+      lastReason=err instanceof Error?err.message:'请求失败';
+     }
+    }
+   }
+   return {dataUrl:'',provider:'',reason:lastReason||'未找到匹配头像'};
   }
   if(op==='search'){
 

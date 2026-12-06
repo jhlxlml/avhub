@@ -132,3 +132,54 @@ export async function hydrateJavWeb(candidate:Candidate,signal:AbortSignal,reque
  });
  return {...candidate,fields,assets,hydrated:true,numberCheck:compareCandidateNumber(candidate.numberCheck?.query??'',candidate.numberCheck?.searchNumber??'',data.number),raw:JSON.parse(JSON.stringify({...data,...(id==='avbase'?{search:candidate.raw}:{}),sourceURL:url.href})) as Json};
 }
+
+export async function findActorPortraitJavWeb(id:'avbase'|'javbus',name:string,signal:AbortSignal,request:Transport):Promise<string>{
+ const needle=name.trim();
+ if(!needle)return '';
+ const needleLower=needle.toLowerCase();
+ const safeUrl=(raw:string)=>{
+  try{const u=new URL(raw);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&isJavImageHost(u.hostname)?u.href:'';}catch{return '';}
+ };
+ if(id==='javbus'){
+  const url=new URL(`/searchstar/${encodeURIComponent(needle)}`,origins.javbus);
+  const $=await page('javbus',url,signal,request);
+  if(!$)return '';
+  let fallback='';
+  for(const el of $('a.avatar-box').toArray()){
+   const box=$(el),img=box.find('img').first();
+   const label=normalizeText(box.find('span').first().text()||img.attr('title')||'');
+   const rawSrc=img.attr('src')||'';
+   if(!rawSrc||/nowprinting/i.test(rawSrc))continue;
+   const abs=safeUrl(new URL(rawSrc,url.href).href);
+   if(!abs)continue;
+   if(label.toLowerCase()===needleLower)return abs;
+   if(!fallback&&label.toLowerCase().includes(needleLower))fallback=abs;
+  }
+  return fallback;
+ }
+ const worksUrl=new URL('/works',origins.avbase);
+ worksUrl.searchParams.set('q',needle);
+ const $=await page('avbase',worksUrl,signal,request);
+ if(!$)return '';
+ for(const el of $('a[href*="/talents/"]').toArray()){
+  const box=$(el),img=box.find('img').first();
+  const label=normalizeText(box.text()||img.attr('alt')||'');
+  const rawSrc=img.attr('src')||'';
+  if(!rawSrc)continue;
+  const abs=safeUrl(new URL(rawSrc,worksUrl.href).href);
+  if(abs&&label&&(label.toLowerCase()===needleLower||label.toLowerCase().includes(needleLower)))return abs;
+ }
+ try{
+  const works=readAvbaseSearch($);
+  for(const work of works){
+   const w=work as {casts?:{actor?:{name?:string|null;image_url?:string|null}|null}[];actors?:{name?:string|null;image_url?:string|null}[]};
+   const actors=[...(w.casts??[]).map(c=>c.actor),...(w.actors??[])];
+   for(const entry of actors){
+    const nm=normalizeText(entry?.name??'');
+    const img=typeof entry?.image_url==='string'?safeUrl(entry.image_url):'';
+    if(nm&&img&&(nm.toLowerCase()===needleLower||nm.toLowerCase().includes(needleLower)))return img;
+   }
+  }
+ }catch{}
+ return '';
+}
