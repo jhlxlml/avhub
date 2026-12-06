@@ -214,6 +214,24 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath};
  });
+ ipcMain.handle('cinema:export-nfo',async(event,onlyMatched:unknown)=>{
+  trusted(event);
+  const matchedOnly=onlyMatched===true;
+  const save=await dialog.showSaveDialog(window,{
+   title:'导出标准 .nfo 元数据包',
+   defaultPath:matchedOnly?'avhub-nfo-matched.zip':'avhub-nfo-all.zip',
+   filters:[{name:'Kodi / Jellyfin / Emby NFO 压缩包 (ZIP)',extensions:['zip']}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const response=await fetch(new URL(matchedOnly?'/api/export/nfo?only_matched=true':'/api/export/nfo',origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(120000)});
+  if(!response.ok)throw new Error(`导出 .nfo 失败（${response.status}）`);
+  const count=Number(response.headers.get('x-avhub-export-count')??0)||0;
+  const bytes=Buffer.from(await response.arrayBuffer());
+  const temp=`${save.filePath}.tmp-${Date.now()}`;
+  await writeFile(temp,bytes);
+  await rename(temp,save.filePath);
+  return {ok:true,path:save.filePath,count};
+ });
  ipcMain.handle('cinema:restore-backup',async event=>{
   trusted(event);
   const picked=await dialog.showOpenDialog(window,{
@@ -310,7 +328,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }

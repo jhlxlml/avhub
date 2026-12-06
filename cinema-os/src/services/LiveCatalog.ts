@@ -12,6 +12,7 @@ declare global {
    dataLocation?:()=>Promise<unknown>;
  setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
+   exportNfo?:(onlyMatched?:boolean)=>Promise<unknown>;
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
@@ -431,6 +432,11 @@ export async function exportLiveBackup(full=false){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.exportBackup)throw new Error('备份导出桥接尚未就绪');
  return object(await bridge.exportBackup(full));
+}
+export async function exportLiveNfo(onlyMatched=false){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.exportNfo)throw new Error('NFO 导出桥接尚未就绪');
+ return object(await bridge.exportNfo(onlyMatched));
 }
 export async function restoreLiveBackup(){
  const bridge=window.cinemaReadOnly;

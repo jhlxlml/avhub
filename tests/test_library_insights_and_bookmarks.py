@@ -123,6 +123,38 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
             cache_files = list((m.DATA / 'hover-previews').glob('hp_1_*.json'))
             self.assertEqual(len(cache_files), 1)
 
+    def test_export_nfo_archive_generates_valid_kodi_xml_zip(self):
+        import io
+        import xml.etree.ElementTree as ET
+        import zipfile
+
+        with m.connection() as db:
+            db.execute(
+                "UPDATE media_catalog_meta SET maker='Studio X', overview='测试简介', year=2025 WHERE media_id=1"
+            )
+            db.execute("UPDATE media_catalog_meta SET metadata_status='unmatched' WHERE media_id=2")
+
+        res_matched = m.export_nfo_archive(only_matched=True)
+        self.assertEqual(res_matched.headers.get('X-AVHub-Export-Count'), '1')
+        with zipfile.ZipFile(io.BytesIO(res_matched.body), 'r') as zf:
+            names = zf.namelist()
+            self.assertIn('manifest.json', names)
+            manifest = json.loads(zf.read('manifest.json').decode('utf-8'))
+            self.assertEqual(manifest['total_exported'], 1)
+            nfo_name = manifest['items'][0]['nfo_path']
+            root = ET.fromstring(zf.read(nfo_name).decode('utf-8'))
+            self.assertEqual(root.tag, 'movie')
+            self.assertEqual(root.findtext('title'), 'Movie Alpha')
+            self.assertEqual(root.findtext('num'), 'ABC-123')
+            self.assertEqual(root.findtext('studio'), 'Studio X')
+            self.assertEqual(root.findtext('plot'), '测试简介')
+            self.assertEqual(root.findtext('year'), '2025')
+            self.assertEqual([a.findtext('name') for a in root.findall('actor')], ['Actor One'])
+            self.assertIn('4K', [g.text for g in root.findall('genre')])
+
+        res_all = m.export_nfo_archive(only_matched=False)
+        self.assertEqual(res_all.headers.get('X-AVHub-Export-Count'), '2')
+
 
 if __name__ == '__main__':
     unittest.main()

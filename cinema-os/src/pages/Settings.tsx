@@ -2,7 +2,7 @@ import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
 import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,RefreshCw,Download,Upload,ExternalLink,Search,X,ChevronRight} from 'lucide-react';
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
-import {chooseLiveFolder,cleanupLiveStorage,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails} from '../services/LiveCatalog';
+import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails} from '../services/LiveCatalog';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
 import {THEMES} from '../theme';
@@ -39,6 +39,7 @@ const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:
  {tab:'存储与备份',title:'应用数据目录',desc:'打开本地数据目录位置',keywords:'数据 目录 路径 文件夹 存储'},
  {tab:'存储与备份',title:'封面抽帧队列',desc:'暂停/恢复后台抽帧任务与失败重试',keywords:'抽帧 缩略图 封面 队列 失败 重试 暂停'},
  {tab:'存储与备份',title:'数据备份与恢复',desc:'导出数据库 (.db) / 完整包 (.zip) 或从备份恢复',keywords:'备份 导出 恢复 导入 数据库 zip db'},
+ {tab:'存储与备份',title:'标准 .nfo 批量导出',desc:'导出 Kodi / Jellyfin / Emby 兼容的标准 XML .nfo 元数据包（不改动原媒体目录）',keywords:'nfo xml kodi jellyfin emby 导出 元数据 批量'},
  {tab:'快捷键',title:'播放窗口快捷键',desc:'播放/暂停、快进快退、音量、旋转画面、缩放与截图',keywords:'快捷键 键盘 mpv 旋转 缩放 音量 静音 截图 全屏 字幕 关闭'},
  {tab:'快捷键',title:'媒体库与全局导航快捷键',desc:'Ctrl+K 全局搜索、Ctrl+B 侧栏、Alt+← 返回、Esc 关闭',keywords:'快捷键 搜索 指令 侧栏 返回 退出 导航'},
  {tab:'关于',title:'检查更新与项目主页',desc:'Cinema OS 2.0 版本信息与更新检查',keywords:'关于 版本 更新 主页 cinema os'},
@@ -322,6 +323,13 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
         </div>
        </div>
        {onRestoreBackup&&<div className="setting-row"><div><h3>从备份恢复</h3><p>恢复前建议停止扫描与视频播放</p></div><Button onClick={onRestoreBackup}><Upload size={14}/>选择备份文件</Button></div>}
+       <div className="setting-row">
+        <div><h3>标准 .nfo 批量导出</h3><p>导出 Kodi / Jellyfin / Emby 兼容的标准 XML .nfo 压缩包，不改动任何原媒体目录</p></div>
+        <div className="actions">
+         <Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const res=await exportLiveNfo(true);if(!res.cancelled)notify(`已导出 ${Number(res.count??0)} 份已匹配 .nfo 至 ${String(res.path??'')}`);}catch(err){notify(err instanceof Error?err.message:'导出 .nfo 失败');}finally{setLiveBusy(false);}}}><Download size={14}/>仅已匹配 (.zip)</Button>
+         <Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const res=await exportLiveNfo(false);if(!res.cancelled)notify(`已导出 ${Number(res.count??0)} 份全部媒体 .nfo 至 ${String(res.path??'')}`);}catch(err){notify(err instanceof Error?err.message:'导出 .nfo 失败');}finally{setLiveBusy(false);}}}><Download size={14}/>全部媒体 (.zip)</Button>
+        </div>
+       </div>
       </div>
      </div>}
     </>}

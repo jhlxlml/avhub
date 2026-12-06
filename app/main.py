@@ -1334,6 +1334,151 @@ def create_backup(full: bool = False, thumbnails: bool = False):
                         background=BackgroundTask(destination.unlink, missing_ok=True))
 
 
+def _build_nfo_xml(row: dict, actors: list[str]) -> str:
+    import xml.etree.ElementTree as ET
+
+    def add(parent, tag: str, value):
+        text = str(value).strip() if value is not None else ''
+        if text:
+            el = ET.SubElement(parent, tag)
+            el.text = text
+            return el
+        return None
+
+    is_episode = row.get('kind') == 'episode' or (
+        row.get('media_type') in ('series', 'anime') and row.get('episode') is not None
+    )
+    root = ET.Element('episodedetails' if is_episode else 'movie')
+    display_title = row.get('localized_title') or row.get('title') or row.get('name') or ''
+    add(root, 'title', display_title)
+    if row.get('original_title') and row.get('original_title') != display_title:
+        add(root, 'originaltitle', row.get('original_title'))
+    if row.get('number'):
+        add(root, 'num', row['number'])
+        uid = add(root, 'uniqueid', row['number'])
+        if uid is not None:
+            uid.set('type', 'avhub')
+            uid.set('default', 'true')
+    if row.get('year') and int(row['year']) > 0:
+        add(root, 'year', int(row['year']))
+    if row.get('release_date'):
+        add(root, 'premiered', row['release_date'])
+        add(root, 'releasedate', row['release_date'])
+    duration = float(row.get('duration') or 0)
+    if duration > 0:
+        add(root, 'runtime', max(1, round(duration / 60)))
+    add(root, 'plot', row.get('overview'))
+    add(root, 'studio', row.get('studio') or row.get('maker'))
+    add(root, 'label', row.get('label'))
+    add(root, 'director', row.get('director'))
+    if row.get('rating') is not None and int(row['rating']) > 0:
+        add(root, 'userrating', min(10, int(row['rating']) * 2))
+    if is_episode:
+        if row.get('season') is not None:
+            add(root, 'season', int(row['season']))
+        if row.get('episode') is not None:
+            add(root, 'episode', int(row['episode']))
+    raw_tags = row.get('tags') or '[]'
+    try:
+        tags = json.loads(raw_tags) if isinstance(raw_tags, str) else list(raw_tags)
+    except Exception:
+        tags = []
+    for tag in tags:
+        if isinstance(tag, str) and tag.strip():
+            add(root, 'genre', tag.strip())
+            add(root, 'tag', tag.strip())
+    for actor_name in actors:
+        if actor_name and actor_name.strip():
+            actor_el = ET.SubElement(root, 'actor')
+            add(actor_el, 'name', actor_name.strip())
+    if row.get('width') or row.get('height') or row.get('video_codec') or duration > 0:
+        fileinfo = ET.SubElement(root, 'fileinfo')
+        details = ET.SubElement(fileinfo, 'streamdetails')
+        video = ET.SubElement(details, 'video')
+        add(video, 'codec', row.get('video_codec'))
+        if row.get('width'):
+            add(video, 'width', int(row['width']))
+        if row.get('height'):
+            add(video, 'height', int(row['height']))
+        if duration > 0:
+            add(video, 'durationinseconds', int(round(duration)))
+    ET.indent(root, space='  ')
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + ET.tostring(root, encoding='unicode') + '\n'
+
+
+@app.get('/api/export/nfo')
+def export_nfo_archive(only_matched: bool = False):
+    import io
+    import zipfile
+
+    with read_connection() as db:
+        roots = {int(r['id']): Path(r['path']) for r in db.execute('SELECT id, path FROM roots').fetchall()}
+        where = "m.missing = 0 AND c.metadata_status = 'matched'" if only_matched else 'm.missing = 0'
+        rows = db.execute(
+            f'''SELECT m.id, m.path, m.root_id, m.name, m.title, m.kind, m.season, m.episode,
+                       m.duration, m.width, m.height, m.video_codec, m.rating, m.tags,
+                       c.media_type, c.metadata_status, c.number, c.maker, c.label, c.studio,
+                       c.director, c.release_date, c.overview, c.original_title, c.localized_title, c.year
+                FROM media m
+                LEFT JOIN media_catalog_meta c ON c.media_id = m.id
+                WHERE {where}
+                ORDER BY m.id ASC'''
+        ).fetchall()
+        actor_rows = db.execute(
+            'SELECT ma.media_id, a.name FROM media_actors ma JOIN actors a ON a.id = ma.actor_id ORDER BY ma.media_id ASC, ma.position ASC'
+        ).fetchall()
+    actors_by_media: dict[int, list[str]] = {}
+    for ar in actor_rows:
+        actors_by_media.setdefault(int(ar['media_id']), []).append(str(ar['name']))
+
+    used_names: set[str] = set()
+    manifest_items: list[dict] = []
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode='w', compression=zipfile.ZIP_DEFLATED) as zf:
+        for r in rows:
+            item = dict(r)
+            mid = int(item['id'])
+            media_path = Path(item['path'])
+            root_path = roots.get(int(item['root_id'])) if item.get('root_id') is not None else None
+            rel_nfo: str | None = None
+            if root_path:
+                try:
+                    rel = media_path.relative_to(root_path).with_suffix('.nfo')
+                    root_label = re.sub(r'[<>:"/\\|?*]+', '_', root_path.name or f'root-{item["root_id"]}').strip('._ ') or f'root-{item["root_id"]}'
+                    rel_nfo = f'nfo/{root_label}/{rel.as_posix()}'
+                except ValueError:
+                    rel_nfo = None
+            if not rel_nfo:
+                stem = re.sub(r'[<>:"/\\|?*]+', '_', media_path.stem or f'media-{mid}').strip('._ ') or f'media-{mid}'
+                rel_nfo = f'nfo/{stem}.nfo'
+            candidate = rel_nfo
+            suffix = 2
+            while candidate.lower() in used_names:
+                p = Path(rel_nfo)
+                candidate = f'{p.parent.as_posix()}/{p.stem}_{suffix}.nfo'
+                suffix += 1
+            used_names.add(candidate.lower())
+            xml_text = _build_nfo_xml(item, actors_by_media.get(mid, []))
+            zf.writestr(candidate, xml_text.encode('utf-8'))
+            manifest_items.append({'media_id': mid, 'nfo_path': candidate, 'source_name': item['name']})
+        manifest = {
+            'format': 'kodi-jellyfin-emby-nfo',
+            'exported_at': datetime.now().isoformat(timespec='seconds'),
+            'only_matched': only_matched,
+            'total_exported': len(manifest_items),
+            'items': manifest_items,
+        }
+        zf.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2).encode('utf-8'))
+    return Response(
+        content=buf.getvalue(),
+        media_type='application/zip',
+        headers={
+            'Content-Disposition': 'attachment; filename="avhub-nfo-export.zip"',
+            'X-AVHub-Export-Count': str(len(manifest_items)),
+        },
+    )
+
+
 def validate_backup(path: Path) -> None:
     try:
         db = sqlite3.connect(path.absolute().as_uri()+'?mode=ro', uri=True)
