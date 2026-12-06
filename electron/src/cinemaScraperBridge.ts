@@ -252,11 +252,20 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     if(typeof req.provider!=='string'||!Object.hasOwn(TEST_URLS,req.provider))throw new Error('不支持此网络检查来源');
     const mirrors=engine.snapshot().preferences?.mirrors;
     const mirrorHost=req.provider==='javdb'?mirrors?.javdb:req.provider==='javbus'?mirrors?.javbus:undefined;
-    const url=mirrorHost?`https://${mirrorHost}/`:TEST_URLS[req.provider];
+    const targetUrl=new URL(mirrorHost?`https://${mirrorHost}/`:TEST_URLS[req.provider]);
     const cookie=req.provider==='javdb'?saved.javdbCookie:req.provider==='javbus'?saved.javbusCookie:'';
     const headers:Record<string,string>=cookie?{Cookie:cookie}:{};
+    let method:'HEAD'|'GET'='HEAD';
+    if(req.provider==='tmdb'){
+     const rawToken=(process.env.CINEMA_TMDB_TOKEN||saved.tmdbToken||'').trim().replace(/^Bearer\s+/i,'').trim();
+     if(rawToken){
+      method='GET';
+      if(/^[a-f0-9]{32}$/i.test(rawToken))targetUrl.searchParams.set('api_key',rawToken);
+      else headers.Authorization=`Bearer ${rawToken}`;
+     }
+    }
     const start=Date.now();
-    const response=await requestFn(new URL(url),{method:'HEAD',headers,redirect:'follow',signal:new AbortController().signal},4096);
+    const response=await requestFn(targetUrl,{method,headers,redirect:'follow',signal:new AbortController().signal},65536);
     return {networkTest:{provider:req.provider,status:response.status,elapsedMs:Date.now()-start,mode:network.mode}};
    }
   }
