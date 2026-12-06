@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-type NetworkConfig={mode:'direct'|'system'|'custom';proxy:string};
+type NetworkConfig={mode:'direct'|'system'|'custom';proxy:string;userAgent:string};
 type Credentials={tmdbToken:string;dmmApiId:string;dmmAffiliateId:string;javdbCookie?:string;javbusCookie?:string};
 type ScraperEngineInstance={
  snapshot:()=>{tasks:{state:string}[];preferences?:{mirrors?:{javdb?:string;javbus?:string}};[key:string]:unknown};
@@ -33,13 +33,16 @@ function parseNetwork(input:unknown):NetworkConfig{
  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('网络配置格式无效');
  const obj=input as Record<string,unknown>;
  if(typeof obj.mode!=='string'||!['direct','system','custom'].includes(obj.mode)||typeof obj.proxy!=='string'||obj.proxy.length>300)throw new Error('网络配置格式无效');
+ const rawUa=obj.userAgent===undefined?'':obj.userAgent;
+ if(typeof rawUa!=='string'||rawUa.length>400||/[\r\n]/.test(rawUa))throw new Error('User-Agent 格式或长度无效');
+ const userAgent=rawUa.trim();
  const mode=obj.mode as NetworkConfig['mode'];
- if(mode!=='custom')return {mode,proxy:''};
+ if(mode!=='custom')return {mode,proxy:'',userAgent};
  const url=new URL(obj.proxy);
  if(!['http:','socks5:'].includes(url.protocol)||url.username||url.password||!url.hostname||(!url.port&&url.protocol!=='http:')||!['','/'].includes(url.pathname)||url.search||url.hash){
   throw new Error('代理仅支持无账号密码的 http://主机:端口 或 socks5://主机:端口');
  }
- return {mode:'custom',proxy:url.href.replace(/\/$/,'')};
+ return {mode:'custom',proxy:url.href.replace(/\/$/,''),userAgent};
 }
 
 function resolveScraperHome():string{
@@ -65,7 +68,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
  let initPromise:Promise<void>|undefined;
  let saved:Credentials={tmdbToken:'',dmmApiId:'',dmmAffiliateId:''};
  let storage='empty';
- let network:NetworkConfig={mode:'system',proxy:''};
+ let network:NetworkConfig={mode:'system',proxy:'',userAgent:''};
  let home='';
  let secretFile='';
  let networkFile='';
@@ -113,6 +116,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     ScraperEngine:new(dir:string,creds:()=>Credentials,storageFn:()=>string,req:(...args:unknown[])=>Promise<{status:number}>)=>ScraperEngineInstance;
    };
    const networkSession=session.fromPartition('persist:cinema-scraper-network',{cache:true});
+   const defaultUserAgent=networkSession.getUserAgent();
    networkSessionRef=networkSession;
    networkSession.webRequest.onBeforeRequest((details,callback)=>{
     const url=new URL(details.url);
@@ -137,6 +141,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     callback({requestHeaders:headers});
    });
    const applyNetwork=async(config:NetworkConfig)=>{
+    networkSession.setUserAgent(config.userAgent||defaultUserAgent);
     await networkSession.setProxy(config.mode==='custom'?{mode:'fixed_servers',proxyRules:config.proxy}:{mode:config.mode});
     await networkSession.closeAllConnections();
    };
