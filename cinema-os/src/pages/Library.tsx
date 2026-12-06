@@ -74,24 +74,25 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    const minTop=topbar?topbar.getBoundingClientRect().bottom:0;
    if(e.clientX<minLeft||e.clientY<minTop)return;
    const startPageX=e.clientX+window.scrollX,startPageY=e.clientY+window.scrollY;
-   const additive=e.ctrlKey||e.metaKey||e.shiftKey;
-   const baseSelection=selectionRef.current;
+   const baseSet=new Set(selectionRef.current);
    let dragging=false,lastClientX=e.clientX,lastClientY=e.clientY,rafId=0;
    const compute=()=>{
     const anchorX=startPageX-window.scrollX,anchorY=startPageY-window.scrollY;
     const dx=lastClientX-anchorX,dy=lastClientY-anchorY;
     const left=Math.min(anchorX,lastClientX),top=Math.min(anchorY,lastClientY),width=Math.abs(dx),height=Math.abs(dy);
     setMarqueeRect({left,top,width,height});
-    const hit:string[]=[];
+    const nextSet=new Set(baseSet);
     host.querySelectorAll<HTMLElement>('.media-card[data-media-id]').forEach(el=>{
      const r=el.getBoundingClientRect();
      if(r.right>=left&&r.left<=left+width&&r.bottom>=top&&r.top<=top+height){
       const mid=el.dataset.mediaId;
-      if(mid)hit.push(mid);
+      if(mid){
+       if(baseSet.has(mid))nextSet.delete(mid);
+       else nextSet.add(mid);
+      }
      }
     });
-    const next=additive?Array.from(new Set([...baseSelection,...hit])):hit;
-    update({selection:next});
+    update({selection:Array.from(nextSet)});
    };
    const tick=()=>{
     rafId=0;
