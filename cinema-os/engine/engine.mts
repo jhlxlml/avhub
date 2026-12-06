@@ -167,15 +167,17 @@ export class ScraperEngine{
     }catch{}
    }
    const order:('avbase'|'javbus'|'tmdb')[]=requestedSource==='auto'?(category==='general'?['tmdb','avbase','javbus']:['avbase','javbus','tmdb']):[requestedSource];
-   let lastReason='';
+   const attempts:string[]=[];
    const controller=new AbortController();
    for(const src of order){
+    let srcError='';
+    let srcConnected=false;
     for(const qName of names.slice(0,2)){
      try{
       let portraitUrl='';
       if(src==='tmdb'){
        const token=this.credentials().tmdbToken.trim();
-       if(!token){lastReason='TMDB 未配置凭证';break;}
+       if(!token){srcError='未配置凭证';break;}
        const url=new URL('https://api.themoviedb.org/3/search/person');
        url.searchParams.set('query',qName);
        url.searchParams.set('language','zh-CN');
@@ -184,24 +186,29 @@ export class ScraperEngine{
        if(/^[a-f0-9]{32}$/i.test(cleanTok))url.searchParams.set('api_key',cleanTok);
        else headers.Authorization=`Bearer ${cleanTok}`;
        const res=await this.request(url,{method:'GET',headers,signal:controller.signal},2*1024*1024);
+       srcConnected=true;
        if(res.status>=200&&res.status<300){
         const parsed=JSON.parse(Buffer.from(res.bytes).toString('utf8')) as {results?:{profile_path?:unknown}[]};
         const hit=Array.isArray(parsed.results)?parsed.results.find(r=>typeof r?.profile_path==='string'&&/^\/[A-Za-z0-9_./-]+\.(jpg|png|webp)$/.test(r.profile_path)):null;
         if(hit&&typeof hit.profile_path==='string')portraitUrl=`https://image.tmdb.org/t/p/w500${hit.profile_path}`;
+       }else{
+        srcError=`HTTP ${res.status}`;
        }
       }else{
        portraitUrl=await findActorPortraitJavWeb(src,qName,controller.signal,this.request);
+       srcConnected=true;
       }
       if(portraitUrl){
        if(!this.cache.has(portraitUrl))await this.cache.download(portraitUrl,controller.signal);
        return {dataUrl:this.cache.read(portraitUrl),provider:src,url:portraitUrl};
       }
      }catch(err){
-      lastReason=err instanceof Error?err.message:'请求失败';
+      srcError=err instanceof Error?err.message:'请求失败';
      }
     }
+    attempts.push(`${src.toUpperCase()}: ${srcError||(srcConnected?'已连接，未找到匹配头像':'未找到匹配头像')}`);
    }
-   return {dataUrl:'',provider:'',reason:lastReason||'未找到匹配头像'};
+   return {dataUrl:'',provider:'',reason:attempts.join('；')||'未找到匹配头像'};
   }
   if(op==='search'){
 

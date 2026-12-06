@@ -8,7 +8,12 @@ export type Transport=(url:URL,options:RequestInit,maximum:number)=>Promise<{sta
 export const createTransport=(fetcher:(url:URL,options:RequestInit)=>Promise<Response>):Transport=>async(url,options,maximum)=>{
  let response:Response;
  try{response=await fetcher(url,{...options,redirect:'manual',signal:AbortSignal.any([options.signal??new AbortController().signal,AbortSignal.timeout(20000)])});}
- catch(error){if(options.signal?.aborted)throw new Error('请求已取消');throw new Error('无法连接来源或请求超时；请检查网络和来源配置');}
+ catch(error){
+  if(options.signal?.aborted)throw new Error('请求已取消');
+  const detail=error instanceof Error?error.message:'';
+  const code=/ERR_[A-Z0-9_]+/.exec(detail)?.[0]||(error instanceof Error&&error.name==='TimeoutError'?'TIMEOUT':'');
+  throw new Error(code?`无法连接来源或请求超时（${code}）；请检查网络和代理配置`:'无法连接来源或请求超时；请检查网络和代理配置');
+ }
  if(!response.body)return {status:response.status,headers:response.headers,bytes:new Uint8Array()};
  const chunks:Uint8Array[]=[];let size=0;
  for await(const chunk of response.body){size+=chunk.length;if(size>maximum){await response.body.cancel().catch(()=>{});throw new Error('来源响应超过大小限制');}chunks.push(chunk);}
