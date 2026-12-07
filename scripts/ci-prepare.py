@@ -5,8 +5,10 @@ import json
 import re
 import shutil
 import subprocess
+import time
 import zipfile
 from pathlib import Path
+from urllib.error import HTTPError,URLError
 from urllib.request import urlopen
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -31,7 +33,17 @@ def prepare(verify_only=False):
         if verify_only:raise ValueError('Pinned archive is not present')
         archive.parent.mkdir(parents=True,exist_ok=True)
         temporary=archive.with_suffix('.download')
-        with urlopen(url,timeout=60) as source,temporary.open('xb') as target:shutil.copyfileobj(source,target)
+        for attempt in range(4):
+            temporary.unlink(missing_ok=True)
+            try:
+                with urlopen(url,timeout=60) as source,temporary.open('xb') as target:shutil.copyfileobj(source,target)
+                break
+            except HTTPError as error:
+                if error.code not in (429,500,502,503,504) or attempt==3:raise
+                time.sleep(3*(attempt+1))
+            except (URLError,TimeoutError,ConnectionError):
+                if attempt==3:raise
+                time.sleep(3*(attempt+1))
         if digest(temporary)!=expected:raise ValueError('FFmpeg download hash mismatch; nothing will be executed')
         temporary.rename(archive)
     if digest(archive)!=expected:raise ValueError('FFmpeg archive hash mismatch')
