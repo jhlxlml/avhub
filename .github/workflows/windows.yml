@@ -242,6 +242,8 @@ jobs:
           '@ | python -
       - name: Build Windows portable packages
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+      - name: Verify packaged portable app and scraper runtime
+        run: node scripts/verify-packaged-smoke.mjs
       - name: Generate and verify release manifest
         run: python scripts/ci-artifacts.py
       - name: Publish GitHub Release

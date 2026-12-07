@@ -1,6 +1,7 @@
 import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
 import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,RefreshCw,Download,Upload,ExternalLink,Search,X,ChevronRight} from 'lucide-react';
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
+import {usePreference} from '../hooks/usePreference';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
 import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails} from '../services/LiveCatalog';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
@@ -35,6 +36,7 @@ const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:
  {tab:'字幕',title:'字幕字号',desc:'22px–38px，下次启动独立播放窗口生效',keywords:'字幕 字号 大小 字体 预览'},
  {tab:'字幕',title:'字幕颜色',desc:'纯净白 / 暖黄色 / 浅蓝色',keywords:'字幕 颜色 白色 黄色 蓝色'},
  {tab:'字幕',title:'字幕背景不透明度',desc:'0% 无底色，最高 85%',keywords:'字幕 背景 透明 不透明度 底色 对比度'},
+ {tab:'字幕',title:'默认首选字幕语言',desc:'自动识别外挂与内嵌字幕语言，详情页支持一键套用',keywords:'字幕 语言 中文 简中 双语 日语 英语 首选 自动'},
  {tab:'存储与备份',title:'应用存储分布与缓存清理',desc:'查看数据库、缩略图、封面与无损缓存占用',keywords:'存储 空间 缓存 清理 数据库 缩略图 封面 占用'},
  {tab:'存储与备份',title:'应用数据目录',desc:'打开本地数据目录位置',keywords:'数据 目录 路径 文件夹 存储'},
  {tab:'存储与备份',title:'封面抽帧队列',desc:'暂停/恢复后台抽帧任务与失败重试',keywords:'抽帧 缩略图 封面 队列 失败 重试 暂停'},
@@ -89,6 +91,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;autoNext:boolean;queueScope:'directory'|'series';mpvSeekPolicy:'exact'|'fast'|'smart';subtitleSize:22|26|30|34|38;subtitleColor:'#ffffff'|'#ffe38a'|'#9de7ff';subtitleBg:number;screenshotDir:string;screenshotEffective:string;loaded:boolean}>({mouseSeekSeconds:5,autoNext:true,queueScope:'directory',mpvSeekPolicy:'fast',subtitleSize:30,subtitleColor:'#ffffff',subtitleBg:0.65,screenshotDir:'',screenshotEffective:'',loaded:false});
  const [panelTick,setPanelTick]=useState(0);
  const [hoverPreview,setHoverPreview]=useState(()=>{try{return localStorage.getItem('cinema-os-hover-preview')!=='false';}catch{return true;}});
+ const [preferredSubLang,setPreferredSubLang]=usePreference<'auto'|'zh'|'bilingual'|'ja'|'en'>('subtitle-preferred-lang','auto');
 
  useEffect(()=>{
   const valid=liveMode?(liveIds as readonly string[]):previewGroups;
@@ -262,6 +265,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
        <div className="setting-row"><div><h3>字幕字号</h3><p>下次打开视频生效</p></div><div className="segmented-inline" role="group" aria-label="字幕字号">{([22,26,30,34,38] as const).map(sz=><button key={sz} type="button" disabled={liveBusy} aria-pressed={serverPrefs.subtitleSize===sz} onClick={()=>void saveLivePlaybackPref({subtitleAppearance:{size:sz,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{subtitleSize:sz})}>{sz}px</button>)}</div></div>
        <div className="setting-row"><div><h3>字幕颜色</h3></div><div className="color-swatch-row" role="group" aria-label="字幕颜色">{([['#ffffff','纯净白'],['#ffe38a','暖黄色'],['#9de7ff','浅蓝色']] as const).map(([hex,label])=><button key={hex} type="button" className={`color-swatch-btn ${serverPrefs.subtitleColor===hex?'is-selected':''}`} aria-label={label} aria-pressed={serverPrefs.subtitleColor===hex} title={label} disabled={liveBusy} onClick={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:hex,background:serverPrefs.subtitleBg}},{subtitleColor:hex})}><span style={{background:hex}}/></button>)}</div></div>
        <div className="setting-row"><div><h3>字幕背景不透明度</h3><p>0% 无底色，最高 85%</p></div><label className="rotation-interval"><input aria-label="字幕背景不透明度" type="range" min="0" max="0.85" step="0.05" disabled={liveBusy} value={serverPrefs.subtitleBg} onChange={e=>setServerPrefs(prev=>({...prev,subtitleBg:Number(e.target.value)}))} onMouseUp={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{})} onTouchEnd={()=>void saveLivePlaybackPref({subtitleAppearance:{size:serverPrefs.subtitleSize,color:serverPrefs.subtitleColor,background:serverPrefs.subtitleBg}},{})}/><output>{Math.round(serverPrefs.subtitleBg*100)}%</output></label></div>
+       <div className="setting-row"><div><h3>默认首选字幕语言</h3><p>自动识别外挂/内嵌字幕语言标签，并在作品详情页提供一键套用</p></div><div className="segmented-inline" role="group" aria-label="默认首选字幕语言">{([['auto','自动'],['zh','中文'],['bilingual','双语'],['ja','日语'],['en','英语']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={preferredSubLang===val} onClick={()=>{setPreferredSubLang(val);notify(`首选字幕语言已设为「${label}」。`);}}>{label}</button>)}</div></div>
       </div>
      </div>
     </>}

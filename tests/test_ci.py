@@ -110,6 +110,7 @@ class CITests(unittest.TestCase):
         self.assertNotIn('scripts/publish-release.py',verify_commands)
         publish_commands='\n'.join(step.get('run','') for step in workflow['jobs']['publish']['steps'])
         self.assertIn('scripts/build-windows.ps1',publish_commands)
+        self.assertIn('scripts/verify-packaged-smoke.mjs',publish_commands)
         self.assertIn('scripts/ci-artifacts.py',publish_commands)
         self.assertIn('scripts/publish-release.py --publish --ci',publish_commands)
     @unittest.skipUnless((ROOT/'build/libmpv-render-spike/ffi').exists(),'Retired embedded render FFI closure not prepared')

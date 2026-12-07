@@ -29,6 +29,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [dupReport,setDupReport]=useState<LiveDuplicatesReport|null>(null);
  const [dupLoading,setDupLoading]=useState(false);
  const [dupTick,setDupTick]=useState(0);
+ const [confirmDupRecycle,setConfirmDupRecycle]=useState<{id:number;title:string;path:string}|null>(null);
+ const [dupBusy,setDupBusy]=useState(false);
  const [statsData,setStatsData]=useState<LiveLibraryStats|null>(null);
  const [statsLoading,setStatsLoading]=useState(false);
  const [statsTick,setStatsTick]=useState(0);
@@ -423,7 +425,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    <SectionTitle title="重复与多版本视频检测">
     <Button disabled={dupLoading} onClick={()=>setDupTick(v=>v+1)}><RefreshCw size={15}/>{dupLoading?'检测中…':'重新检测'}</Button>
    </SectionTitle>
-   {dupReport&&dupReport.total_groups>0&&<Notice tone="info">发现 {dupReport.total_groups} 组疑似重复/多版本（共 {dupReport.total_items} 个视频，除推荐保留的高画质版外预计可释放 {formatBytes(dupReport.reclaimable_bytes)||'0 B'}）。本页仅做只读对比，不会自动删除文件；如需清理请点「查看详情」进入文件整理。</Notice>}
+   {dupReport&&dupReport.total_groups>0&&<Notice tone="info">发现 {dupReport.total_groups} 组疑似重复/多版本（共 {dupReport.total_items} 个视频，除推荐保留的高画质版外预计可释放 {formatBytes(dupReport.reclaimable_bytes)||'0 B'}）。清理操作严格受目录「系统回收」权限保护，不会永久删除文件。</Notice>}
+   {confirmDupRecycle&&<Notice tone="error">确认将重复项「{confirmDupRecycle.title}」移入系统回收站？（{confirmDupRecycle.path}）<Button className="danger" disabled={dupBusy} onClick={async()=>{setDupBusy(true);try{const res=await fileOpLive({action:'recycle',id:confirmDupRecycle.id});if(res&&res.ok===true){notify(`已将「${confirmDupRecycle.title}」移入系统回收站，可在回收记录中恢复。`);setConfirmDupRecycle(null);onReload();refreshAll();}else{notify(typeof res?.message==='string'&&res.message?res.message:'无法移入系统回收站，请检查对应目录的回收权限。');}}catch(err){notify(err instanceof Error?err.message:'移入系统回收站失败');}finally{setDupBusy(false);}}}>确认移入回收站</Button><Button disabled={dupBusy} onClick={()=>setConfirmDupRecycle(null)}>取消</Button></Notice>}
    {dupLoading&&!dupReport?<div className="skeleton"/>:!dupReport||!dupReport.groups.length?<Empty title="未发现重复或多版本视频">当前媒体库内未检测到相同番号、完全相同大小时长或同名同片长的重复文件。</Empty>:<div className="stack dup-groups-list">
     {dupReport.groups.map((g,gi)=><article className="panel dup-group-card" key={`${g.reason}-${gi}`}>
      <div className="section-heading">
@@ -443,6 +446,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
         <small className="dup-item-path" title={item.path}>{item.path}</small>
        </div>
        <div className="actions">
+        {!item.recommended&&<Button className="danger" disabled={dupBusy} onClick={()=>setConfirmDupRecycle({id:item.id,title:item.title,path:item.path})}><Trash2 size={14}/>移入回收站</Button>}
         {onOpenMedia&&<Button onClick={()=>onOpenMedia(item.id)}>查看详情<ArrowUpRight size={14}/></Button>}
         <Button title="在资源管理器中显示" aria-label={`在资源管理器中显示 ${item.title}`} onClick={()=>void runLiveMediaAction(item.id,'reveal').catch(err=>notify(err instanceof Error?err.message:'无法打开文件位置'))}><FolderOpen size={15}/></Button>
        </div>
