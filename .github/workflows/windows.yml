@@ -223,7 +223,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/python-runtime.py --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run prepare:mpv
+          @'
+          import hashlib, json, urllib.request, zipfile
+          from pathlib import Path
+          m = json.loads(Path('electron/mpv-runtime.json').read_text(encoding='utf-8'))
+          z = Path('build/mpv-runtime-cache.zip')
+          z.parent.mkdir(parents=True, exist_ok=True)
+          urllib.request.urlretrieve('https://github.com/jhlxlml/avhub/releases/download/mpv-runtime-7c4f662c0/mpv-runtime-7c4f662c0.zip', z)
+          out = Path('bin/mpv')
+          out.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(z) as pkg:
+              for name, key in (('mpv.exe', 'exeSha256'), ('LICENSE.GPL', 'licenseSha256')):
+                  data = pkg.read(name)
+                  assert hashlib.sha256(data).hexdigest() == m[key], f'MPV {name} digest mismatch'
+                  (out / name).write_bytes(data)
+          z.unlink(missing_ok=True)
+          print('Verified pinned MPV runtime')
+          '@ | python -
       - name: Build Windows portable packages
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
       - name: Generate and verify release manifest
