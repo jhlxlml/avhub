@@ -18,7 +18,7 @@ class MediaValidationNegativeTests(unittest.TestCase):
         # Deliberate empty-output executable, never a real decoder acceptance.
         # Reference fixtures are freshly generated tiny H264 videos, regardless
         # of the legacy matrix filenames. No 4K/HEVC/AV1 proof is claimed here.
-        with tempfile.TemporaryDirectory(prefix="ffmpeg-source-replay-", dir=ROOT / "build") as name:
+        with tempfile.TemporaryDirectory(prefix="ffmpeg-source-replay-", dir=ROOT / "build", ignore_cleanup_errors=True) as name:
             isolated=Path(name)
             scripts=isolated/'scripts';scripts.mkdir()
             for script in ['verify-ffmpeg-windows-harness.py','native_source_replay.py']:
