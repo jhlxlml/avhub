@@ -2448,6 +2448,49 @@ def update_actor(actor_id: int, body: ActorUpdateInput):
     return {'id': actor_id, 'biography': next_bio, 'category': next_cat, 'aliases': next_aliases}
 
 
+class ActorMergeInput(BaseModel):
+    source_id: int = Field(ge=1)
+
+
+@app.post('/api/catalog/actors/{actor_id}/merge')
+def merge_actor(actor_id: int, body: ActorMergeInput):
+    if body.source_id == actor_id:
+        raise HTTPException(400, '不能将演员合并到自身')
+    with connection() as db:
+        target = db.execute('SELECT id, name, biography, portrait, aliases_json FROM actors WHERE id=?', (actor_id,)).fetchone()
+        source = db.execute('SELECT id, name, biography, portrait, aliases_json FROM actors WHERE id=?', (body.source_id,)).fetchone()
+        if not target or not source:
+            raise HTTPException(404, '演员不存在')
+        try:
+            target_aliases = json.loads(target['aliases_json'] or '[]')
+        except Exception:
+            target_aliases = []
+        try:
+            source_aliases = json.loads(source['aliases_json'] or '[]')
+        except Exception:
+            source_aliases = []
+        seen: set[str] = set()
+        merged_aliases: list[str] = []
+        for raw in [*(target_aliases if isinstance(target_aliases, list) else []), source['name'], *(source_aliases if isinstance(source_aliases, list) else [])]:
+            clean = str(raw).strip()[:60]
+            if clean and clean != target['name'] and clean not in seen:
+                seen.add(clean)
+                merged_aliases.append(clean)
+        next_bio = target['biography'] or source['biography'] or ''
+        next_portrait = target['portrait'] or source['portrait'] or ''
+        db.execute(
+            'INSERT OR IGNORE INTO media_actors(media_id, actor_id, position) SELECT media_id, ?, position FROM media_actors WHERE actor_id=?',
+            (actor_id, body.source_id),
+        )
+        db.execute('DELETE FROM media_actors WHERE actor_id=?', (body.source_id,))
+        db.execute(
+            'UPDATE actors SET biography=?, portrait=?, aliases_json=?, updated_at=? WHERE id=?',
+            (next_bio, next_portrait, json.dumps(merged_aliases, ensure_ascii=False), time.time(), actor_id),
+        )
+        db.execute('DELETE FROM actors WHERE id=?', (body.source_id,))
+    return {'id': actor_id, 'merged_source_id': body.source_id, 'aliases': merged_aliases}
+
+
 @app.get('/api/library/stats')
 def library_stats():
     with read_connection() as db:
@@ -2696,6 +2739,19 @@ def _purge_bookmark_thumbs(media_id: int, bookmark_id: int, keep: Path | None = 
         if keep and candidate == keep:
             continue
         candidate.unlink(missing_ok=True)
+
+
+@app.get('/api/bookmarks')
+def list_all_bookmarks(limit: int = Query(default=200, ge=1, le=500)):
+    with read_connection() as db:
+        rows = db.execute(
+            'SELECT b.id, b.media_id, b.position, b.label, b.created_at, '
+            'COALESCE(NULLIF(m.title, ""), m.name) AS media_title, m.missing, m.duration '
+            'FROM media_bookmarks b JOIN media m ON m.id = b.media_id '
+            'ORDER BY b.created_at DESC, b.id DESC LIMIT ?',
+            (limit,),
+        ).fetchall()
+    return {'items': [{**dict(r), 'thumb_url': f'/bookmark-thumbs/{r["media_id"]}/{r["id"]}'} for r in rows]}
 
 
 @app.get('/api/media/{media_id}/bookmarks')

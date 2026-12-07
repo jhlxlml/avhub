@@ -272,6 +272,21 @@ export async function addLiveActorAlias(actorId:number,alias:string){
 export async function updateLiveActor(actorId:number,payload:{biography?:string;category?:'jav'|'general';aliases?:string[]}){
  return object(await mutateLive('PATCH',`/api/catalog/actors/${actorId}`,payload));
 }
+export async function mergeLiveActor(targetId:number,sourceId:number){
+ return object(await mutateLive('POST',`/api/catalog/actors/${targetId}/merge`,{source_id:sourceId}));
+}
+export type LiveGlobalBookmark={id:number;media_id:number;position:number;label:string;created_at:number;media_title:string;missing:boolean;duration:number;thumb_url:string};
+export async function listAllLiveBookmarks(signal?:AbortSignal):Promise<LiveGlobalBookmark[]>{
+ const raw=object(await readLive('/api/bookmarks?limit=200',signal??new AbortController().signal));
+ return Array.isArray(raw.items)?raw.items.flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  const o=item as Record<string,unknown>;
+  const id=typeof o.id==='number'?o.id:0;
+  const media_id=typeof o.media_id==='number'?o.media_id:0;
+  if(id<=0||media_id<=0)return [];
+  return [{id,media_id,position:typeof o.position==='number'?o.position:0,label:text(o.label),created_at:typeof o.created_at==='number'?o.created_at:0,media_title:text(o.media_title)||`视频 #${media_id}`,missing:Boolean(o.missing),duration:typeof o.duration==='number'?o.duration:0,thumb_url:text(o.thumb_url)}];
+ }):[];
+}
 export async function fetchLiveFacets(signal:AbortSignal):Promise<LiveFacets>{
  const raw=await readLive('/api/catalog/facets',signal);
  const arr=(v:unknown)=>Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];
@@ -356,6 +371,15 @@ export async function fetchLiveDuplicates(signal?:AbortSignal):Promise<LiveDupli
  return {groups,total_groups:number(raw.total_groups),total_items:number(raw.total_items),reclaimable_bytes:number(raw.reclaimable_bytes)};
 }
 export type LivePlaybackState={source:string;audio:number|null;subtitle:string|null;delay:number;externalSubtitles:{name:string;path:string}[]};
+export function detectSubtitleLang(text:string):{code:'bilingual'|'zh'|'ja'|'en';label:string}|null{
+ const s=text.toLowerCase();
+ if(/双语|中英|中日|chs[._&+-]?(eng|jpn)|zh[._&+-]?(en|ja)|bilingual/.test(s))return {code:'bilingual',label:'双语'};
+ if(/cht|zh[-_]?tw|zh[-_]?hk|traditional|繁/.test(s))return {code:'zh',label:'繁中'};
+ if(/chs|zh[-_]?cn|chi|zho|sc|简|中字|中文/.test(s))return {code:'zh',label:'简中'};
+ if(/jpn|jap|ja\b|日字|日语|日文/.test(s))return {code:'ja',label:'日语'};
+ if(/eng|en\b|英字|英语|英文/.test(s))return {code:'en',label:'英语'};
+ return null;
+}
 export async function getLivePlaybackState(mediaId:number,signal?:AbortSignal):Promise<LivePlaybackState>{
  const raw=object(await readLive(`/api/media/${mediaId}/playback-state`,signal??new AbortController().signal));
  const externalSubtitles=Array.isArray(raw.external_subtitles)?raw.external_subtitles.flatMap(item=>{

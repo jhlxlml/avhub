@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getLivePreferences,getLiveSiblings,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,detectSubtitleLang,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getLivePlaybackState,getLivePreferences,getLiveSiblings,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,patchLivePlaybackState,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -44,6 +44,16 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
    const current=playbackRef.current;
    const canReuse=Boolean(current?.session&&!current.error);
    setPlayback({session:canReuse?current!.session:undefined,mediaId:native.mediaId,title:media.title,phase:'starting'});
+   const prefLang=(()=>{try{return localStorage.getItem('cinema-os-v2:subtitle-preferred-lang')||'auto';}catch{return 'auto';}})();
+   if(prefLang!=='auto'){
+    await getLivePlaybackState(native.mediaId).then(async st=>{
+     if(st.subtitle!==null||!st.source)return;
+     const extMatch=st.externalSubtitles.find(sub=>detectSubtitleLang(sub.name)?.code===prefLang)?.path;
+     const embMatch=(native.embeddedSubtitles??[]).find(sub=>detectSubtitleLang(`${sub.title||''} ${sub.language||''}`)?.code===prefLang);
+     const chosen=extMatch??(embMatch?`embedded:${embMatch.index}`:null);
+     if(chosen)await patchLivePlaybackState(native.mediaId,st.source,{subtitle:chosen});
+    }).catch(()=>{});
+   }
    const res=await playLive(native.mediaId,start,false,canReuse);
    setPlayback(active=>active?.mediaId===native.mediaId?{...active,session:res.session||active.session,phase:'ready'}:active);
   }catch(err){

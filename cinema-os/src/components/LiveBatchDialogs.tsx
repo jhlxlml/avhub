@@ -1,6 +1,7 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {Badge,Button,Empty,Modal,Notice} from './ui';
 import {fileOpLive,getLiveRecycleRecords} from '../services/LiveCatalog';
+import type {Media} from '../types/catalog';
 
 function formatBytes(bytes:number){
  if(!Number.isFinite(bytes)||bytes<=0)return '大小未知';
@@ -383,6 +384,119 @@ export function LiveRecycleRecordsModal({onChanged,onOpenPermissions,onClose,not
     })}
    </div>}
    {data.pages>1&&<div className="pagination"><Button disabled={busy||page<=1} onClick={()=>setPage(p=>p-1)}>上一页</Button><span>{data.page} / {data.pages}</span><Button disabled={busy||page>=data.pages} onClick={()=>setPage(p=>p+1)}>下一页</Button></div>}
+  </div>
+ </Modal>;
+}
+
+const RENAME_TEMPLATES=[
+ {label:'[番号] 标题',value:'[{number}] {title}'},
+ {label:'[番号] 标题 - 演员',value:'[{number}] {title} - {actor}'},
+ {label:'标题 (年份)',value:'{title} ({year})'},
+] as const;
+
+function sanitizeStem(raw:string){
+ return raw.replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').replace(/[. ]+$/,'').trim().slice(0,160);
+}
+
+function renderRenameTemplate(template:string,m:Media){
+ const number=m.mediaType==='jav'?m.number:'';
+ const title=(m.localizedTitle||m.title||'').trim();
+ const actor=m.cast.slice(0,2).map(a=>a.name).join(' ');
+ const year=m.year?String(m.year):'';
+ const replaced=template
+  .replace(/\{number\}/g,number)
+  .replace(/\{title\}/g,title)
+  .replace(/\{actor\}/g,actor)
+  .replace(/\{year\}/g,year)
+  .replace(/\[\s*\]/g,'')
+  .replace(/\(\s*\)/g,'')
+  .replace(/\s+-\s*$/g,'')
+  .replace(/^\s*-\s+/g,'');
+ return sanitizeStem(replaced);
+}
+
+export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media[];onDone:(summary:{ok:number;failed:number;errors:string[]})=>void;onClose:()=>void}){
+ const [template,setTemplate]=useState('[{number}] {title}');
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+
+ const previewRows=useMemo(()=>{
+  const folderCounts=new Map<string,number>();
+  const draft=mediaList.map(m=>{
+   const id=m.nativeData?.mediaId??0;
+   const filename=m.filename||'';
+   const dot=filename.lastIndexOf('.');
+   const oldStem=dot>0?filename.slice(0,dot):filename;
+   const ext=dot>0?filename.slice(dot):'';
+   const nextStem=renderRenameTemplate(template,m);
+   const key=`${m.folder.toLowerCase()}::${nextStem.toLowerCase()}${ext.toLowerCase()}`;
+   if(nextStem)folderCounts.set(key,(folderCounts.get(key)??0)+1);
+   return {m,id,oldStem,ext,nextStem,key};
+  });
+  return draft.map(row=>{
+   let status:'ready'|'skip'|'conflict'='ready';
+   let reason='';
+   if(!row.id||row.m.fileState==='missing'){status='skip';reason='文件缺失或不可用';}
+   else if(!row.nextStem){status='conflict';reason='生成文件名为空';}
+   else if(row.nextStem===row.oldStem){status='skip';reason='与原名一致';}
+   else if((folderCounts.get(row.key)??0)>1){status='conflict';reason='同目录重名冲突';}
+   return {...row,status,reason};
+  });
+ },[mediaList,template]);
+
+ const readyRows=previewRows.filter(r=>r.status==='ready');
+ const conflictCount=previewRows.filter(r=>r.status==='conflict').length;
+
+ const execute=async()=>{
+  if(!readyRows.length||busy)return;
+  setBusy(true);setError('');
+  let ok=0;
+  const errors:string[]=[];
+  try{
+   for(const row of readyRows){
+    try{
+     await fileOpLive({action:'rename',id:row.id,stem:row.nextStem});
+     ok++;
+    }catch(err){
+     errors.push(`${row.oldStem}：${err instanceof Error?err.message:'重命名失败'}`);
+    }
+   }
+   onDone({ok,failed:errors.length,errors});
+   onClose();
+  }catch(err){
+   setError(err instanceof Error?err.message:'批量重命名失败');
+  }finally{
+   setBusy(false);
+  }
+ };
+
+ return <Modal title={`按规则批量重命名（已选 ${mediaList.length} 项）`} onClose={onClose}>
+  <div className="stack">
+   <Notice>扩展名锁定不变；严格遵守各目录「允许重命名」授权，未授权目录或同名冲突将自动拦截，不会覆盖现有文件。</Notice>
+   <div className="actions">
+    {RENAME_TEMPLATES.map(t=><Button key={t.label} type="button" aria-pressed={template===t.value} onClick={()=>setTemplate(t.value)}>{t.label}</Button>)}
+   </div>
+   <label>重命名模板（支持 {'{number}'} {'{title}'} {'{actor}'} {'{year}'}）
+    <input value={template} onChange={e=>setTemplate(e.target.value)} maxLength={120} placeholder="例如：[{number}] {title} - {actor}"/>
+   </label>
+   {error&&<Notice tone="error">{error}</Notice>}
+   <div className="table-wrap" style={{maxHeight:'320px',overflowY:'auto'}}>
+    <table>
+     <thead><tr><th>原文件名</th><th>预览新文件名</th><th>状态</th></tr></thead>
+     <tbody>
+      {previewRows.map(row=><tr key={row.m.id}>
+       <td><small>{row.oldStem}{row.ext}</small></td>
+       <td><strong>{row.nextStem?`${row.nextStem}${row.ext}`:'—'}</strong></td>
+       <td><Badge tone={row.status==='ready'?'green':row.status==='conflict'?'amber':''}>{row.status==='ready'?'可执行':row.reason}</Badge></td>
+      </tr>)}
+     </tbody>
+    </table>
+   </div>
+   <div className="dialog-actions">
+    <span className="muted-inline">可执行 {readyRows.length} 项{conflictCount?` · 冲突拦截 ${conflictCount} 项`:''}</span>
+    <Button type="button" disabled={busy} onClick={onClose}>取消</Button>
+    <Button type="button" className="primary" disabled={busy||!readyRows.length} onClick={()=>void execute()}>{busy?'重命名中…':`确认重命名 (${readyRows.length})`}</Button>
+   </div>
   </div>
  </Modal>;
 }
