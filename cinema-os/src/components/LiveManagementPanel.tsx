@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
-import {fetchLiveDuplicates,fetchLiveLibraryStats,fileOpLive,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
+import {fetchLiveDuplicates,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
 type ScanState={status:string;phase:string;message:string;scanned:number;total:number;updated:number;errors:number;current_file:string}|null;
@@ -15,14 +15,6 @@ const recycleLabels:Record<string,string>={available:'可恢复',restored:'已�
 const fileStateLabels:Record<string,string>={missing:'文件缺失',recycled:'已移入系统回收站',review:'待核对',pending:'操作中'};
 const opActionLabels:Record<string,string>={rename:'重命名','external-rename':'外部改名识别',forget:'仅移除记录',recycle:'系统回收'};
 const opStateLabels:Record<string,string>={prepared:'操作未完成',completed:'已完成',failed:'未执行或失败',review:'需要核对',undone:'已撤销'};
-
-function formatBytes(bytes:number){
- if(!Number.isFinite(bytes)||bytes<=0)return '';
- const units=['B','KB','MB','GB','TB'];
- let v=bytes,i=0;
- while(v>=1024&&i<units.length-1){v/=1024;i++;}
- return `${v.toFixed(v>=10||i===0?0:1)} ${units[i]}`;
-}
 
 export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;notify:(msg:string)=>void}){
  const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'stats'|'recycle'|'ops'>('roots');

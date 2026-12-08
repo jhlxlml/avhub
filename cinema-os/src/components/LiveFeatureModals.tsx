@@ -1,13 +1,8 @@
 import {useEffect,useState} from 'react';
 import {Film,Play,Search,X} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice} from './ui';
-import {listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark} from '../services/LiveCatalog';
+import {formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark} from '../services/LiveCatalog';
 import type {Actor} from '../types/catalog';
-
-function formatClock(sec:number){
- const t=Math.max(0,Math.floor(sec)),h=Math.floor(t/3600),min=Math.floor((t%3600)/60),s=t%60;
- return h>0?`${h}:${String(min).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-}
 
 export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt,onClose}:{revision:number;privacy:boolean;onOpenDetail:(mediaId:number)=>void;onPlayAt:(mediaId:number,position:number)=>Promise<void>;onClose:()=>void}){
  const [items,setItems]=useState<LiveGlobalBookmark[]>([]);

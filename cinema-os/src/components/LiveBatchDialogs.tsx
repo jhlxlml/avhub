@@ -1,15 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Badge,Button,Empty,Modal,Notice} from './ui';
-import {fileOpLive,getLiveRecycleRecords} from '../services/LiveCatalog';
+import {fileOpLive,formatBytes,getLiveRecycleRecords} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
-
-function formatBytes(bytes:number){
- if(!Number.isFinite(bytes)||bytes<=0)return '大小未知';
- const units=['B','KB','MB','GB','TB'];
- let v=bytes,i=0;
- while(v>=1024&&i<units.length-1){v/=1024;i++;}
- return `${v.toFixed(v>=10||i===0?0:1)} ${units[i]}`;
-}
 
 export function LiveBulkEditModal({ids,initialFocus,onApply,onClose}:{ids:number[];initialFocus?:'add'|'remove';onApply:(payload:{media_ids:number[];changes?:{kind?:'video'|'movie'|'episode';series_title?:string;season?:number;rating?:number|null};favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]})=>Promise<void>;onClose:()=>void}){
  const [kind,setKind]=useState('');

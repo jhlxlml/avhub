@@ -4,14 +4,11 @@ import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
 import {FloatingPagination} from '../components/FloatingPagination';
 import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
+import {formatClock as formatDurationClock} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {MediaActions} from './Library';
 
-function formatClock(seconds:number){
- if(!Number.isFinite(seconds)||seconds<=0)return '';
- const total=Math.floor(seconds),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),s=total%60;
- return h>0?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${m}:${String(s).padStart(2,'0')}`;
-}
+const formatClock=(seconds:number)=>Number.isFinite(seconds)&&seconds>0?formatDurationClock(seconds):'';
 function resolutionTag(resolution:string){
  const parts=resolution.split('×').map(s=>Number(s.trim()));
  const shortEdge=parts.length===2&&parts.every(Number.isFinite)?Math.min(parts[0],parts[1]):0;

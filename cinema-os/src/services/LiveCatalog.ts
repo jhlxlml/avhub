@@ -111,11 +111,9 @@ export function livePage(value:unknown){
  return {items:array(row.items),total,page,pages};
 }
 export function liveRoots(value:unknown){return array(value).map(value=>{const row=object(value);if(row.available!==null&&typeof row.available!=='boolean')throw new Error('目录状态无效');return {id:id(row.id),path:text(row.path),available:row.available};});}
-export function liveSeries(value:unknown){const row=object(value);return {id:id(row.id),title:text(row.title),count:number(row.count),availableCount:number(row.available_count)};}
-export function liveEpisodes(value:unknown){const row=object(value);return {...livePage(value),id:id(row.id),title:text(row.title),seasons:array(row.seasons).map(value=>{const item=object(value);return {season:item.season===null?null:number(item.season),count:number(item.count)};})};}
-export function liveFolders(value:unknown){const row=object(value);return {...livePage(value),items:array(row.items).map(value=>{const item=object(value);return {name:text(item.name),folder:text(item.folder),count:number(item.count)};})};}
-
-export const liveSorts=[['added','添加时间'],['recent','最近播放'],['modified','修改时间'],['name','标题'],['duration','时长'],['resolution','分辨率'],['size','文件大小']] as const;
+function liveSeries(value:unknown){const row=object(value);return {id:id(row.id),title:text(row.title),count:number(row.count),availableCount:number(row.available_count)};}
+function liveEpisodes(value:unknown){const row=object(value);return {...livePage(value),id:id(row.id),title:text(row.title),seasons:array(row.seasons).map(value=>{const item=object(value);return {season:item.season===null?null:number(item.season),count:number(item.count)};})};}
+function liveFolders(value:unknown){const row=object(value);return {...livePage(value),items:array(row.items).map(value=>{const item=object(value);return {name:text(item.name),folder:text(item.folder),count:number(item.count)};})};}
 export function liveSort(sort:string,direction:string){
  if(sort==='added'||sort==='recent')return direction==='asc'?`${sort}_asc`:sort;
  if(sort==='name')return direction==='asc'?'name':'name_desc';
@@ -140,7 +138,7 @@ export async function closeLivePlayback(session:string){
  await bridge.closePlayback(session);
 }
 export type LivePlaylist={id:number;name:string;count:number;revision:number;created_at:number};
-export async function mutateLive(method:string,path:string,body?:unknown){
+async function mutateLive(method:string,path:string,body?:unknown){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.mutate)throw new Error('个人状态写入桥接尚未就绪');
  return bridge.mutate(method,path,body);
@@ -376,6 +374,17 @@ export async function fetchLiveDuplicates(signal?:AbortSignal):Promise<LiveDupli
  return {groups,total_groups:number(raw.total_groups),total_items:number(raw.total_items),reclaimable_bytes:number(raw.reclaimable_bytes)};
 }
 export type LivePlaybackState={source:string;audio:number|null;subtitle:string|null;delay:number;externalSubtitles:{name:string;path:string}[]};
+export function formatBytes(bytes:number,empty=''):string{
+ if(!Number.isFinite(bytes)||bytes<=0)return empty;
+ const units=['B','KB','MB','GB','TB'];
+ let v=bytes,i=0;
+ while(v>=1024&&i<units.length-1){v/=1024;i++;}
+ return `${v.toFixed(v>=10||i===0?0:1)} ${units[i]}`;
+}
+export function formatClock(sec:number):string{
+ const t=Math.max(0,Math.floor(sec)),h=Math.floor(t/3600),min=Math.floor((t%3600)/60),s=t%60;
+ return h>0?`${h}:${String(min).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
 export function detectSubtitleLang(text:string):{code:'bilingual'|'zh'|'ja'|'en';label:string}|null{
  const s=text.toLowerCase();
  if(/双语|中英|中日|chs[._&+-]?(eng|jpn)|zh[._&+-]?(en|ja)|bilingual/.test(s))return {code:'bilingual',label:'双语'};
