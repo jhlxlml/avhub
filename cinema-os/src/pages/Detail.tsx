@@ -249,11 +249,22 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onC
  useEffect(()=>setImage(''),[m.id,hidden]);
  useEffect(()=>{
   const onKey=(event:KeyboardEvent)=>{
-   if(event.altKey&&event.key==='ArrowLeft'){event.preventDefault();back();}
+   if(event.altKey&&event.key==='ArrowLeft'){event.preventDefault();back();return;}
+   if(event.ctrlKey||event.metaKey||event.altKey)return;
+   const target=event.target as HTMLElement|null;
+   if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable))return;
+   if(document.querySelector('[role="dialog"]'))return;
+   if(event.shiftKey&&event.key==='Enter'&&(!readOnly||live)){event.preventDefault();actions.play(m);return;}
+   if(event.shiftKey)return;
+   const k=event.key.toLowerCase();
+   if(k==='f'&&(!readOnly||live)){event.preventDefault();actions.favorite(m);}
+   else if(k==='w'&&onWatched){event.preventDefault();onWatched(m);}
+   else if(k==='p'&&(!readOnly||live)){event.preventDefault();actions.playlist(m);}
+   else if(k==='e'&&(onBind||(!readOnly&&!live))){event.preventDefault();if(onBind)onBind(m);else onEdit();}
   };
   window.addEventListener('keydown',onKey);
   return ()=>window.removeEventListener('keydown',onKey);
- },[back]);
+ },[back,m,readOnly,live,actions,onWatched,onBind,onEdit]);
  useEffect(()=>{
   if(!selectedImage||galleryImages.length<2)return;
   const onKey=(event:KeyboardEvent)=>{

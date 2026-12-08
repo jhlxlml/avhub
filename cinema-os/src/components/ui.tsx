@@ -100,16 +100,17 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
  const activePreviewSrc=previewFrames.length>0?previewFrames[previewIdx%previewFrames.length]:'';
  return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onContextMenu={e=>{
   if(selectMode)return;
-  const items=[
+  const base=[
    ...(!readOnly||live?[{label:live||readOnly?'播放':'模拟播放',icon:Play,onSelect:onPlay}]:[]),
    {label:'查看详情',icon:ArrowUpRight,onSelect:onOpen},
    ...(!readOnly||live?[
     {label:media.favorite?'取消收藏':'收藏',icon:Heart,onSelect:onFavorite},
     {label:'加入片单',icon:Plus,onSelect:onPlaylist},
    ]:[]),
-   ...(moreItems?.length?moreItems.map((item,idx)=>({...item,dividerBefore:idx===0})):[]),
   ];
-  openContextMenu(e,items);
+  const baseLabels=new Set(base.map(i=>i.label));
+  const extra=(moreItems??[]).filter(i=>!baseLabels.has(i.label)).map((item,idx)=>({...item,dividerBefore:idx===0}));
+  openContextMenu(e,[...base,...extra]);
  }}>
   <div className="poster" onMouseEnter={startPreview} onMouseLeave={stopPreview}><button className="poster-link" onClick={e=>{if(selectMode&&onSelect)onSelect(e.shiftKey);else onOpen();}} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
    {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}

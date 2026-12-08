@@ -50,15 +50,21 @@ export class IndependentPlayer{
       await s.client.command(['loadfile',String(source.path),'replace']);
       void Promise.all([
         s.client.command(['script-message-to','avhub_ui','title',s.title]).catch(()=>{}),
+        s.client.command(['show-text',`▶ ${s.title}`,2800]).catch(()=>{}),
         s.client.command(['set_property','window-minimized',false]).catch(()=>{}),
         s.client.command(['set_property','pause',paused]).catch(()=>{}),
       ]);
       if(memory.audio!==null||memory.subtitle!==null||memory.delay!==0){
         void (async()=>{
           try{
-            await new Promise(resolve=>setTimeout(resolve,120));
+            let tracks:any[]=[];
+            for(let attempt=0;attempt<10;attempt++){
+              await new Promise(resolve=>setTimeout(resolve,150));
+              if(this.active!==s||s.mediaId!==mediaId||s.closing)return;
+              const got=await s.client.command(['get_property','track-list']).catch(()=>[]);
+              if(Array.isArray(got)&&got.length>0){tracks=got;break;}
+            }
             if(this.active!==s||s.mediaId!==mediaId||s.closing)return;
-            const tracks=await s.client.command(['get_property','track-list']) as any[];
             for(const [kind,choice] of [['audio',memory.audio],['sub',memory.subtitle]] as const){const id=nativeTrackChoice(tracks,kind,choice);if(id!==undefined)await s.client.command(['set_property',kind==='audio'?'aid':'sid',id]);}
             if(memory.subtitle&&!memory.subtitle.startsWith('embedded:')&&externalSubtitles.includes(memory.subtitle))await s.client.command(['sub-add',memory.subtitle,'select']);
             await s.client.command(['set_property','sub-delay',memory.delay]);

@@ -22,7 +22,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const [recycleRecords,setRecycleRecords]=useState<LiveRecycleRecord[]>([]);
  const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>>({});
  const [scan,setScan]=useState<LiveScanStatus|null>(null);
- const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string}|null>(null);
+ const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string;queueIndex?:number;queueTotal?:number}|null>(null);
  const playbackRef=useRef(playback);
  playbackRef.current=playback;
  const playBusy=useRef(false);
@@ -43,7 +43,10 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   try{
    const current=playbackRef.current;
    const canReuse=Boolean(current?.session&&!current.error);
-   setPlayback({session:canReuse?current!.session:undefined,mediaId:native.mediaId,title:media.title,phase:'starting'});
+   const queue=playQueueRef.current;
+   const qIdx=queue.findIndex(item=>item.nativeData?.mediaId===native.mediaId);
+   const qInfo=qIdx>=0&&queue.length>1?{queueIndex:qIdx,queueTotal:queue.length}:{};
+   setPlayback({session:canReuse?current!.session:undefined,mediaId:native.mediaId,title:media.title,phase:'starting',...qInfo});
    const prefLang=(()=>{try{return localStorage.getItem('cinema-os-v2:subtitle-preferred-lang')||'auto';}catch{return 'auto';}})();
    const prefAudio=(()=>{try{return localStorage.getItem('cinema-os-v2:audio-preferred-lang')||'auto';}catch{return 'auto';}})();
    if(prefLang!=='auto'||prefAudio!=='auto'){
@@ -429,5 +432,11 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ const stepPlayQueue=useCallback(async(direction:'previous'|'next')=>{
+  const active=playbackRef.current;
+  if(!active)return;
+  await navigatePlayback(direction,active.mediaId,false);
+ },[navigatePlayback]);
+
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }
