@@ -272,6 +272,7 @@ def bootstrap() -> None:
             created_at REAL NOT NULL
           );
           CREATE INDEX IF NOT EXISTS idx_media_bookmarks_media ON media_bookmarks(media_id,position);
+          CREATE INDEX IF NOT EXISTS idx_media_bookmarks_created ON media_bookmarks(created_at DESC,id DESC);
           CREATE INDEX IF NOT EXISTS media_root_missing ON media(root_id,missing);
           CREATE INDEX IF NOT EXISTS media_root_path ON media(root_id,missing,path COLLATE NOCASE);
           CREATE INDEX IF NOT EXISTS media_recent ON media(missing,last_played DESC,id);

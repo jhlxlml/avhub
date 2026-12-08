@@ -1,5 +1,5 @@
 import {useState,type Dispatch,type SetStateAction} from 'react';
-import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight,ListVideo,Shuffle,SquarePen,ShieldCheck,List,Search,Check,ChevronUp,ChevronDown,X,Star,Film,ArrowUpRight,GripVertical,Download,Upload} from 'lucide-react';
+import {Plus,Play,ArrowUp,ArrowDown,Trash2,Undo2,Pencil,ChevronLeft,ChevronRight,ListVideo,Shuffle,SquarePen,ShieldCheck,List,Search,Check,ChevronUp,ChevronDown,X,Star,Film,ArrowUpRight,GripVertical,Download,Upload,Bookmark} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
 import {FloatingPagination} from '../components/FloatingPagination';
 import {openContextMenu} from '../components/ContextMenu';
@@ -92,7 +92,7 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
 }
 
 export type Playlist={id:string;name:string;ids:string[]};
-export type LivePlaylistOps={create:(name:string)=>Promise<void>;rename:(id:number,name:string)=>Promise<void>;remove:(id:number)=>Promise<void>;removeItems:(id:number,mediaIds:number[])=>Promise<void>;reorder:(id:number,mediaIds:number[])=>Promise<void>;playQueue?:(items:Media[])=>void;exportList?:(id:number,name:string,format:'m3u8'|'json')=>Promise<void>;importList?:()=>Promise<void>;onError?:(message:string)=>void};
+export type LivePlaylistOps={create:(name:string)=>Promise<void>;rename:(id:number,name:string)=>Promise<void>;remove:(id:number)=>Promise<void>;removeItems:(id:number,mediaIds:number[])=>Promise<void>;reorder:(id:number,mediaIds:number[])=>Promise<void>;playQueue?:(items:Media[])=>void;exportList?:(id:number,name:string,format:'m3u8'|'json')=>Promise<void>;importList?:()=>Promise<void>;openBookmarks?:()=>void;onError?:(message:string)=>void};
 export function Playlists({lists,setLists,selectedId,onSelect,items,actions,privacy,liveOps}:{lists:Playlist[];setLists:Dispatch<SetStateAction<Playlist[]>>;selectedId:string;onSelect:(id:string)=>void;items:readonly Media[];actions:MediaActions;privacy:boolean;liveOps?:LivePlaylistOps}){
  const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null),[dragId,setDragId]=useState<string|null>(null),[dragOverId,setDragOverId]=useState<string|null>(null);
  const selected=lists.find(list=>list.id===selectedId)??lists[0];
@@ -121,6 +121,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
      <input aria-label="播放列表名称" maxLength={80} placeholder="新建片单…" value={createName} onChange={e=>setCreateName(e.target.value)}/>
      <Button className="primary pl-create-btn" type="submit" disabled={!createName.trim()}><Plus size={15}/>新建片单</Button>
      {liveOps.importList&&<Button type="button" onClick={()=>{void liveOps.importList?.().catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导入片单失败'));}}><Upload size={15}/>导入片单</Button>}
+     {liveOps.openBookmarks&&<Button type="button" onClick={liveOps.openBookmarks}><Bookmark size={15}/>精彩书签</Button>}
     </form>
    </div>
    {!selected?<Empty title="暂无片单">在上方输入名称创建片单，再从视频卡片加入作品。</Empty>:<div className="pl-workspace-grid">

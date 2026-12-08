@@ -16,6 +16,7 @@ ESC set fullscreen no
 q script-message-to avhub_ui close
 Q script-message-to avhub_ui close
 c script-message avhub screenshot
+b script-message avhub bookmark
 s ignore
 S ignore
 Ctrl+s ignore

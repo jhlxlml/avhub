@@ -45,13 +45,22 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
    const canReuse=Boolean(current?.session&&!current.error);
    setPlayback({session:canReuse?current!.session:undefined,mediaId:native.mediaId,title:media.title,phase:'starting'});
    const prefLang=(()=>{try{return localStorage.getItem('cinema-os-v2:subtitle-preferred-lang')||'auto';}catch{return 'auto';}})();
-   if(prefLang!=='auto'){
+   const prefAudio=(()=>{try{return localStorage.getItem('cinema-os-v2:audio-preferred-lang')||'auto';}catch{return 'auto';}})();
+   if(prefLang!=='auto'||prefAudio!=='auto'){
     await getLivePlaybackState(native.mediaId).then(async st=>{
-     if(st.subtitle!==null||!st.source)return;
-     const extMatch=st.externalSubtitles.find(sub=>detectSubtitleLang(sub.name)?.code===prefLang)?.path;
-     const embMatch=(native.embeddedSubtitles??[]).find(sub=>detectSubtitleLang(`${sub.title||''} ${sub.language||''}`)?.code===prefLang);
-     const chosen=extMatch??(embMatch?`embedded:${embMatch.index}`:null);
-     if(chosen)await patchLivePlaybackState(native.mediaId,st.source,{subtitle:chosen});
+     if(!st.source)return;
+     const changes:{audio?:number|null;subtitle?:string|null}={};
+     if(prefLang!=='auto'&&st.subtitle===null){
+      const extMatch=st.externalSubtitles.find(sub=>detectSubtitleLang(sub.name)?.code===prefLang)?.path;
+      const embMatch=(native.embeddedSubtitles??[]).find(sub=>detectSubtitleLang(`${sub.title||''} ${sub.language||''}`)?.code===prefLang);
+      const chosen=extMatch??(embMatch?`embedded:${embMatch.index}`:null);
+      if(chosen)changes.subtitle=chosen;
+     }
+     if(prefAudio!=='auto'&&st.audio===null){
+      const audioMatch=(native.audioTracks??[]).find(tr=>detectSubtitleLang(`${tr.title||''} ${tr.language||''}`)?.code===prefAudio);
+      if(audioMatch)changes.audio=audioMatch.index;
+     }
+     if(Object.keys(changes).length)await patchLivePlaybackState(native.mediaId,st.source,changes);
     }).catch(()=>{});
    }
    const res=await playLive(native.mediaId,start,false,canReuse);

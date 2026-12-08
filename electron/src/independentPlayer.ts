@@ -106,6 +106,7 @@ export class IndependentPlayer{
       const client=new MpvClient(()=>{if(s)this.publish(s);},()=>{if(s&&this.active===s&&!s.closing)void this.close().catch(error=>this.event(s!,'error',String(error.message)));},args=>{
         if(!s||this.active!==s||s.closing||args.length!==2||args[0]!=='avhub')return;
         if(args[1]==='screenshot')void this.capture(s).catch(()=>{});
+        else if(args[1]==='bookmark')void this.bookmark(s).catch(()=>{});
         else if(args[1]==='next'||args[1]==='previous')this.event(s,String(args[1]));
       });
       client.snapshot.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';
@@ -204,6 +205,21 @@ export class IndependentPlayer{
       try{await s.client.command(['script-message-to','avhub_ui','capture','pending']);const result=await captureNativeFrame(this.deps,s);await s.client.command(['script-message-to','avhub_ui','capture','saved']).catch(()=>{});return result;}
       catch(error){await s.client.command(['script-message-to','avhub_ui','capture','error']).catch(()=>{});this.event(s,'error',error instanceof Error?error.message:'截图失败');throw error;}
     })();s.capture=task;void task.finally(()=>{if(s.capture===task)s.capture=undefined;}).catch(()=>{});return task;
+  }
+  private async bookmark(s:Session){
+    if(s.closing||s.stopped)return;
+    const p=s.client.playbackProperties??s.client.snapshot.properties;
+    const rawPos=typeof p['time-pos']==='number'&&Number.isFinite(p['time-pos'])?p['time-pos']:0;
+    const pos=Math.max(0,Math.floor(rawPos));
+    const h=Math.floor(pos/3600),min=Math.floor((pos%3600)/60),sec=pos%60;
+    const clock=h>0?`${h}:${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+    try{
+      await this.deps.api(`/api/media/${s.mediaId}/bookmarks`,'POST',{position:pos,label:`快捷书签 ${clock}`});
+      await s.client.command(['show-text',`已保存精彩书签 ${clock}`,'2200']).catch(()=>{});
+    }catch(error){
+      await s.client.command(['show-text','保存书签失败','2200']).catch(()=>{});
+      this.event(s,'error',error instanceof Error?error.message:'保存书签失败');
+    }
   }
   async updateAppearance(input:unknown){
     const value=input as {session?:unknown;appearance?:unknown};

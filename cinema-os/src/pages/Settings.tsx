@@ -33,6 +33,7 @@ const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:
  {tab:'播放',title:'鼠标侧键跳播步长',desc:'1–120 秒',keywords:'鼠标 侧键 步长 快进 快退 秒'},
  {tab:'播放',title:'原分辨率截图目录（C 键）',desc:'设置独立播放窗口截图保存路径',keywords:'截图 目录 路径 保存 原分辨率 c键'},
  {tab:'播放',title:'画质策略',desc:'原始文件无损直出，禁止静默有损转码',keywords:'画质 无损 原画 转码'},
+ {tab:'播放',title:'默认首选音轨语言',desc:'自动匹配日语/中文/英语多音轨，不覆盖单部手动选择',keywords:'音轨 语言 日语 中文 英语 首选 音频 多音轨'},
  {tab:'字幕',title:'字幕字号',desc:'22px–38px，下次启动独立播放窗口生效',keywords:'字幕 字号 大小 字体 预览'},
  {tab:'字幕',title:'字幕颜色',desc:'纯净白 / 暖黄色 / 浅蓝色',keywords:'字幕 颜色 白色 黄色 蓝色'},
  {tab:'字幕',title:'字幕背景不透明度',desc:'0% 无底色，最高 85%',keywords:'字幕 背景 透明 不透明度 底色 对比度'},
@@ -61,6 +62,7 @@ const mpvShortcuts:[string,string[]][]=[
  ['缩放后平移画面',['左键拖动']],
  ['上一条 / 下一条',['PageUp','PageDown']],
  ['原分辨率截图',['C']],
+ ['保存当前时间点书签',['B']],
  ['全屏 / 字幕 / 关闭',['F','V','Q']],
 ];
 
@@ -92,6 +94,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
  const [panelTick,setPanelTick]=useState(0);
  const [hoverPreview,setHoverPreview]=useState(()=>{try{return localStorage.getItem('cinema-os-hover-preview')!=='false';}catch{return true;}});
  const [preferredSubLang,setPreferredSubLang]=usePreference<'auto'|'zh'|'bilingual'|'ja'|'en'>('subtitle-preferred-lang','auto');
+ const [preferredAudioLang,setPreferredAudioLang]=usePreference<'auto'|'ja'|'zh'|'en'>('audio-preferred-lang','auto');
 
  useEffect(()=>{
   const valid=liveMode?(liveIds as readonly string[]):previewGroups;
@@ -247,6 +250,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
        <div className="setting-row"><div><h3>鼠标侧键跳播步长</h3><p>1–120 秒</p></div><div className="actions"><input className="compact-num-input" aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||5}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeekSeconds)}>保存</Button></div></div>
        <div className="setting-row"><div><h3>原分辨率截图目录（C 键）</h3><p>{serverPrefs.screenshotDir||serverPrefs.screenshotEffective||'默认应用截图目录'}</p></div><div className="actions"><Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const picked=await chooseLiveFolder('screenshots');if(picked){const saved=await saveLiveScreenshotSettings(picked);setServerPrefs(prev=>({...prev,screenshotDir:typeof saved.directory==='string'?saved.directory:picked,screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:picked}));notify('截图目录已更新。');}}catch(err){notify(err instanceof Error?err.message:'保存截图目录失败');}finally{setLiveBusy(false);}}}>选择目录</Button>{serverPrefs.screenshotDir&&<Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const saved=await saveLiveScreenshotSettings('');setServerPrefs(prev=>({...prev,screenshotDir:'',screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:typeof saved.default_directory==='string'?saved.default_directory:''}));notify('已恢复默认截图目录。');}catch(err){notify(err instanceof Error?err.message:'恢复默认截图目录失败');}finally{setLiveBusy(false);}}}>恢复默认</Button>}</div></div>
        <div className="setting-row"><div><h3>画质策略</h3><p>原始文件无损直出，禁止静默有损转码</p></div><Badge tone="green">原始无损</Badge></div>
+       <div className="setting-row"><div><h3>默认首选音轨语言</h3><p>多音轨影片启动 MPV 时自动优先选择（不覆盖单部手动切换）</p></div><div className="segmented-inline" role="group" aria-label="默认首选音轨语言">{([['auto','自动'],['ja','日语'],['zh','中文'],['en','英语']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={preferredAudioLang===val} onClick={()=>{setPreferredAudioLang(val);notify(`首选音轨语言已设为「${label}」。`);}}>{label}</button>)}</div></div>
       </div>
      </div>
     </>}
