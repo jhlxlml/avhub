@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
-import {fetchLiveDuplicates,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
+import {exportLiveNfo,fetchLiveDuplicates,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
 type ScanState={status:string;phase:string;message:string;scanned:number;total:number;updated:number;errors:number;current_file:string}|null;
@@ -22,6 +22,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [dupLoading,setDupLoading]=useState(false);
  const [dupTick,setDupTick]=useState(0);
  const [confirmDupRecycle,setConfirmDupRecycle]=useState<{id:number;title:string;path:string}|null>(null);
+ const [confirmDupBatch,setConfirmDupBatch]=useState<{label:string;items:{id:number;title:string}[];bytes:number}|null>(null);
+ const [exportingNfo,setExportingNfo]=useState(false);
  const [dupBusy,setDupBusy]=useState(false);
  const [statsData,setStatsData]=useState<LiveLibraryStats|null>(null);
  const [statsLoading,setStatsLoading]=useState(false);
@@ -415,15 +417,22 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
 
   {tab==='duplicates'&&<>
    <SectionTitle title="重复与多版本视频检测">
-    <Button disabled={dupLoading} onClick={()=>setDupTick(v=>v+1)}><RefreshCw size={15}/>{dupLoading?'检测中…':'重新检测'}</Button>
+    <div className="actions">
+     {dupReport&&dupReport.groups.some(g=>g.items.some(it=>!it.recommended))&&<Button className="danger" disabled={dupBusy} onClick={()=>{const targets=dupReport.groups.flatMap(g=>g.items.filter(it=>!it.recommended).map(it=>({id:it.id,title:it.title})));setConfirmDupBatch({label:`全部 ${dupReport.total_groups} 组重复项`,items:targets,bytes:dupReport.reclaimable_bytes});}}><Trash2 size={15}/>一键回收全部低画质副本</Button>}
+     <Button disabled={dupLoading} onClick={()=>setDupTick(v=>v+1)}><RefreshCw size={15}/>{dupLoading?'检测中…':'重新检测'}</Button>
+    </div>
    </SectionTitle>
    {dupReport&&dupReport.total_groups>0&&<Notice tone="info">发现 {dupReport.total_groups} 组疑似重复/多版本（共 {dupReport.total_items} 个视频，除推荐保留的高画质版外预计可释放 {formatBytes(dupReport.reclaimable_bytes)||'0 B'}）。清理操作严格受目录「系统回收」权限保护，不会永久删除文件。</Notice>}
+   {confirmDupBatch&&<Notice tone="error">确认将「{confirmDupBatch.label}」中的 {confirmDupBatch.items.length} 个非推荐低画质副本移入系统回收站（预计释放 {formatBytes(confirmDupBatch.bytes)||'0 B'}）？<Button className="danger" disabled={dupBusy} onClick={async()=>{setDupBusy(true);let ok=0,failed=0,lastErr='';try{for(const it of confirmDupBatch.items){try{const res=await fileOpLive({action:'recycle',id:it.id});if(res&&res.ok===true)ok++;else{failed++;if(typeof res?.message==='string'&&res.message)lastErr=res.message;}}catch(err){failed++;if(err instanceof Error)lastErr=err.message;}}if(ok>0){onReload();refreshAll();}setConfirmDupBatch(null);notify(failed?`已移入回收站 ${ok} 个，跳过/失败 ${failed} 个${lastErr?`（${lastErr}）`:''}。`:`已将 ${ok} 个低画质副本移入系统回收站，可在回收记录中恢复。`);}finally{setDupBusy(false);}}}>确认批量移入回收站</Button><Button disabled={dupBusy} onClick={()=>setConfirmDupBatch(null)}>取消</Button></Notice>}
    {confirmDupRecycle&&<Notice tone="error">确认将重复项「{confirmDupRecycle.title}」移入系统回收站？（{confirmDupRecycle.path}）<Button className="danger" disabled={dupBusy} onClick={async()=>{setDupBusy(true);try{const res=await fileOpLive({action:'recycle',id:confirmDupRecycle.id});if(res&&res.ok===true){notify(`已将「${confirmDupRecycle.title}」移入系统回收站，可在回收记录中恢复。`);setConfirmDupRecycle(null);onReload();refreshAll();}else{notify(typeof res?.message==='string'&&res.message?res.message:'无法移入系统回收站，请检查对应目录的回收权限。');}}catch(err){notify(err instanceof Error?err.message:'移入系统回收站失败');}finally{setDupBusy(false);}}}>确认移入回收站</Button><Button disabled={dupBusy} onClick={()=>setConfirmDupRecycle(null)}>取消</Button></Notice>}
    {dupLoading&&!dupReport?<div className="skeleton"/>:!dupReport||!dupReport.groups.length?<Empty title="未发现重复或多版本视频">当前媒体库内未检测到相同番号、完全相同大小时长或同名同片长的重复文件。</Empty>:<div className="stack dup-groups-list">
     {dupReport.groups.map((g,gi)=><article className="panel dup-group-card" key={`${g.reason}-${gi}`}>
      <div className="section-heading">
       <div><strong>{g.label}</strong><small>{g.items.length} 个文件 · 预计可释放 {formatBytes(g.reclaimable_bytes)||'0 B'}</small></div>
-      <Badge tone={g.reason==='exact-size'?'amber':'neutral'}>{g.reason==='number'?'相同番号':g.reason==='exact-size'?'相同大小与时长':'同名同片长'}</Badge>
+      <div className="actions">
+       {g.items.filter(it=>!it.recommended).length>1&&<Button className="danger" disabled={dupBusy} onClick={()=>setConfirmDupBatch({label:g.label,items:g.items.filter(it=>!it.recommended).map(it=>({id:it.id,title:it.title})),bytes:g.reclaimable_bytes})}><Trash2 size={14}/>仅保留推荐版</Button>}
+       <Badge tone={g.reason==='exact-size'?'amber':'neutral'}>{g.reason==='number'?'相同番号':g.reason==='exact-size'?'相同大小与时长':'同名同片长'}</Badge>
+      </div>
      </div>
      <div className="dup-items-list">
       {g.items.map(item=><div className={`dup-item-row ${item.recommended?'is-recommended':''}`} key={item.id}>
@@ -450,7 +459,10 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
 
   {tab==='stats'&&<>
    <SectionTitle title="媒体库统计与观影足迹">
-    <Button disabled={statsLoading} onClick={()=>setStatsTick(v=>v+1)}><RefreshCw size={15}/>{statsLoading?'统计中…':'刷新统计'}</Button>
+    <div className="actions">
+     <Button disabled={exportingNfo} onClick={async()=>{setExportingNfo(true);try{const res=await exportLiveNfo({onlyMatched:true});if(!res.cancelled)notify(`已导出 ${Number(res.count??0)} 份已匹配作品 .nfo 至 ${String(res.path??'')}`);}catch(err){notify(err instanceof Error?err.message:'导出 .nfo 失败');}finally{setExportingNfo(false);}}}>{exportingNfo?'导出中…':'批量导出已匹配 .nfo'}</Button>
+     <Button disabled={statsLoading} onClick={()=>setStatsTick(v=>v+1)}><RefreshCw size={15}/>{statsLoading?'统计中…':'刷新统计'}</Button>
+    </div>
    </SectionTitle>
    {statsLoading&&!statsData?<div className="skeleton"/>:!statsData||statsData.total_items===0?<Empty title="暂无统计数据">添加并扫描本地视频目录后，这里会展示画质分布、总时长与观影足迹。</Empty>:(()=>{
     const totalHours=(statsData.total_duration_seconds/3600);

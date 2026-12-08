@@ -1,8 +1,8 @@
-import {useEffect,useState} from 'react';
-import {Film,Play,Search,X} from 'lucide-react';
+import {useCallback,useEffect,useState} from 'react';
+import {ArrowUpRight,Film,Play,Search,Shuffle,X} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice} from './ui';
-import {formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark} from '../services/LiveCatalog';
-import type {Actor} from '../types/catalog';
+import {formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark,type LiveMediaQuery} from '../services/LiveCatalog';
+import type {Actor,Media} from '../types/catalog';
 
 export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt,onClose}:{revision:number;privacy:boolean;onOpenDetail:(mediaId:number)=>void;onPlayAt:(mediaId:number,position:number)=>Promise<void>;onClose:()=>void}){
  const [items,setItems]=useState<LiveGlobalBookmark[]>([]);
@@ -119,6 +119,66 @@ export function LiveCatalogHubModal({facets,onSelect,onClose}:{facets:LiveFacets
    </div>
    {!visible.length?<Empty title="暂无可探索条目">刮削并绑定作品元数据后，此处会自动聚合片商、系列与厂牌。</Empty>:<div className="insights-chip-list" style={{maxHeight:'340px',overflowY:'auto'}}>
     {visible.map(name=><button key={name} type="button" className="insights-chip" onClick={()=>{onSelect(tab,name);onClose();}}><span>{name}</span></button>)}
+   </div>}
+  </div>
+ </Modal>;
+}
+
+export function LiveRandomPickerModal({items,liveQuery,privacy,onOpen,onPlay,onClose}:{items:readonly Media[];liveQuery?:(params:LiveMediaQuery,signal:AbortSignal)=>Promise<{items:Media[];total:number;page:number;pages:number}>;privacy:boolean;onOpen:(m:Media)=>void;onPlay:(m:Media)=>void;onClose:()=>void}){
+ const [scope,setScope]=useState<'all'|'unwatched'|'4k'|'favorite'>('unwatched');
+ const [pool,setPool]=useState<Media[]>([]);
+ const [picked,setPicked]=useState<Media|null>(null);
+ const [loading,setLoading]=useState(false);
+
+ const pickFrom=useCallback((list:readonly Media[],excludeId?:string)=>{
+  const usable=list.filter(m=>m.fileState!=='missing');
+  if(!usable.length)return null;
+  const others=excludeId&&usable.length>1?usable.filter(m=>m.id!==excludeId):usable;
+  return others[Math.floor(Math.random()*others.length)]??usable[0];
+ },[]);
+
+ useEffect(()=>{
+  const controller=new AbortController();
+  if(!liveQuery){
+   const filtered=items.filter(m=>m.fileState!=='missing'&&(scope==='unwatched'?!m.watched:scope==='4k'?/(4K|8K|2160|3840|4320|7680)/i.test(m.technical.resolution):scope==='favorite'?m.favorite:true));
+   setPool(filtered);
+   setPicked(pickFrom(filtered));
+   return;
+  }
+  setLoading(true);
+  const q:LiveMediaQuery={page:1,page_size:120,sort:'added',...(scope==='unwatched'?{watch_status:'unwatched'}:scope==='4k'?{resolution:'4K'}:scope==='favorite'?{favorite:true}:{})};
+  void liveQuery(q,controller.signal).then(res=>{
+   if(controller.signal.aborted)return;
+   setPool(res.items);
+   setPicked(pickFrom(res.items));
+  }).catch(()=>{if(!controller.signal.aborted){setPool([]);setPicked(null);}}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return ()=>controller.abort();
+ },[scope,liveQuery,items,pickFrom]);
+
+ const hidden=Boolean(picked&&privacy&&picked.mediaType==='jav');
+ return <Modal title="今晚看什么 · 随机抽片" onClose={onClose} wide>
+  <div className="stack">
+   <div className="tabs" role="tablist" aria-label="抽片范围">
+    {([['unwatched','未看优先'],['all','全部影片'],['4k','4K 高清'],['favorite','我的收藏']] as const).map(([id,label])=><Button key={id} role="tab" aria-selected={scope===id} aria-pressed={scope===id} onClick={()=>setScope(id)}>{label}</Button>)}
+   </div>
+   {loading?<div className="skeleton" style={{height:'200px'}} aria-label="正在抽选影片"/>:!picked?<Empty title="当前范围暂无可抽选影片">切换上方筛选条件再试一次。</Empty>:<div className="random-picker-card">
+    <div className="random-picker-thumb">{picked.landscape||picked.poster?<img src={picked.landscape||picked.poster} alt="" className={hidden?'private-image':''}/>:<div className="no-poster"><Film size={28}/></div>}</div>
+    <div className="random-picker-info">
+     <h3>{hidden?'隐私作品':picked.mediaType==='jav'&&picked.number?`${picked.number} · ${picked.title}`:picked.title}</h3>
+     <div className="actions">
+      {picked.technical.resolution&&picked.technical.resolution!=='未提供'&&<Badge>{picked.technical.resolution}</Badge>}
+      {picked.duration>0&&<Badge>{picked.duration} 分钟</Badge>}
+      {picked.year>0&&<Badge>{picked.year}</Badge>}
+      {picked.watched&&<Badge tone="green">已看</Badge>}
+     </div>
+     {picked.overview&&!hidden&&<p className="random-picker-overview">{picked.overview}</p>}
+     {picked.genres.length>0&&!hidden&&<div className="actions">{picked.genres.slice(0,5).map(g=><Badge key={g}>{g}</Badge>)}</div>}
+     <div className="actions" style={{marginTop:'auto',paddingTop:'8px'}}>
+      <Button className="primary" onClick={()=>{onClose();onPlay(picked);}}><Play size={15} fill="currentColor"/>立即播放</Button>
+      <Button onClick={()=>{onClose();onOpen(picked);}}><ArrowUpRight size={15}/>查看详情</Button>
+      <Button disabled={pool.length<=1} onClick={()=>setPicked(cur=>pickFrom(pool,cur?.id))}><Shuffle size={15}/>换一部</Button>
+     </div>
+    </div>
    </div>}
   </div>
  </Modal>;

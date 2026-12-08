@@ -10,7 +10,8 @@ import {clearAllLiveHistory,exportLiveNfo,exportLivePlaylist,fileOpLive,importLi
 import {bindFormFromMedia,bindFormFromRecord,buildBindCatalogPayload,extractRecordGenres,syncScrapedActorPortraits,syncScrapedCoverToLive,syncScrapedGalleryToLive} from './services/scraperBind';
 import {ActorAvatar} from './components/ActorAvatar';
 import {LiveBatchRecycleModal,LiveBatchRenameModal,LiveBulkEditModal,LiveRecentRecycleModal,LiveRecycleRecordsModal} from './components/LiveBatchDialogs';
-import {LiveActorMergeModal,LiveCatalogHubModal,LiveGlobalBookmarksModal} from './components/LiveFeatureModals';
+import {LiveActorMergeModal,LiveCatalogHubModal,LiveGlobalBookmarksModal,LiveRandomPickerModal} from './components/LiveFeatureModals';
+import {matchesTextOrPinyin} from './services/pinyin';
 import {LiveBindModal} from './components/LiveBindModal';
 import {LiveFileActionModal} from './components/LiveFileActionModal';
 import {actors} from './data/preview';
@@ -62,6 +63,9 @@ function App(){
  const [bookmarksOpen,setBookmarksOpen]=useState(false);
  const [mergeActorOpen,setMergeActorOpen]=useState(false);
  const [catalogHubOpen,setCatalogHubOpen]=useState(false);
+ const [randomPickerOpen,setRandomPickerOpen]=useState(false);
+ const [recentSearchesRaw,setRecentSearchesRaw]=usePreference<string>('recent-searches','');
+ const recentSearches=useMemo(()=>recentSearchesRaw?recentSearchesRaw.split('\n').filter(Boolean):[],[recentSearchesRaw]);
  const prevScanStatus=useRef<string>('');
  useEffect(()=>{
   const st=live.scan?.status??'';
@@ -216,7 +220,7 @@ function App(){
  },[liveMode,live.items]);
  const liveActors=useMemo(()=>liveMode?(live.actors.length?live.actors:Array.from(live.items.flatMap(m=>m.cast).reduce((map,a)=>{if(!map.has(a.name))map.set(a.name,a);return map;},new Map<string,Actor>()).values())):actors,[liveMode,live.actors,live.items]);
  const visibleActors=useMemo(()=>{
-  const base=liveActors.filter(a=>(actorType==='all'||a.category===actorType)&&(actorSort!=='no-portrait'||!a.portrait)&&[a.name,...a.aliases,...Object.entries(aliasMap).filter(([,id])=>id===a.id).map(([name])=>name)].some(name=>name.toLowerCase().includes(actorQuery.toLowerCase())));
+  const base=liveActors.filter(a=>(actorType==='all'||a.category===actorType)&&(actorSort!=='no-portrait'||!a.portrait)&&[a.name,...a.aliases,...Object.entries(aliasMap).filter(([,id])=>id===a.id).map(([name])=>name)].some(name=>matchesTextOrPinyin(name,actorQuery)));
   if(actorSort==='name')return [...base].sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
   return base;
  },[liveActors,actorType,actorSort,aliasMap,actorQuery]);
@@ -316,11 +320,11 @@ function App(){
  {toast&&(()=>{const isErr=/(失败|错误|无效|无法|拒绝|未确认)/.test(toast);return <div className={`toast ${isErr?'is-error':''}`} role={isErr?'alert':'status'}>{isErr?<AlertCircle size={17}/>:<Check size={17}/>}{toast}<Button aria-label="关闭通知" onClick={()=>setToast('')}><X size={14}/></Button></div>;})()}
  {liveMode&&recycledNotice.length>0&&<div className="toast" role="status" style={{bottom:toast?'74px':'24px'}}><Trash2 size={17}/>已将 {recycledNotice.length===1?recycledNotice[0].title:`${recycledNotice.length} 个视频`} 移入系统回收站{recycledNotice.length===1&&<Button onClick={async()=>{const rec=recycledNotice[0];try{await fileOpLive({action:'restore-record',id:rec.id});setRecycledNotice([]);live.reload();notify(`已恢复「${rec.title}」。`);}catch(err){notify(err instanceof Error?err.message:'恢复失败');}}}>恢复视频</Button>}<Button onClick={()=>{setRecycledNotice([]);setRecycleRecordsOpen(true);}}>查看回收记录</Button><Button aria-label="关闭回收提示" onClick={()=>setRecycledNotice([])}><X size={14}/></Button></div>}
  {updateModal&&<Modal title={`发现新版本 AVHub ${updateModal.version}`} onClose={()=>setUpdateModal(null)}><div className="update-modal-body"><div className="update-modal-meta"><Badge tone="amber">{updateModal.tag}</Badge><span>{updateModal.status==='available'?'正式安装包已就绪':'发布构建中'}</span>{updateModal.publishedAt&&<span>发布于 {new Date(updateModal.publishedAt).toLocaleDateString('zh-CN')}</span>}</div>{updateModal.downloads.length>0&&<div className="update-downloads-list">{updateModal.downloads.map(d=><div key={d.filename} className="update-download-row"><strong>{d.filename}</strong><span>{d.format==='folder'?'推荐目录便携版':'单文件便携版'} · {(d.bytes/1024/1024).toFixed(1)} MB</span></div>)}</div>}{updateModal.notes&&<pre className="update-notes-box">{updateModal.notes}</pre>}<div className="actions"><Button onClick={()=>setUpdateModal(null)}>稍后再说</Button><Button className="primary" onClick={()=>{void runLiveAppCommand('project-page').catch(err=>notify(err instanceof Error?err.message:'无法打开项目主页'));setUpdateModal(null);}}>前往 GitHub Releases 下载</Button></div></div></Modal>}
- {shortcutsOpen&&<Modal title="快捷键速查" onClose={()=>setShortcutsOpen(false)}><div className="shortcuts-modal-grid"><section><h3>浏览与详情页</h3><dl className="shortcuts-list"><div><dt>全局搜索与指令</dt><dd><kbd>Ctrl + K</kbd> / <kbd>/</kbd></dd></div><div><dt>收起 / 展开侧栏</dt><dd><kbd>Ctrl + B</kbd></dd></div><div><dt>返回上一页</dt><dd><kbd>Alt + ←</kbd></dd></div><div><dt>媒体库键盘浏览</dt><dd><kbd>↑↓←→</kbd> / <kbd>Enter</kbd> / <kbd>Space</kbd></dd></div><div><dt>详情页收藏 / 标为已看</dt><dd><kbd>F</kbd> / <kbd>W</kbd></dd></div><div><dt>详情页片单 / 编辑资料</dt><dd><kbd>P</kbd> / <kbd>E</kbd></dd></div><div><dt>详情页立即播放</dt><dd><kbd>Shift + Enter</kbd></dd></div><div><dt>灯箱切图与缩放</dt><dd><kbd>←</kbd> / <kbd>→</kbd> / <kbd>滚轮</kbd></dd></div><div><dt>打开 / 关闭速查</dt><dd><kbd>?</kbd> / <kbd>Esc</kbd></dd></div></dl></section><section><h3>独立 MPV 播放窗口</h3><dl className="shortcuts-list"><div><dt>播放 / 暂停</dt><dd><kbd>Space</kbd> / <kbd>K</kbd> / <kbd>右键</kbd></dd></div><div><dt>快退 / 快进 5 秒</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd></div><div><dt>快退 / 快进 10 秒</dt><dd><kbd>J</kbd> / <kbd>L</kbd></dd></div><div><dt>音量 / 静音</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>M</kbd></dd></div><div><dt>旋转画面</dt><dd><kbd>R</kbd> / <kbd>Shift + R</kbd></dd></div><div><dt>缩放与原分辨率截图</dt><dd><kbd>Ctrl + 滚轮</kbd> / <kbd>0</kbd> / <kbd>C</kbd></dd></div><div><dt>保存当前时间点书签</dt><dd><kbd>B</kbd></dd></div><div><dt>全屏 / 字幕 / 关闭</dt><dd><kbd>F</kbd> / <kbd>V</kbd> / <kbd>Q</kbd></dd></div></dl></section></div></Modal>}
+ {shortcutsOpen&&<Modal title="快捷键速查" onClose={()=>setShortcutsOpen(false)}><div className="shortcuts-modal-grid"><section><h3>浏览与详情页</h3><dl className="shortcuts-list"><div><dt>全局搜索与指令</dt><dd><kbd>Ctrl + K</kbd> / <kbd>/</kbd></dd></div><div><dt>收起 / 展开侧栏</dt><dd><kbd>Ctrl + B</kbd></dd></div><div><dt>返回上一页</dt><dd><kbd>Alt + ←</kbd></dd></div><div><dt>媒体库键盘浏览</dt><dd><kbd>↑↓←→</kbd> / <kbd>Enter</kbd> / <kbd>Space</kbd></dd></div><div><dt>详情页收藏 / 标为已看</dt><dd><kbd>F</kbd> / <kbd>W</kbd></dd></div><div><dt>详情页片单 / 编辑资料</dt><dd><kbd>P</kbd> / <kbd>E</kbd></dd></div><div><dt>详情页立即播放</dt><dd><kbd>Shift + Enter</kbd></dd></div><div><dt>灯箱切图与缩放</dt><dd><kbd>←</kbd> / <kbd>→</kbd> / <kbd>滚轮</kbd></dd></div><div><dt>打开 / 关闭速查</dt><dd><kbd>?</kbd> / <kbd>Esc</kbd></dd></div></dl></section><section><h3>独立 MPV 播放窗口</h3><dl className="shortcuts-list"><div><dt>播放 / 暂停</dt><dd><kbd>Space</kbd> / <kbd>K</kbd> / <kbd>右键</kbd></dd></div><div><dt>快退 / 快进 5 秒</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd></div><div><dt>快退 / 快进 10 秒</dt><dd><kbd>J</kbd> / <kbd>L</kbd></dd></div><div><dt>音量 / 静音</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>M</kbd></dd></div><div><dt>旋转画面</dt><dd><kbd>R</kbd> / <kbd>Shift + R</kbd></dd></div><div><dt>缩放与原分辨率截图</dt><dd><kbd>Ctrl + 滚轮</kbd> / <kbd>0</kbd> / <kbd>C</kbd></dd></div><div><dt>保存 / 跳转书签</dt><dd><kbd>B</kbd> / <kbd>Shift + B</kbd></dd></div><div><dt>切换音轨 / 字幕轨</dt><dd><kbd>A</kbd> / <kbd>Shift + V</kbd></dd></div><div><dt>播放倍速 / 复位</dt><dd><kbd>[</kbd> / <kbd>]</kbd> / <kbd>Backspace</kbd></dd></div><div><dt>窗口置顶 / 全屏 / 字幕 / 关闭</dt><dd><kbd>T</kbd> / <kbd>F</kbd> / <kbd>V</kbd> / <kbd>Q</kbd></dd></div></dl></section></div></Modal>}
  {search&&(()=>{
   const q=searchQ.trim().toLowerCase();
-  const mediaResults=(liveMode?liveSearchItems:items.filter(m=>[m.title,m.mediaType==='jav'?m.number:'',...m.cast.flatMap(a=>[a.name,...a.aliases]),...Object.entries(aliasMap).filter(([,id])=>m.cast.some(a=>a.id===id)).map(([alias])=>alias)].some(s=>s.toLowerCase().includes(q))).slice(0,8));
-  const actorResults=q?liveActors.filter(a=>[a.name,...a.aliases].some(s=>s.toLowerCase().includes(q))).slice(0,4):[];
+  const mediaResults=(liveMode?(q?liveSearchItems.length?liveSearchItems:items.filter(m=>[m.title,m.mediaType==='jav'?m.number:'',...m.cast.flatMap(a=>[a.name,...a.aliases])].some(s=>matchesTextOrPinyin(s,q))).slice(0,8):liveSearchItems):items.filter(m=>[m.title,m.mediaType==='jav'?m.number:'',...m.cast.flatMap(a=>[a.name,...a.aliases]),...Object.entries(aliasMap).filter(([,id])=>m.cast.some(a=>a.id===id)).map(([alias])=>alias)].some(s=>matchesTextOrPinyin(s,q))).slice(0,8));
+  const actorResults=q?liveActors.filter(a=>[a.name,...a.aliases].some(s=>matchesTextOrPinyin(s,q))).slice(0,4):[];
   const cmdQuery=q.startsWith('>')?q.slice(1).trim():q;
   const allCommands=[
    ...(liveMode?[{id:'cmd-scan',label:'扫描媒体库目录',keywords:'scan 扫描 刷新 目录',run:()=>{go('management');void live.startScan().catch(err=>notify(err instanceof Error?err.message:'启动扫描失败'));}},{id:'cmd-bookmarks',label:'打开跨片精彩书签画廊',keywords:'bookmark 书签 片段 时间点 章节',run:()=>setBookmarksOpen(true)},{id:'cmd-catalog-hub',label:'探索片商 / 系列 / 厂牌',keywords:'maker series label 片商 系列 厂牌 专题',run:()=>setCatalogHubOpen(true)}]:[]),
@@ -329,7 +333,7 @@ function App(){
    {id:'cmd-privacy',label:privacy?'关闭隐私展示模式':'开启隐私展示模式',keywords:'privacy 隐私 模糊 隐藏',run:()=>setPrivacy(!privacy)},
    {id:'cmd-sidebar',label:collapsed?'展开左侧导航栏':'收起左侧导航栏',keywords:'sidebar 侧栏 导航 折叠',run:()=>setCollapsed(!collapsed)},
    {id:'cmd-scrape',label:'前往刮削中心',keywords:'scrape metadata 刮削 元数据',run:()=>go('metadata')},
-   {id:'cmd-random',label:'随机挑选一部影片（手气不错）',keywords:'random shuffle 随机 抽选 手气',run:()=>{const pool=items.filter(m=>m.fileState!=='missing');const unwatched=pool.filter(m=>!m.watched);const list=unwatched.length?unwatched:pool;if(!list.length){notify('当前媒体库暂无可抽选的视频。');return;}actions.open(list[Math.floor(Math.random()*list.length)]);}},
+   {id:'cmd-random',label:'今晚看什么（随机抽片）',keywords:'random shuffle 随机 抽选 手气 今晚',run:()=>setRandomPickerOpen(true)},
    {id:'cmd-shortcuts',label:'快捷键速查（?）',keywords:'shortcut key 快捷键 键盘 帮助',run:()=>setShortcutsOpen(true)},
    {id:'cmd-settings',label:'打开应用设置',keywords:'settings 设置 偏好',run:()=>go('settings')},
   ];
@@ -342,13 +346,15 @@ function App(){
   ];
   const clampedIdx=entries.length?Math.max(0,Math.min(searchIdx,entries.length-1)):0;
   const runEntry=(entry:SearchEntry,shift=false)=>{
+   const trimmed=searchQ.trim();
+   if(trimmed&&!trimmed.startsWith('>'))setRecentSearchesRaw([trimmed,...recentSearches.filter(x=>x!==trimmed)].slice(0,8).join('\n'));
    setSearch(false);
    if(entry.kind==='media'){if(shift)actions.play(entry.media);else actions.open(entry.media);}
    else if(entry.kind==='actor'){setActor(entry.actor);go('actors');}
    else entry.run();
   };
   return <Modal title="搜索与快捷指令" onClose={()=>setSearch(false)} wide>
-   <div className="search large"><Search size={20}/><input ref={searchInput} autoFocus aria-label="全局搜索" placeholder="搜索片名、番号、演员，或输入 > 执行快捷指令…" value={searchQ} onChange={e=>{setSearchQ(e.target.value);setSearchIdx(0);}} onKeyDown={e=>{
+   <div className="search large"><Search size={20}/><input ref={searchInput} autoFocus aria-label="全局搜索" placeholder="搜索片名、番号、演员（支持拼音首字母），或输入 > 执行快捷指令…" value={searchQ} onChange={e=>{setSearchQ(e.target.value);setSearchIdx(0);}} onKeyDown={e=>{
     if(!entries.length)return;
     if(e.key==='ArrowDown'){e.preventDefault();setSearchIdx(i=>(i+1)%entries.length);}
     else if(e.key==='ArrowUp'){e.preventDefault();setSearchIdx(i=>(i-1+entries.length)%entries.length);}
@@ -358,6 +364,7 @@ function App(){
      if(picked)runEntry(picked,e.shiftKey);
     }
    }}/>{searchQ&&<button type="button" className="search-clear-btn" aria-label="清空全局搜索" onClick={()=>{setSearchQ('');setSearchIdx(0);searchInput.current?.focus();}}><X size={15}/></button>}<kbd>ESC</kbd></div>
+   {!q&&recentSearches.length>0&&<div className="search-history-strip" role="group" aria-label="最近搜索"><span className="muted-inline">最近搜索</span>{recentSearches.map(term=><button key={term} type="button" className="insights-chip" onClick={()=>{setSearchQ(term);setSearchIdx(0);searchInput.current?.focus();}}><span>{term}</span></button>)}<button type="button" className="text-button" onClick={()=>setRecentSearchesRaw('')}>清空</button></div>}
    <p className="muted search-hint"><span>↑↓ 选择 · Enter 打开/执行 · Shift+Enter 直接播放 · 输入 &gt; 仅看指令</span></p>
    <div className="search-results">{entries.map((entry,i)=>{
     if(entry.kind==='media'){
@@ -384,6 +391,7 @@ function App(){
  {liveMode&&mergeActorOpen&&actor&&<LiveActorMergeModal actor={actor} actors={liveActors} onMerged={mergedAliases=>{setActor(prev=>prev?{...prev,aliases:mergedAliases}:prev);live.reload();}} onClose={()=>setMergeActorOpen(false)} notify={notify}/>}
  {liveMode&&bookmarksOpen&&<LiveGlobalBookmarksModal revision={live.revision} privacy={privacy} onOpenDetail={mediaId=>{setBookmarksOpen(false);go('detail',`live:media:${mediaId}`);}} onPlayAt={async(mediaId,position)=>{const target=items.find(m=>m.nativeData?.mediaId===mediaId)??await live.loadDetail(mediaId,new AbortController().signal).catch(()=>null);if(target){setBookmarksOpen(false);void live.startPlay(target,position);}else notify('未找到对应视频。');}} onClose={()=>setBookmarksOpen(false)}/>}
  {liveMode&&catalogHubOpen&&<LiveCatalogHubModal facets={live.facets} onSelect={(_kind,value)=>{go('all');setLibraryQueries(prev=>({...prev,all:value}));}} onClose={()=>setCatalogHubOpen(false)}/>}
+ {randomPickerOpen&&<LiveRandomPickerModal items={items} liveQuery={liveMode?live.queryMedia:undefined} privacy={privacy} onOpen={m=>actions.open(m)} onPlay={m=>actions.play(m)} onClose={()=>setRandomPickerOpen(false)}/>}
  {recentRecycleOpen&&<LiveRecentRecycleModal onRestored={live.reload} onOpenAll={()=>setRecycleRecordsOpen(true)} onClose={()=>setRecentRecycleOpen(false)} notify={notify}/>}
  {recycleRecordsOpen&&<LiveRecycleRecordsModal onChanged={live.reload} onOpenPermissions={()=>go('management')} onClose={()=>setRecycleRecordsOpen(false)} notify={notify}/>}
  {customize&&<Modal title="安排你的首页" onClose={()=>setCustomize(false)}><div className="feature-preference"><h3>首页精选</h3><div className="actions"><Button aria-pressed={!pinnedFeature} onClick={()=>{setPinnedFeature('');setFeatureId('');}}>每日精选</Button><Button disabled={!hero} aria-pressed={Boolean(pinnedFeature)} onClick={()=>{if(hero){setPinnedFeature(hero.id);setFeatureId(hero.id);}}}>固定当前作品</Button></div>{pinnedFeature&&<p>{items.find(media=>media.id===pinnedFeature)?.title||'原固定作品已不在目录中'}{!homeFeatures.some(media=>media.id===pinnedFeature)&&' · 当前不可展示，已回退每日精选'}</p>}</div><div className="stack">{modules.map((name,i)=><div className="module-row" key={name}><GripVertical size={16}/><label className="checkbox-line"><input type="checkbox" checked={!hiddenModules.includes(name)} onChange={()=>setHomeLayout(layout=>({...layout,hidden:layout.hidden.includes(name)?layout.hidden.filter(n=>n!==name):[...layout.hidden,name]}))}/>{name}</label><Button disabled={i===0} onClick={()=>setHomeLayout(layout=>({...layout,order:layout.order.toSpliced(i-1,2,layout.order[i],layout.order[i-1])}))}>上移</Button><Button disabled={i===modules.length-1} onClick={()=>setHomeLayout(layout=>({...layout,order:layout.order.toSpliced(i,2,layout.order[i+1],layout.order[i])}))}>下移</Button></div>)}</div><div className="dialog-actions"><Button onClick={resetLayout}>恢复默认首页</Button></div></Modal>}

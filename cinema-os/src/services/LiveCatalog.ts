@@ -16,6 +16,7 @@ declare global {
    exportPlaylist?:(id:number,name:string,format?:'m3u8'|'json')=>Promise<unknown>;
    importPlaylist?:()=>Promise<unknown>;
    importActorPortraits?:()=>Promise<unknown>;
+   attachSubtitle?:(mediaId:number)=>Promise<unknown>;
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
@@ -497,6 +498,11 @@ export async function importLiveActorPortraits(){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.importActorPortraits)throw new Error('演员头像导入桥接尚未就绪');
  return object(await bridge.importActorPortraits());
+}
+export async function attachLiveSubtitle(mediaId:number){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.attachSubtitle)throw new Error('字幕关联桥接尚未就绪');
+ return object(await bridge.attachSubtitle(mediaId));
 }
 export async function restoreLiveBackup(){
  const bridge=window.cinemaReadOnly;

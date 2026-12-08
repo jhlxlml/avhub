@@ -17,6 +17,13 @@ q script-message-to avhub_ui close
 Q script-message-to avhub_ui close
 c script-message avhub screenshot
 b script-message avhub bookmark
+B script-message avhub next-bookmark
+a script-message avhub cycle-audio
+V script-message avhub cycle-sub
+t script-message avhub toggle-ontop
+[ script-message avhub speed-down
+] script-message avhub speed-up
+BS script-message avhub speed-reset
 s ignore
 S ignore
 Ctrl+s ignore

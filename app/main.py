@@ -2128,10 +2128,51 @@ def media_siblings(media_id: int, page: int | None = Query(None, ge=1), page_siz
                 'page': page, 'pages': pages, 'page_size': page_size,
                 'previous': row_dict(previous) if previous else None, 'next': row_dict(following) if following else None}
 
+def attached_subtitles(media_id: int) -> list[dict[str, str]]:
+    folder = DATA / 'subtitles' / str(media_id)
+    if not folder.is_dir() or folder.is_symlink():
+        return []
+    out: list[dict[str, str]] = []
+    for entry in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+        if entry.is_symlink() or not entry.is_file():
+            continue
+        if entry.suffix.lower() in {'.srt', '.ass', '.ssa', '.vtt'}:
+            out.append({'name': entry.name, 'path': str(entry)})
+    return out
+
+
+class AttachSubtitleInput(BaseModel):
+    name: str = Field(min_length=1, max_length=240)
+    content_base64: str = Field(min_length=1)
+
+
+@app.post("/api/media/{media_id}/subtitles/attach")
+def attach_media_subtitle(media_id: int, body: AttachSubtitleInput):
+    import base64
+    item = media_record(media_id)
+    raw_name = Path(body.name).name
+    suffix = Path(raw_name).suffix.lower()
+    if suffix not in {'.srt', '.ass', '.ssa', '.vtt'}:
+        raise HTTPException(400, '仅支持 .srt / .ass / .ssa / .vtt 字幕文件')
+    safe_stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', '_', Path(raw_name).stem).strip(' .') or 'subtitle'
+    safe_name = f'{safe_stem[:160]}{suffix}'
+    try:
+        data = base64.b64decode(body.content_base64, validate=True)
+    except Exception as exc:
+        raise HTTPException(400, '字幕内容编码无效') from exc
+    if not data or len(data) > 16 * 1024 * 1024:
+        raise HTTPException(400, '字幕文件为空或超过 16 MB 限制')
+    folder = DATA / 'subtitles' / str(media_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / safe_name
+    target.write_bytes(data)
+    return {'ok': True, 'name': safe_name, 'path': str(target), 'media_id': item['id']}
+
+
 @app.get("/api/media/{media_id}")
 def one_media(media_id: int):
     item=media_record(media_id)
-    subtitles=sidecar_subtitles(Path(item['path']))+file_service.linked_subtitles(media_id,Path(item['path']))
+    subtitles=sidecar_subtitles(Path(item['path']))+file_service.linked_subtitles(media_id,Path(item['path']))+attached_subtitles(media_id)
     item['external_subtitles']=list({value['path']:value for value in subtitles}.values())
     return item
 
@@ -2163,7 +2204,7 @@ def set_media_playback_state(media_id:int,body:MediaPlaybackStateInput):
         if not row:raise HTTPException(404,'视频不存在')
         item=row_dict(row)
         if item.get('missing') or item.get('file_state','normal')!='normal':raise HTTPException(409,'源视频尚未就绪，未保存播放记忆')
-        external=sidecar_subtitles(Path(item['path']))+file_service.linked_subtitles(media_id,Path(item['path']),db)
+        external=sidecar_subtitles(Path(item['path']))+file_service.linked_subtitles(media_id,Path(item['path']),db)+attached_subtitles(media_id)
         state=media_playback_state.read(db,item,external)
         if state['source']!=body.source:raise HTTPException(409,'源视频或轨道已变化，未覆盖播放记忆')
         changes=media_playback_state.validate_changes(item,external,body.changes)

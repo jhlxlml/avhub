@@ -152,3 +152,59 @@
 .work-row:hover {
   background: color-mix(in srgb, var(--field) 86%, transparent);
 }
+
+/* E. Random Picker Modal & Search History Strip */
+.random-picker-card {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 85%, transparent);
+}
+.random-picker-thumb {
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.random-picker-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.random-picker-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.random-picker-info h3 {
+  margin: 0;
+  font-size: 1.12rem;
+  line-height: 1.35;
+}
+.random-picker-overview {
+  margin: 0;
+  color: var(--muted);
+  font-size: .88rem;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.search-history-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+@media (max-width: 720px) {
+  .random-picker-card {
+    grid-template-columns: 1fr;
+  }
+}

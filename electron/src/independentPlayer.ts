@@ -111,9 +111,15 @@ export class IndependentPlayer{
       const externalSubtitles=(memory.external_subtitles??[]).map((v:any)=>String(v.path));
       const client=new MpvClient(()=>{if(s)this.publish(s);},()=>{if(s&&this.active===s&&!s.closing)void this.close().catch(error=>this.event(s!,'error',String(error.message)));},args=>{
         if(!s||this.active!==s||s.closing||args.length!==2||args[0]!=='avhub')return;
-        if(args[1]==='screenshot')void this.capture(s).catch(()=>{});
-        else if(args[1]==='bookmark')void this.bookmark(s).catch(()=>{});
-        else if(args[1]==='next'||args[1]==='previous')this.event(s,String(args[1]));
+        const cmd=String(args[1]);
+        if(cmd==='screenshot')void this.capture(s).catch(()=>{});
+        else if(cmd==='bookmark')void this.bookmark(s).catch(()=>{});
+        else if(cmd==='next-bookmark')void this.nextBookmark(s).catch(()=>{});
+        else if(cmd==='cycle-audio')void this.cycleTrack(s,'audio').catch(()=>{});
+        else if(cmd==='cycle-sub')void this.cycleTrack(s,'sub').catch(()=>{});
+        else if(cmd==='toggle-ontop')void this.toggleOntop(s).catch(()=>{});
+        else if(cmd==='speed-down'||cmd==='speed-up'||cmd==='speed-reset')void this.adjustSpeed(s,cmd).catch(()=>{});
+        else if(cmd==='next'||cmd==='previous')this.event(s,cmd);
       });
       client.snapshot.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';
       s={client,mediaId,title:String(source.title),owner,shaderCache,directory:sessionDir,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles,memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
@@ -226,6 +232,71 @@ export class IndependentPlayer{
       await s.client.command(['show-text','保存书签失败','2200']).catch(()=>{});
       this.event(s,'error',error instanceof Error?error.message:'保存书签失败');
     }
+  }
+  private async nextBookmark(s:Session){
+    if(s.closing||s.stopped)return;
+    try{
+      const res=await this.deps.api(`/api/media/${s.mediaId}/bookmarks`) as {items?:{position?:number;label?:string}[]}|null;
+      const list=(Array.isArray(res?.items)?res.items:[])
+        .filter((b):b is {position:number;label?:string}=>typeof b?.position==='number'&&Number.isFinite(b.position)&&b.position>=0)
+        .sort((a,b)=>a.position-b.position);
+      if(!list.length){await s.client.command(['show-text','当前影片暂无书签（按 B 添加）','2200']).catch(()=>{});return;}
+      const p=s.client.playbackProperties??s.client.snapshot.properties;
+      const cur=typeof p['time-pos']==='number'&&Number.isFinite(p['time-pos'])?p['time-pos']:0;
+      const idx=list.findIndex(b=>b.position>cur+1.5);
+      const targetIdx=idx>=0?idx:0;
+      const target=list[targetIdx];
+      s.client.seek(target.position,Date.now());
+      const pos=Math.floor(target.position),h=Math.floor(pos/3600),min=Math.floor((pos%3600)/60),sec=pos%60;
+      const clock=h>0?`${h}:${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+      const label=target.label?` · ${target.label}`:'';
+      await s.client.command(['show-text',`书签 ${targetIdx+1}/${list.length}：${clock}${label}`,'2400']).catch(()=>{});
+    }catch{
+      await s.client.command(['show-text','读取书签失败','2000']).catch(()=>{});
+    }
+  }
+  private async cycleTrack(s:Session,kind:'audio'|'sub'){
+    if(s.closing||s.stopped)return;
+    const raw=await s.client.command(['get_property','track-list']).catch(()=>[]);
+    const tracks=(Array.isArray(raw)?raw:[]).filter((t:any)=>t&&t.type===kind&&typeof t.id==='number');
+    if(!tracks.length){
+      await s.client.command(['show-text',kind==='audio'?'无可用音轨':'无可用字幕轨','2000']).catch(()=>{});
+      return;
+    }
+    const prop=kind==='audio'?'aid':'sid';
+    const cur=await s.client.command(['get_property',prop]).catch(()=>false);
+    const curIdx=tracks.findIndex((t:any)=>t.id===cur);
+    if(kind==='sub'&&curIdx===tracks.length-1){
+      await s.client.command(['set_property','sid','no']).catch(()=>{});
+      await s.client.command(['show-text','字幕：已关闭','2000']).catch(()=>{});
+      return;
+    }
+    const next=tracks[(curIdx+1)%tracks.length];
+    await s.client.command(['set_property',prop,next.id]).catch(()=>{});
+    const desc=[next.title,next.lang,next.codec].filter(Boolean).join(' · ')||`轨道 #${next.id}`;
+    await s.client.command(['show-text',`${kind==='audio'?'音轨':'字幕'}：${desc}`,'2200']).catch(()=>{});
+  }
+  private async toggleOntop(s:Session){
+    if(s.closing||s.stopped)return;
+    const cur=await s.client.command(['get_property','ontop']).catch(()=>false);
+    const next=!cur;
+    await s.client.command(['set_property','ontop',next]).catch(()=>{});
+    await s.client.command(['show-text',next?'窗口置顶：开':'窗口置顶：关','1800']).catch(()=>{});
+  }
+  private async adjustSpeed(s:Session,mode:'speed-down'|'speed-up'|'speed-reset'){
+    if(s.closing||s.stopped)return;
+    const steps=[0.5,0.75,1,1.25,1.5,2];
+    let next=1;
+    if(mode!=='speed-reset'){
+      const curRaw=await s.client.command(['get_property','speed']).catch(()=>1);
+      const cur=typeof curRaw==='number'&&Number.isFinite(curRaw)?curRaw:1;
+      let idx=steps.findIndex(v=>Math.abs(v-cur)<0.05);
+      if(idx<0)idx=steps.findIndex(v=>v>=cur);
+      if(idx<0)idx=steps.length-1;
+      next=steps[Math.max(0,Math.min(steps.length-1,idx+(mode==='speed-up'?1:-1)))];
+    }
+    await s.client.command(['set_property','speed',next]).catch(()=>{});
+    await s.client.command(['show-text',`播放倍速：${next}x`,'1800']).catch(()=>{});
   }
   async updateAppearance(input:unknown){
     const value=input as {session?:unknown;appearance?:unknown};

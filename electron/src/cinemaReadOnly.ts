@@ -344,6 +344,32 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }
   return {ok:true,matched,skipped,totalFiles:fileMap.size};
  });
+ ipcMain.handle('cinema:attach-subtitle',async(event,mediaId:unknown)=>{
+  trusted(event);
+  if(typeof mediaId!=='number'||!Number.isSafeInteger(mediaId)||mediaId<=0)throw new Error('媒体 ID 无效');
+  const picked=await dialog.showOpenDialog(window,{
+   title:'选择要关联的本地字幕文件 (.srt / .ass / .ssa / .vtt)',
+   properties:['openFile'],
+   filters:[{name:'字幕文件 (.srt / .ass / .ssa / .vtt)',extensions:['srt','ass','ssa','vtt']}],
+  });
+  if(picked.canceled||!picked.filePaths.length)return {cancelled:true};
+  const filePath=picked.filePaths[0];
+  const bytes=await readFile(filePath);
+  if(!bytes.length||bytes.length>16*1024*1024)throw new Error('字幕文件为空或超过 16 MB 限制');
+  const response=await fetch(new URL(`/api/media/${mediaId}/subtitles/attach`,origin),{
+   method:'POST',
+   headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},
+   body:JSON.stringify({name:path.basename(filePath),content_base64:bytes.toString('base64')}),
+   redirect:'error',
+   signal:AbortSignal.timeout(15000),
+  });
+  if(!response.ok){
+   let detail=`关联字幕失败（${response.status}）`;
+   try{const err=await response.json() as {detail?:string};if(err?.detail)detail=String(err.detail);}catch{}
+   throw new Error(detail);
+  }
+  return await response.json();
+ });
  ipcMain.handle('cinema:restore-backup',async event=>{
   trusted(event);
   const picked=await dialog.showOpenDialog(window,{
@@ -440,7 +466,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
  void window.loadURL(entry);
  return window;
 }
