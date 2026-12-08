@@ -8821,3 +8821,158 @@ progress {
 .bookmark-add-form .button:disabled {
   opacity: 0.52;
 }
+
+/* ==========================================================================
+   Cinema OS Global Visual Unification (All Pages & Modals, Light & Dark)
+   Consistent borderless micro-elevation surfaces, 10/14/16px radii, 34/36px controls
+   ========================================================================== */
+
+/* A. Global Surfaces: Panels, Notices, Modals, Toasts, Playback Dock */
+.panel {
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+.notice {
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+}
+.modal:not(.frameless) {
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent), var(--shadow-lg);
+}
+.modal:not(.frameless) input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.modal:not(.frameless) select,
+.modal:not(.frameless) textarea {
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--field) 82%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+}
+.modal:not(.frameless) input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.modal:not(.frameless) select {
+  min-height: 36px;
+  font-size: 13px;
+}
+.toast,
+.playback-dock {
+  border: 0;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent), var(--shadow-lg);
+}
+
+/* B. Unified Tabs & Segmented Controls across Detail, Management, Scraper & Actors */
+.tabs .button,
+.collection-tabs .button {
+  border: 0;
+  border-radius: 10px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--muted);
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.tabs .button:hover,
+.collection-tabs .button:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+}
+.tabs .button[aria-pressed=true],
+.collection-tabs .button[aria-pressed=true] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent), var(--shadow-sm);
+}
+
+/* C. Detail Page Sub-tabs (Gallery, Technical/Subtitles, Sources, Episodes) */
+.detail-file-layout > section,
+.detail-subtitles-section {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+.detail-subtitles-section {
+  margin-top: 16px;
+}
+.subtitle-track-btn {
+  border: 0;
+  border-radius: 11px;
+  padding: 9px 13px;
+  background: color-mix(in srgb, var(--field) 72%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+  transition: background var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
+}
+.subtitle-track-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--field) 96%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
+.subtitle-track-btn.is-active {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent);
+}
+.detail-gallery .gallery-item {
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+  transition: transform var(--motion-fast), box-shadow var(--motion-fast);
+}
+.detail-gallery .gallery-item:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent), var(--shadow-md);
+}
+.episode-list article {
+  border: 0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+
+/* D. Management Duplicates, Insights Chips & Scraper Cards */
+.dup-item-row {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--field) 64%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
+}
+.dup-item-row.is-recommended {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.dup-spec-pill,
+.insights-chip {
+  border: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+}
+.insights-chip:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+.scraper-record:hover,
+.candidate-card:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent), var(--shadow-md);
+}
+.work-row {
+  border-radius: 12px;
+  border-bottom: 0;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--field) 56%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
+}
+.work-row:hover {
+  background: color-mix(in srgb, var(--field) 86%, transparent);
+}
