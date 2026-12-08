@@ -8728,3 +8728,96 @@ progress {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Detail Overview & Bookmarks Unified Card Polish (Light & Dark themes) */
+.detail-about-card {
+  padding: 20px 22px;
+  gap: 24px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+.detail-description.is-empty-overview {
+  color: var(--muted);
+  font-size: 13px;
+}
+.detail-disclosure {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+}
+.detail-about-card .detail-disclosure {
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--field) 65%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
+}
+.detail-cast-empty {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+  color: var(--muted);
+  font-size: 13px;
+}
+.source-disclosure {
+  margin-top: 12px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+.detail-bookmarks-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+}
+.detail-bookmarks-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.detail-fill-clock-btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+}
+.tag-add-form input,
+.bookmark-add-form input {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--field) 75%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+}
+.tag-add-form input {
+  max-width: 210px;
+}
+.bookmark-add-form input:first-child {
+  width: 162px;
+}
+.tag-add-form .button,
+.bookmark-add-form .button {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+}
+.tag-add-form .button:disabled,
+.bookmark-add-form .button:disabled {
+  opacity: 0.52;
+}
