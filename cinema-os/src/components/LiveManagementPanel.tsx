@@ -482,6 +482,16 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       <div className="storage-bar" role="img" aria-label="画质分布占比条">{statsData.resolutions.map(r=><span key={r.key} style={{width:`${Math.max(3,(r.count/resTotal)*100)}%`,background:resColors[r.key]||'#64748b'}} title={`${r.label}：${r.count} 部`}/>)}</div>
       <div className="storage-legend">{statsData.resolutions.map(r=><span key={r.key}><i style={{background:resColors[r.key]||'#64748b'}}/>{r.label} <em>{r.count} 部（{Math.round((r.count/resTotal)*100)}%）</em></span>)}</div>
      </article>}
+     {statsData.monthly_activity.some(mo=>mo.count>0)&&(()=>{const maxCnt=Math.max(1,...statsData.monthly_activity.map(mo=>mo.count));return <article className="panel insights-card">
+      <h3>近 6 个月观影足迹</h3>
+      <div className="stack" style={{gap:'8px'}}>
+       {statsData.monthly_activity.map(mo=><div key={mo.month} style={{display:'grid',gridTemplateColumns:'68px minmax(0,1fr) 110px',alignItems:'center',gap:'10px',fontSize:'.85rem'}}>
+        <span style={{color:'var(--muted)',fontVariantNumeric:'tabular-nums'}}>{mo.month}</span>
+        <div style={{height:'10px',borderRadius:'999px',background:'var(--field)',overflow:'hidden'}}><div style={{height:'100%',width:`${mo.count?Math.max(6,Math.round((mo.count/maxCnt)*100)):0}%`,background:'var(--accent)',borderRadius:'999px'}}/></div>
+        <span style={{textAlign:'right',fontVariantNumeric:'tabular-nums'}}>{mo.count} 部{mo.hours>0?` · ${mo.hours}h`:''}</span>
+       </div>)}
+      </div>
+     </article>;})()}
      <div className="insights-two-col">
       <article className="panel insights-card">
        <h3>热门标签</h3>

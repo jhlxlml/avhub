@@ -2346,6 +2346,46 @@ def delete_attached_subtitle(media_id: int, filename: str):
     return {'ok': True, 'name': filename}
 
 
+@app.get("/api/media/{media_id}/chapters")
+def list_media_chapters(media_id: int):
+    item = media_record(media_id)
+    if item.get('missing') or not item.get('path'):
+        return {'items': []}
+    media_path = Path(item['path'])
+    if not media_path.is_file():
+        return {'items': []}
+    ffprobe = executable('ffprobe')
+    if not ffprobe:
+        return {'items': []}
+    try:
+        proc = subprocess.run(
+            [ffprobe, '-v', 'quiet', '-print_format', 'json', '-show_chapters', str(media_path)],
+            capture_output=True, text=True, timeout=5,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            return {'items': []}
+        parsed = json.loads(proc.stdout)
+        raw_chapters = parsed.get('chapters') if isinstance(parsed, dict) else []
+        out = []
+        for idx, ch in enumerate(raw_chapters if isinstance(raw_chapters, list) else []):
+            if not isinstance(ch, dict):
+                continue
+            try:
+                start = max(0.0, float(ch.get('start_time', 0)))
+                end = max(start, float(ch.get('end_time', start)))
+            except (TypeError, ValueError):
+                continue
+            tags = ch.get('tags') if isinstance(ch.get('tags'), dict) else {}
+            title = str(tags.get('title') or tags.get('TITLE') or '').strip() or f'章节 {idx + 1}'
+            out.append({'index': idx, 'title': title[:120], 'start': round(start, 2), 'end': round(end, 2)})
+            if len(out) >= 100:
+                break
+        return {'items': out}
+    except Exception:
+        return {'items': []}
+
+
 @app.get("/api/media/{media_id}")
 def one_media(media_id: int):
     item=media_record(media_id)
@@ -2714,7 +2754,7 @@ def merge_actor(actor_id: int, body: ActorMergeInput):
 def library_stats():
     with read_connection() as db:
         rows = db.execute('''
-            SELECT m.size, m.duration, m.width, m.height, m.ext, m.watched, m.favorite, m.progress,
+            SELECT m.size, m.duration, m.width, m.height, m.ext, m.watched, m.favorite, m.progress, m.last_played,
                    m.kind, COALESCE(c.media_type, '') AS catalog_media_type,
                    COALESCE(c.metadata_status, '') AS catalog_metadata_status, m.tags
             FROM media m
@@ -2741,7 +2781,34 @@ def library_stats():
     fmt_counts: dict[str, int] = {}
     tag_counts: dict[str, int] = {}
     type_counts: dict[str, int] = {}
+    monthly_counts: dict[str, list[float]] = {}
+    import datetime as _dt
+    now_dt = _dt.datetime.now()
+    recent_months: list[str] = []
+    y, mo = now_dt.year, now_dt.month
+    for _ in range(6):
+        recent_months.append(f'{y:04d}-{mo:02d}')
+        mo -= 1
+        if mo == 0:
+            mo = 12
+            y -= 1
+    recent_months.reverse()
+    recent_set = set(recent_months)
     for r in rows:
+        lp = r['last_played']
+        if lp:
+            try:
+                ts = float(lp)
+                if ts > 1e11:
+                    ts /= 1000.0
+                if ts > 0:
+                    mk = _dt.datetime.fromtimestamp(ts).strftime('%Y-%m')
+                    if mk in recent_set:
+                        bucket = monthly_counts.setdefault(mk, [0.0, 0.0])
+                        bucket[0] += 1.0
+                        bucket[1] += float(r['duration'] or 0) / 3600.0
+            except (ValueError, OSError, OverflowError):
+                pass
         total_bytes += int(r['size'] or 0)
         total_duration += float(r['duration'] or 0)
         if r['watched']:
@@ -2798,6 +2865,7 @@ def library_stats():
         'top_tags': [{'tag': k, 'count': v} for k, v in sorted(tag_counts.items(), key=lambda x: (-x[1], x[0]))[:14]],
         'top_actors': [{'id': int(a['id']), 'name': str(a['name']), 'count': int(a['cnt'])} for a in actor_rows],
         'media_types': [{'type': k, 'count': v} for k, v in sorted(type_counts.items(), key=lambda x: (-x[1], x[0]))],
+        'monthly_activity': [{'month': mk, 'count': int(monthly_counts.get(mk, [0.0, 0.0])[0]), 'hours': round(monthly_counts.get(mk, [0.0, 0.0])[1], 1)} for mk in recent_months],
     }
 
 

@@ -304,6 +304,11 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
 }
 const bookmarkThumbCache=new Map<string,string>();
 export type LiveBookmark={id:number;media_id:number;position:number;label:string;created_at:number;thumb_url:string};
+export type LiveChapter={index:number;title:string;start:number;end:number};
+export async function listLiveChapters(mediaId:number,signal?:AbortSignal):Promise<LiveChapter[]>{
+ const res=object(await readLive(`/api/media/${mediaId}/chapters`,signal??new AbortController().signal));
+ return array(res.items).map((raw,i)=>{const row=object(raw);return {index:number(row.index,i),title:text(row.title)||`章节 ${i+1}`,start:number(row.start),end:number(row.end)};});
+}
 export async function listLiveBookmarks(mediaId:number,signal?:AbortSignal):Promise<LiveBookmark[]>{
  const raw=object(await readLive(`/api/media/${mediaId}/bookmarks`,signal??new AbortController().signal));
  return Array.isArray(raw.items)?raw.items.flatMap(item=>{
@@ -337,7 +342,7 @@ export async function loadLiveBookmarkThumb(path:string,signal:AbortSignal):Prom
  }
  return '';
 }
-export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[]};
+export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[];monthly_activity:{month:string;count:number;hours:number}[]};
 export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLibraryStats>{
  const raw=object(await readLive('/api/library/stats',signal??new AbortController().signal));
  const list=<T,>(v:unknown,map:(o:Record<string,unknown>)=>T|null)=>Array.isArray(v)?v.flatMap(it=>{if(!it||typeof it!=='object'||Array.isArray(it))return [];const mapped=map(it as Record<string,unknown>);return mapped?[mapped]:[];}):[];
@@ -354,6 +359,7 @@ export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLib
   top_tags:list(raw.top_tags,o=>({tag:text(o.tag),count:number(o.count)})),
   top_actors:list(raw.top_actors,o=>typeof o.id==='number'?{id:o.id,name:text(o.name),count:number(o.count)}:null),
   media_types:list(raw.media_types,o=>({type:text(o.type),count:number(o.count)})),
+  monthly_activity:list(raw.monthly_activity,o=>({month:text(o.month),count:number(o.count),hours:number(o.hours)})),
  };
 }
 export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;number:string;recommended:boolean};
