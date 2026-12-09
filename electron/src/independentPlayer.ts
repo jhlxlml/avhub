@@ -118,6 +118,7 @@ export class IndependentPlayer{
         else if(cmd==='cycle-audio')void this.cycleTrack(s,'audio').catch(()=>{});
         else if(cmd==='cycle-sub')void this.cycleTrack(s,'sub').catch(()=>{});
         else if(cmd==='toggle-ontop')void this.toggleOntop(s).catch(()=>{});
+        else if(cmd==='ab-loop')void this.toggleAbLoop(s).catch(()=>{});
         else if(cmd==='speed-down'||cmd==='speed-up'||cmd==='speed-reset')void this.adjustSpeed(s,cmd).catch(()=>{});
         else if(cmd==='next'||cmd==='previous')this.event(s,cmd);
       });
@@ -282,6 +283,19 @@ export class IndependentPlayer{
     const next=!cur;
     await s.client.command(['set_property','ontop',next]).catch(()=>{});
     await s.client.command(['show-text',next?'窗口置顶：开':'窗口置顶：关','1800']).catch(()=>{});
+  }
+  private async toggleAbLoop(s:Session){
+    if(s.closing||s.stopped)return;
+    await s.client.command(['ab-loop']).catch(()=>{});
+    const [aRaw,bRaw]=await Promise.all([
+      s.client.command(['get_property','ab-loop-a']).catch(()=>'no'),
+      s.client.command(['get_property','ab-loop-b']).catch(()=>'no'),
+    ]);
+    const fmt=(v:number)=>{const t=Math.max(0,Math.floor(v)),h=Math.floor(t/3600),m=Math.floor((t%3600)/60),sec=t%60;return h>0?`${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;};
+    const hasA=typeof aRaw==='number'&&Number.isFinite(aRaw);
+    const hasB=typeof bRaw==='number'&&Number.isFinite(bRaw);
+    const msg=hasA&&hasB?`A-B 循环：${fmt(aRaw)} → ${fmt(bRaw)}`:hasA?`A-B 循环起点：${fmt(aRaw)}（再按 Shift+L 设终点）`:'A-B 循环：已取消';
+    await s.client.command(['show-text',msg,'2400']).catch(()=>{});
   }
   private async adjustSpeed(s:Session,mode:'speed-down'|'speed-up'|'speed-reset'){
     if(s.closing||s.stopped)return;

@@ -282,6 +282,12 @@ def bootstrap() -> None:
           CREATE INDEX IF NOT EXISTS media_recent_order ON media(missing,COALESCE(last_played,0) DESC,created_at DESC,id DESC);
           CREATE INDEX IF NOT EXISTS media_favorite_order ON media(COALESCE(last_played,0) DESC,created_at DESC,id DESC) WHERE missing=0 AND favorite=1;
           CREATE INDEX IF NOT EXISTS media_episode_order ON media(COALESCE(last_played,0) DESC,created_at DESC,id DESC) WHERE missing=0 AND kind='episode';
+          CREATE INDEX IF NOT EXISTS media_watched_added ON media(watched,created_at DESC,id DESC) WHERE missing=0;
+          CREATE INDEX IF NOT EXISTS media_continue_order ON media(last_played DESC,id DESC) WHERE missing=0 AND progress>0 AND watched=0;
+          CREATE INDEX IF NOT EXISTS media_size_added ON media(size DESC,id DESC) WHERE missing=0;
+          CREATE INDEX IF NOT EXISTS media_duration_added ON media(duration DESC,id DESC) WHERE missing=0;
+          CREATE INDEX IF NOT EXISTS media_series_order ON media(series_id,season,episode,id) WHERE missing=0 AND series_id IS NOT NULL;
+          CREATE INDEX IF NOT EXISTS idx_catalog_meta_type_status ON media_catalog_meta(media_type,metadata_status,media_id);
         ''')
     startup_trace.mark('schema-ready')
 
@@ -410,6 +416,149 @@ def commit_source_decision(db,row,root_id,path,stat,metadata,decision):
     series_library.assign(db,media_id);return media_id
 
 
+def _parse_local_nfo(nfo_path: Path) -> dict | None:
+    import xml.etree.ElementTree as ET
+    try:
+        if nfo_path.is_symlink() or not nfo_path.is_file():
+            return None
+        if nfo_path.stat().st_size > 512 * 1024:
+            return None
+        raw = nfo_path.read_text(encoding='utf-8', errors='replace').strip()
+        if not raw or '<!DOCTYPE' in raw.upper() or '<!ENTITY' in raw.upper():
+            return None
+        root = ET.fromstring(raw)
+    except Exception:
+        return None
+    tag_name = (root.tag or '').lower()
+    if tag_name not in {'movie', 'episodedetails', 'tvshow', 'musicvideo'}:
+        return None
+
+    def first_text(*names: str) -> str:
+        for name in names:
+            el = root.find(name)
+            if el is not None and el.text and el.text.strip():
+                return el.text.strip()
+        return ''
+
+    title = first_text('title')
+    original_title = first_text('originaltitle', 'sorttitle')
+    overview = first_text('plot', 'outline')
+    release_date = first_text('premiered', 'releasedate', 'aired')
+    year_str = first_text('year')
+    year: int | None = None
+    if year_str.isdigit() and 1900 <= int(year_str) <= 2100:
+        year = int(year_str)
+    elif len(release_date) >= 4 and release_date[:4].isdigit():
+        y = int(release_date[:4])
+        if 1900 <= y <= 2100:
+            year = y
+    director = first_text('director')
+    studio = first_text('studio')
+    maker = first_text('maker') or studio
+    label = first_text('label')
+    number = first_text('num', 'id')
+    if number and not re.match(r'^[A-Za-z0-9_-]{3,32}$', number):
+        number = ''
+    genres = list(dict.fromkeys(
+        el.text.strip()
+        for el in list(root.findall('genre')) + list(root.findall('tag'))
+        if el.text and el.text.strip()
+    ))[:20]
+    actors = []
+    seen_actors: set[str] = set()
+    for actor_el in root.findall('actor'):
+        name_el = actor_el.find('name')
+        name = name_el.text.strip() if name_el is not None and name_el.text else ''
+        if name and name.lower() not in seen_actors:
+            seen_actors.add(name.lower())
+            actors.append(name)
+            if len(actors) >= 24:
+                break
+    if not any([title, overview, number, actors, genres, studio, director]):
+        return None
+    is_jav = bool(number and re.match(r'^(?:FC2[-_]?PPV[-_]?\d{5,10}|[A-Za-z]{2,10}[-_]\d{2,7}|\d{3}[A-Za-z]{2,10}[-_]\d{2,7})$', number, re.I))
+    media_type = 'jav' if is_jav else ('series' if tag_name in {'episodedetails', 'tvshow'} else 'movie')
+    return {
+        'media_type': media_type,
+        'title': title,
+        'original_title': original_title,
+        'overview': overview,
+        'year': year,
+        'release_date': release_date,
+        'director': director,
+        'studio': studio,
+        'maker': maker if is_jav else '',
+        'label': label if is_jav else '',
+        'number': number.upper() if is_jav else '',
+        'normalized_number': re.sub(r'[^A-Za-z0-9]', '', number).upper() if is_jav else '',
+        'genres': genres,
+        'actors': actors,
+    }
+
+
+def ingest_local_sidecar_metadata(db, media_id: int, path: Path) -> None:
+    """Read-only backfill of same-directory Kodi/Emby .nfo and JPEG poster/fanart."""
+    try:
+        meta_row = db.execute('SELECT metadata_status FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
+        if not meta_row or meta_row['metadata_status'] != 'matched':
+            nfo_candidates = [path.with_suffix('.nfo'), path.parent / 'movie.nfo']
+            parsed = None
+            for cand in nfo_candidates:
+                parsed = _parse_local_nfo(cand)
+                if parsed:
+                    break
+            if parsed:
+                fields = {k: '本地 NFO' for k in ('title', 'original_title', 'overview', 'year', 'release_date', 'director', 'studio', 'maker', 'label', 'number') if parsed.get(k)}
+                bind_input = catalog_schema.CatalogBindInput(
+                    media_type=parsed['media_type'],
+                    metadata_status='matched',
+                    title=parsed['title'] or None,
+                    original_title=parsed['original_title'] or None,
+                    overview=parsed['overview'] or None,
+                    year=parsed['year'],
+                    release_date=parsed['release_date'] or None,
+                    director=parsed['director'] or None,
+                    studio=parsed['studio'] or None,
+                    maker=parsed['maker'] or None,
+                    label=parsed['label'] or None,
+                    number=parsed['number'] or None,
+                    normalized_number=parsed['normalized_number'] or None,
+                    actors=[{'name': name, 'category': 'jav' if parsed['media_type'] == 'jav' else 'general'} for name in parsed['actors']],
+                    field_sources=fields,
+                )
+                catalog_schema.bind_catalog(db, media_id, bind_input)
+                for tag in parsed['genres']:
+                    db.execute('INSERT OR IGNORE INTO media_tags(media_id, tag) VALUES(?, ?)', (media_id, tag[:48]))
+        row = db.execute('SELECT custom_cover FROM media WHERE id=?', (media_id,)).fetchone()
+        if row and not row['custom_cover']:
+            stem = path.stem
+            cover_candidates = [
+                path.parent / f'{stem}-poster.jpg',
+                path.parent / f'{stem}-fanart.jpg',
+                path.parent / f'{stem}.jpg',
+                path.parent / 'poster.jpg',
+                path.parent / 'fanart.jpg',
+            ]
+            for cand in cover_candidates:
+                if cand.is_symlink() or not cand.is_file():
+                    continue
+                size = cand.stat().st_size
+                if size <= 0 or size > covers.MAX_BYTES:
+                    continue
+                data = cand.read_bytes()
+                if not data.startswith(b'\xff\xd8\xff'):
+                    continue
+                import uuid as _uuid
+                rel = f'covers/{_uuid.uuid4().hex}.jpg'
+                target = DATA / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                db.execute('UPDATE media SET custom_cover=?, updated_at=? WHERE id=? AND (custom_cover IS NULL OR custom_cover="")', (rel, time.time(), media_id))
+                break
+    except Exception:
+        pass
+
+
 def scan_file(root_id: int, path: Path, cancelled=None, existing=None, resolved_path: str | None = None, thumbnails=None) -> bool:
     """Probe outside write transactions; refreshing technical metadata preserves user edits."""
     # Only the durable desktop service supports enqueueing inside the metadata
@@ -481,6 +630,7 @@ def scan_file(root_id: int, path: Path, cancelled=None, existing=None, resolved_
                 media_id = cur.lastrowid
             db.execute('UPDATE media SET source_identity=? WHERE id=?',(media_identity.encoded(stat),media_id))
             series_library.assign(db,media_id)
+            ingest_local_sidecar_metadata(db,media_id,path)
             if atomic_thumbnails:thumbnails.jobs.schedule_in(db,media_id)
             check_cancelled()
         observation.committed()
@@ -1023,7 +1173,19 @@ def screenshot_directory():
 async def save_screenshot(media_id:int,request:Request,
                           time:Annotated[float,Query(ge=0,le=31536000,allow_inf_nan=False)],
                           capture_id:Annotated[str,Query(pattern=r'^[a-f0-9]{32}$')]):
-    return await screenshot_store.upload(request,DATA,read_connection,media_id,time,capture_id)
+    result = await screenshot_store.upload(request,DATA,read_connection,media_id,time,capture_id)
+    try:
+        src = Path(str(result.get('path') or ''))
+        if src.is_file() and src.stat().st_size <= 8 * 1024 * 1024:
+            gallery_dir = DATA / 'gallery' / str(media_id)
+            gallery_dir.mkdir(parents=True, exist_ok=True)
+            existing = [p for p in gallery_dir.iterdir() if p.is_file() and p.suffix.lower() in ('.jpg', '.png')]
+            target = gallery_dir / f'cap_{capture_id[:12]}.png'
+            if len(existing) < 12 and not target.exists():
+                shutil.copy2(src, target)
+    except OSError:
+        pass
+    return result
 
 @app.get('/api/screenshots/{capture_id}')
 def saved_screenshot(capture_id:str):

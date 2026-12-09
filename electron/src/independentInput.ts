@@ -21,6 +21,7 @@ B script-message avhub next-bookmark
 a script-message avhub cycle-audio
 V script-message avhub cycle-sub
 t script-message avhub toggle-ontop
+L script-message avhub ab-loop
 [ script-message avhub speed-down
 ] script-message avhub speed-up
 BS script-message avhub speed-reset

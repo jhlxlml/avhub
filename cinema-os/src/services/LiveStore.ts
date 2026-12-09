@@ -39,7 +39,16 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   const native=media.nativeData;if(!native||playBusy.current)return;
   playBusy.current=true;
   switchingRef.current=true;
-  const start=typeof startOverride==='number'&&Number.isFinite(startOverride)&&startOverride>=0?startOverride:(resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0);
+  let start=typeof startOverride==='number'&&Number.isFinite(startOverride)&&startOverride>=0?startOverride:(resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0);
+  if(start===0&&startOverride===undefined&&native.seriesId){
+   try{
+    const raw=localStorage.getItem('cinema-os-v2:series-intro-skip');
+    const map=raw?JSON.parse(raw) as Record<string,unknown>:null;
+    const skip=map&&typeof map[`series:${native.seriesId}`]==='number'?Number(map[`series:${native.seriesId}`]):0;
+    const maxSec=media.duration>0?media.duration*60-15:600;
+    if(skip>0&&skip<maxSec)start=skip;
+   }catch{}
+  }
   try{
    const current=playbackRef.current;
    const canReuse=Boolean(current?.session&&!current.error);
@@ -145,7 +154,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     const [,rootsRaw,mediaPage1,continueRaw,favRaw,historyRaw,scanRaw]=await Promise.all([
      readLive('/api/health',controller.signal),
      readLive('/api/roots',controller.signal),
-     readLive('/api/media?page=1&page_size=120&sort=added',controller.signal),
+     readLive('/api/media?page=1&page_size=48&sort=added',controller.signal),
      readLive('/api/media?page=1&page_size=12&view=continue&sort=recent',controller.signal).catch(()=>null),
      readLive('/api/media?page=1&page_size=12&favorite=true&sort=added',controller.signal).catch(()=>null),
      readLive('/api/media?page=1&page_size=12&view=history&sort=recent',controller.signal).catch(()=>null),
@@ -161,6 +170,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     setHomeHistory(historyRaw?livePage(historyRaw).items.map(adaptLiveMedia):[]);
     if(scanRaw)setScan(liveScanStatus(scanRaw));
     setReady(true);
+    await new Promise<void>(resolve=>setTimeout(resolve,0));
+    if(controller.signal.aborted)return;
 
     const [actorsRes,facetsRes,plRaw,recycleRaw]=await Promise.all([
      fetchLiveActors(controller.signal).catch(()=>[] as LiveActor[]),
