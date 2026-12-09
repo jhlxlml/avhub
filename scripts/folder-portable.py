@@ -188,7 +188,7 @@ def create(source,target,version,build_id):
     target.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(prefix='avhub-folder-',suffix='.zip',dir=target.parent,delete=False) as file:temporary=Path(file.name)
     try:
-        with zipfile.ZipFile(temporary,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
+        with zipfile.ZipFile(temporary,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
             for file,relative in files:archive.write(file,f'{prefix}/{relative.as_posix()}')
         verify(temporary,version,build_id)
         os.replace(temporary,target)

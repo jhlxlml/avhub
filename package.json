@@ -95,6 +95,12 @@
   "build": {
     "appId": "local.avhub.desktop",
     "productName": "AVHub",
+    "compression": "maximum",
+    "electronLanguages": [
+      "zh-CN",
+      "zh-TW",
+      "en-US"
+    ],
     "directories": {
       "output": "dist/electron"
     },
@@ -102,6 +108,14 @@
       "electron/dist/**/*",
       "electron/mpv-runtime.json",
       "cinema-os/dist/**/*",
+      "!cinema-os/dist/art/cinema-*.png",
+      "!cinema-os/dist/art/scene-*.svg",
+      "!cinema-os/dist/art/portrait-*.svg",
+      "!cinema-os/dist/art/TMDB-ATTRIBUTION.md",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme,HISTORY.md,CONTRIBUTING.md}",
+      "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples,docs}",
       "package.json",
       "app/build-info.json"
     ],

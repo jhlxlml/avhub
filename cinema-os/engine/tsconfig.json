@@ -1,1 +1,1 @@
-{"compilerOptions":{"target":"ES2023","module":"NodeNext","moduleResolution":"NodeNext","strict":true,"skipLibCheck":true,"rootDir":".","outDir":"../../build/cinema-os/scraper-engine","types":["node"]},"include":["*.mts"]}
+{"compilerOptions":{"target":"ES2023","module":"NodeNext","moduleResolution":"NodeNext","strict":true,"removeComments":true,"skipLibCheck":true,"rootDir":".","outDir":"../../build/cinema-os/scraper-engine","types":["node"]},"include":["*.mts"]}

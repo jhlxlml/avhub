@@ -57,8 +57,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Electron compilation failed.' }
 $backendDist = Join-Path $projectRoot 'build\backend-dist'
 $backendWork = Join-Path $projectRoot 'build\pyinstaller'
 $backendSpec = Join-Path $projectRoot 'build\spec'
+$pyiExcludes = @(
+  'tkinter', '_tkinter', 'turtle', 'turtledemo', 'idlelib',
+  'pydoc', 'pydoc_data', 'doctest', 'unittest', 'test',
+  'lib2to3', 'distutils', 'setuptools', 'pkg_resources', 'pip', 'wheel', 'pytest', 'ensurepip', 'venv',
+  'xmlrpc', 'ftplib', 'imaplib', 'poplib', 'smtplib', 'telnetlib', 'nntplib',
+  'curses', 'pdb', 'bdb', 'cProfile', 'profile', 'pstats', 'webbrowser',
+  'watchfiles', 'websockets', 'yaml', 'dotenv', 'colorama'
+) | ForEach-Object { '--exclude-module', $_ }
 python scripts/python-runtime.py -m PyInstaller --noconfirm --clean --onedir --console --name AVHubServer `
   --distpath $backendDist --workpath $backendWork --specpath $backendSpec `
+  @pyiExcludes `
   --add-data "$projectRoot\cinema-os\public\avhub.svg;cinema-os\public" `
   --add-data "$projectRoot\app\build-info.json;app" `
   --add-data "$projectRoot\app\sqlite-runtime.json;app" `
