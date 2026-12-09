@@ -504,6 +504,9 @@ export async function attachLiveSubtitle(mediaId:number){
  if(!bridge?.attachSubtitle)throw new Error('字幕关联桥接尚未就绪');
  return object(await bridge.attachSubtitle(mediaId));
 }
+export async function deleteLiveAttachedSubtitle(mediaId:number,filename:string){
+ return object(await mutateLive('DELETE',`/api/media/${mediaId}/subtitles/attached/${encodeURIComponent(filename)}`));
+}
 export async function restoreLiveBackup(){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.restoreBackup)throw new Error('备份恢复桥接尚未就绪');

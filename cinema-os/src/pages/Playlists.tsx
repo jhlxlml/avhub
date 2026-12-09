@@ -101,14 +101,17 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
 
  if(liveOps){
   const playable=allSelectedMedia.filter(m=>m.fileState==='online');
+  const unwatchedPlayable=playable.filter(m=>!m.watched);
+  const watchedCount=allSelectedMedia.filter(m=>m.watched).length;
   const totalSeconds=allSelectedMedia.reduce((sum,m)=>sum+(m.nativeData?.durationSeconds??0),0);
   const coverMedia=allSelectedMedia[0];
-  const playAll=(shuffle:boolean)=>{
-   if(!playable.length)return;
-   const queue=shuffle?[...playable].sort(()=>Math.random()-0.5):playable;
+  const playQueueItems=(list:Media[],shuffle:boolean)=>{
+   if(!list.length)return;
+   const queue=shuffle?[...list].sort(()=>Math.random()-0.5):list;
    if(liveOps.playQueue)liveOps.playQueue(queue);
    else actions.play(queue[0]);
   };
+  const playAll=(shuffle:boolean)=>playQueueItems(playable,shuffle);
   return <section className="pl-inline-page">
    <div className="pl-page-header">
     <nav className="pl-tab-strip" aria-label="播放列表">
@@ -128,11 +131,12 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
       {editingName?<form className="pl-inline-rename" onSubmit={e=>{e.preventDefault();const n=name.trim();if(!n)return;void liveOps.rename(Number(selected.id),n).then(()=>setEditingName(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'重命名失败'));}}>
        <input aria-label="片单名称" maxLength={80} autoFocus value={name} onChange={e=>setName(e.target.value)}/>
        <div className="actions"><Button className="primary" type="submit" disabled={!name.trim()}>保存</Button><Button type="button" onClick={()=>setEditingName(false)}>取消</Button></div>
-      </form>:<><h3>{selected.name}</h3><small>{selected.ids.length} 个视频{playable.length<selected.ids.length?` · ${playable.length} 个可播放`:''}{totalSeconds>0?` · ${formatClock(totalSeconds)}`:''}</small></>}
-     </div>
-     <div className="pl-start-actions">
-      <Button className="primary" disabled={!playable.length} onClick={()=>playAll(false)}><Play size={15}/>播放全部</Button>
-      <Button disabled={!playable.length} onClick={()=>playAll(true)}><Shuffle size={15}/>随机播放</Button>
+       </form>:<><h3>{selected.name}</h3><small>{selected.ids.length} 个视频{allSelectedMedia.length>0?` · 已看 ${watchedCount}/${allSelectedMedia.length}`:''}{playable.length<selected.ids.length?` · ${playable.length} 个可播放`:''}{totalSeconds>0?` · ${formatClock(totalSeconds)}`:''}</small></>}
+      </div>
+      <div className="pl-start-actions">
+       <Button className="primary" disabled={!playable.length} onClick={()=>playAll(false)}><Play size={15}/>播放全部</Button>
+       {unwatchedPlayable.length>0&&unwatchedPlayable.length<playable.length&&<Button onClick={()=>playQueueItems(unwatchedPlayable,false)}><Play size={15}/>连播未看 ({unwatchedPlayable.length})</Button>}
+       <Button disabled={!playable.length} onClick={()=>playAll(true)}><Shuffle size={15}/>随机播放</Button>
      </div>
      {confirmDelete?<div className="pl-confirm-delete-row">
       <Button className="danger" onClick={()=>{void liveOps.remove(Number(selected.id)).then(()=>setConfirmDelete(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'删除片单失败'));}}>确认删除片单</Button>

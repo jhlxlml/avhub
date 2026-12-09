@@ -2,6 +2,8 @@ import {test,expect} from '@playwright/test';
 import {createPreviewCatalog} from '../src/services/PreviewCatalog';
 import {createPreviewMedia} from '../src/data/preview';
 import {orderCollection} from '../src/services/collectionOrder';
+import {matchesTextOrPinyin,pinyinInitials} from '../src/services/pinyin';
+import {recognizeQuery} from '../engine/query.mjs';
 
 test('resolution uses short edge and sorting preserves missing values at the end',()=>{
  const base=createPreviewMedia()[0];
@@ -77,4 +79,14 @@ test('source replacement makes a new preview identity and snapshot restoration i
  catalog.detail('preview-0')!.fileState='recycled';
  catalog.purgeRecycled('preview-0');
  expect(catalog.detail('preview-0')).toBeUndefined();
+});
+test('JAV suffix cleaning preserves leading zeros and pinyin initials match Chinese titles',()=>{
+ expect(recognizeQuery('SSIS-001-C','jav')).toMatchObject({kind:'jav-number',query:'SSIS-001',normalizedNumber:'SSIS001'});
+ expect(recognizeQuery('ABP-456UC','jav')).toMatchObject({kind:'jav-number',query:'ABP-456',normalizedNumber:'ABP456'});
+ expect(recognizeQuery('IPX-789CH-CD2','jav')).toMatchObject({kind:'jav-number',query:'IPX-789',part:2});
+ expect(recognizeQuery('SONE-009-4K-60FPS','jav')).toMatchObject({kind:'jav-number',query:'SONE-009',normalizedNumber:'SONE009'});
+ expect(recognizeQuery('FC2-PPV-1234567-C','jav')).toMatchObject({kind:'fc2',query:'FC2-PPV-1234567'});
+ expect(pinyinInitials('流浪地球')).toBe('lldq');
+ expect(matchesTextOrPinyin('流浪地球','lldq')).toBe(true);
+ expect(matchesTextOrPinyin('流浪地球','xyz')).toBe(false);
 });

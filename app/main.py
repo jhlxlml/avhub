@@ -512,23 +512,26 @@ def ingest_local_sidecar_metadata(db, media_id: int, path: Path) -> None:
                 bind_input = catalog_schema.CatalogBindInput(
                     media_type=parsed['media_type'],
                     metadata_status='matched',
-                    title=parsed['title'] or None,
-                    original_title=parsed['original_title'] or None,
-                    overview=parsed['overview'] or None,
-                    year=parsed['year'],
-                    release_date=parsed['release_date'] or None,
-                    director=parsed['director'] or None,
-                    studio=parsed['studio'] or None,
-                    maker=parsed['maker'] or None,
-                    label=parsed['label'] or None,
-                    number=parsed['number'] or None,
-                    normalized_number=parsed['normalized_number'] or None,
-                    actors=[{'name': name, 'category': 'jav' if parsed['media_type'] == 'jav' else 'general'} for name in parsed['actors']],
+                    localized_title=parsed['title'][:512],
+                    original_title=parsed['original_title'][:512],
+                    overview=parsed['overview'][:16000],
+                    year=parsed['year'] or 0,
+                    release_date=parsed['release_date'][:64],
+                    director=parsed['director'][:160],
+                    studio=parsed['studio'][:160],
+                    maker=parsed['maker'][:160],
+                    label=parsed['label'][:160],
+                    number=parsed['number'][:128],
+                    normalized_number=parsed['normalized_number'][:128],
+                    actors=[catalog_schema.ActorInput(name=name[:160], category='jav' if parsed['media_type'] == 'jav' else 'general') for name in parsed['actors']],
                     field_sources=fields,
                 )
                 catalog_schema.bind_catalog(db, media_id, bind_input)
-                for tag in parsed['genres']:
-                    db.execute('INSERT OR IGNORE INTO media_tags(media_id, tag) VALUES(?, ?)', (media_id, tag[:48]))
+                if parsed['genres']:
+                    tag_row = db.execute('SELECT tags FROM media WHERE id=?', (media_id,)).fetchone()
+                    existing_tags = json.loads(tag_row['tags']) if tag_row and tag_row['tags'] else []
+                    merged_tags = list(dict.fromkeys([*(t for t in existing_tags if isinstance(t, str)), *(t[:48] for t in parsed['genres'])]))
+                    db.execute('UPDATE media SET tags=? WHERE id=?', (json.dumps(merged_tags, ensure_ascii=False), media_id))
         row = db.execute('SELECT custom_cover FROM media WHERE id=?', (media_id,)).fetchone()
         if row and not row['custom_cover']:
             stem = path.stem
@@ -2329,6 +2332,18 @@ def attach_media_subtitle(media_id: int, body: AttachSubtitleInput):
     target = folder / safe_name
     target.write_bytes(data)
     return {'ok': True, 'name': safe_name, 'path': str(target), 'media_id': item['id']}
+
+
+@app.delete("/api/media/{media_id}/subtitles/attached/{filename}")
+def delete_attached_subtitle(media_id: int, filename: str):
+    if not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]{1,200}\.(?:srt|ass|ssa|vtt)', filename, re.I):
+        raise HTTPException(400, '字幕文件名无效')
+    folder = (DATA / 'subtitles' / str(media_id)).resolve()
+    target = (folder / filename).resolve()
+    if target.parent != folder or not target.is_file() or target.is_symlink():
+        raise HTTPException(404, '未找到已关联的私有字幕副本')
+    target.unlink(missing_ok=True)
+    return {'ok': True, 'name': filename}
 
 
 @app.get("/api/media/{media_id}")

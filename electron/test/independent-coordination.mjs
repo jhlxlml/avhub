@@ -4,6 +4,9 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),{IndependentPlayer}=require('../dist/independentPlayer.js'),{independentInput}=require('../dist/independentInput.js');
 for(const value of [0,121,1.2,'5',null])assert.throws(()=>independentInput(value));
 const input=independentInput(9);assert.match(input,/MBTN_BACK script-message-to avhub_ui seek-relative -9/);assert.match(input,/^c script-message avhub screenshot$/m);
+for(const expected of ['b script-message avhub bookmark','B script-message avhub next-bookmark','a script-message avhub cycle-audio','V script-message avhub cycle-sub','t script-message avhub toggle-ontop','L script-message avhub ab-loop','[ script-message avhub speed-down','] script-message avhub speed-up','BS script-message avhub speed-reset','s ignore','S ignore','Ctrl+s ignore','C ignore']){
+ assert.ok(input.includes(expected),`missing input binding: ${expected}`);
+}
 assert.doesNotMatch(input,/screenshot-to-file|write-watch-later|loadfile|\brun\b|console/);
 const tick=()=>new Promise(r=>setTimeout(r,0));
 function fixture(api){

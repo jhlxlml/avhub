@@ -57,6 +57,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=JSON.stringify({position:body.position,label:typeof body.label==='string'?body.label.trim():''});
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/bookmarks\/[1-9]\d*$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
+  }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/subtitles\/attached\/[^/?#]+$/.test(url.pathname)&&url.search===''&&body===undefined){
+   payload=undefined;
   }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*\/playback-state$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.source!=='string'||!/^[a-f0-9]{64}$/.test(body.source)||!isObject(body.changes))throw new Error('播放记忆参数无效');
    const keys=Object.keys(body.changes);
