@@ -2977,7 +2977,38 @@ def library_duplicates():
 def batch_media(body: BulkInput):
     with connection() as db:
         db.execute('BEGIN IMMEDIATE')
-        return edit_metadata(db,body.media_ids,body.changes,body.add_tags,body.remove_tags,body.favorite,body.watched,merge_group=True)
+        result = edit_metadata(db,body.media_ids,body.changes,body.add_tags,body.remove_tags,body.favorite,body.watched,merge_group=True)
+        has_catalog = any(v is not None for v in (body.catalog_media_type, body.maker, body.label, body.year))
+        if has_catalog:
+            now = time.time()
+            for media_id in dict.fromkeys(body.media_ids):
+                existing = db.execute('SELECT media_type, maker, label, year FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
+                if existing:
+                    db.execute(
+                        'UPDATE media_catalog_meta SET media_type=?, maker=?, label=?, year=?, updated_at=? WHERE media_id=?',
+                        (
+                            body.catalog_media_type if body.catalog_media_type is not None else existing['media_type'],
+                            body.maker.strip() if body.maker is not None else existing['maker'],
+                            body.label.strip() if body.label is not None else existing['label'],
+                            body.year if body.year is not None else existing['year'],
+                            now,
+                            media_id,
+                        ),
+                    )
+                else:
+                    db.execute(
+                        '''INSERT INTO media_catalog_meta(media_id, media_type, metadata_status, maker, label, year, updated_at)
+                           VALUES(?, ?, 'matched', ?, ?, ?, ?)''',
+                        (
+                            media_id,
+                            body.catalog_media_type or 'other',
+                            (body.maker or '').strip(),
+                            (body.label or '').strip(),
+                            body.year or 0,
+                            now,
+                        ),
+                    )
+        return result
 
 
 @app.get('/api/series')

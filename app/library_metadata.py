@@ -38,6 +38,10 @@ class BulkInput(BaseModel):
     remove_tags: list[str] = Field(default_factory=list,max_length=30)
     favorite: bool | None = None
     watched: bool | None = None
+    catalog_media_type: str | None = Field(default=None, pattern=r'^(movie|series|anime|documentary|jav|other)$')
+    maker: str | None = Field(default=None, max_length=160)
+    label: str | None = Field(default=None, max_length=160)
+    year: int | None = Field(default=None, ge=1900, le=2100)
 
 
 def edit(db,ids,changes,add_tags=(),remove_tags=(),favorite=None,watched=None,merge_group=False):

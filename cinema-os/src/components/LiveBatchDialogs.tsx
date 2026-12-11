@@ -1,10 +1,14 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Badge,Button,Empty,Modal,Notice} from './ui';
-import {fileOpLive,formatBytes,getLiveRecycleRecords} from '../services/LiveCatalog';
+import {fileOpLive,formatBytes,getLiveRecycleRecords,type LiveBatchPayload} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
-export function LiveBulkEditModal({ids,initialFocus,onApply,onClose}:{ids:number[];initialFocus?:'add'|'remove';onApply:(payload:{media_ids:number[];changes?:{kind?:'video'|'movie'|'episode';series_title?:string;season?:number;rating?:number|null};favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]})=>Promise<void>;onClose:()=>void}){
+export function LiveBulkEditModal({ids,initialFocus,onApply,onClose}:{ids:number[];initialFocus?:'add'|'remove';onApply:(payload:LiveBatchPayload)=>Promise<void>;onClose:()=>void}){
  const [kind,setKind]=useState('');
+ const [catalogType,setCatalogType]=useState('');
+ const [maker,setMaker]=useState('');
+ const [label,setLabel]=useState('');
+ const [year,setYear]=useState('');
  const [series,setSeries]=useState('');
  const [season,setSeason]=useState('');
  const [rating,setRating]=useState('keep');
@@ -31,6 +35,12 @@ export function LiveBulkEditModal({ids,initialFocus,onApply,onClose}:{ids:number
    changes.season=num;
   }
   if(rating!=='keep')changes.rating=rating==='none'?null:Number(rating);
+  let parsedYear:number|undefined;
+  if(year.trim()!==''){
+   const num=Number(year.trim());
+   if(!Number.isInteger(num)||num<1900||num>2100){setError('发行年份需为 1900–2100 的四位整数。');return;}
+   parsedYear=num;
+  }
   const split=(value:string)=>Array.from(new Set(value.split(/[,，]/).map(t=>t.trim()).filter(Boolean)));
   const add_tags=split(added);
   const remove_tags=split(removed);
@@ -43,6 +53,10 @@ export function LiveBulkEditModal({ids,initialFocus,onApply,onClose}:{ids:number
     ...(watched==='keep'?{}:{watched:watched==='yes'}),
     ...(add_tags.length?{add_tags}:{}),
     ...(remove_tags.length?{remove_tags}:{}),
+    ...(catalogType?{catalog_media_type:catalogType as LiveBatchPayload['catalog_media_type']}:{}),
+    ...(maker.trim()?{maker:maker.trim()}:{}),
+    ...(label.trim()?{label:label.trim()}:{}),
+    ...(parsedYear!==undefined?{year:parsedYear}:{}),
    });
    onClose();
   }catch(err){
@@ -56,6 +70,10 @@ export function LiveBulkEditModal({ids,initialFocus,onApply,onClose}:{ids:number
   <Notice>仅修改明确选中的 {ids.length} 个视频的库内信息；留空或保持不变的字段不会被改写，不修改原视频文件。</Notice>
   <form className="stack" onSubmit={e=>void submit(e)}>
    <div className="filter-panel">
+    <label>分类归属<select aria-label="批量分类归属" value={catalogType} disabled={busy} onChange={e=>setCatalogType(e.target.value)}><option value="">保持不变</option><option value="movie">电影</option><option value="series">电视剧</option><option value="anime">动漫</option><option value="documentary">纪录片</option><option value="jav">JAV</option><option value="other">其他</option></select></label>
+    <label>片商 / 制作方<input aria-label="批量片商" value={maker} maxLength={160} disabled={busy} placeholder="留空保持不变" onChange={e=>setMaker(e.target.value)}/></label>
+    <label>厂牌 / 系列<input aria-label="批量厂牌" value={label} maxLength={160} disabled={busy} placeholder="留空保持不变" onChange={e=>setLabel(e.target.value)}/></label>
+    <label>发行年份<input aria-label="批量年份" type="number" min="1900" max="2100" value={year} disabled={busy} placeholder="例如 2025（留空保持）" onChange={e=>setYear(e.target.value)}/></label>
     <label>类型<select aria-label="批量媒体类型" value={kind} disabled={busy} onChange={e=>setKind(e.target.value)}><option value="">保持不变</option><option value="video">未分类视频</option><option value="movie">电影</option><option value="episode">剧集</option></select></label>
     <label>剧名<input aria-label="批量剧名" value={series} maxLength={300} disabled={busy} placeholder="留空保持；填写将设为剧集" onChange={e=>setSeries(e.target.value)}/></label>
     <label>季编号<input aria-label="批量季编号" type="number" min="0" max="9999" value={season} disabled={busy} placeholder="留空保持（0 为特别篇）" onChange={e=>setSeason(e.target.value)}/></label>

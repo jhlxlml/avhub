@@ -122,7 +122,11 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
     if(typeof c.season==='number'&&Number.isInteger(c.season)&&c.season>=0&&c.season<=9999)changes.season=c.season;
     if('rating' in c&&(c.rating===null||(typeof c.rating==='number'&&Number.isInteger(c.rating)&&c.rating>=0&&c.rating<=5)))changes.rating=c.rating;
    }
-   payload=JSON.stringify({media_ids:body.media_ids,...(Object.keys(changes).length?{changes}:{}),...(typeof body.favorite==='boolean'?{favorite:body.favorite}:{}),...(typeof body.watched==='boolean'?{watched:body.watched}:{}),...(cleanTags(body.add_tags)?{add_tags:cleanTags(body.add_tags)}:{}),...(cleanTags(body.remove_tags)?{remove_tags:cleanTags(body.remove_tags)}:{})});
+   const catalogType=typeof body.catalog_media_type==='string'&&['movie','series','anime','documentary','jav','other'].includes(body.catalog_media_type)?body.catalog_media_type:undefined;
+   const maker=typeof body.maker==='string'&&body.maker.trim()&&body.maker.trim().length<=160?body.maker.trim():undefined;
+   const label=typeof body.label==='string'&&body.label.trim()&&body.label.trim().length<=160?body.label.trim():undefined;
+   const year=typeof body.year==='number'&&Number.isInteger(body.year)&&body.year>=1900&&body.year<=2100?body.year:undefined;
+   payload=JSON.stringify({media_ids:body.media_ids,...(Object.keys(changes).length?{changes}:{}),...(typeof body.favorite==='boolean'?{favorite:body.favorite}:{}),...(typeof body.watched==='boolean'?{watched:body.watched}:{}),...(cleanTags(body.add_tags)?{add_tags:cleanTags(body.add_tags)}:{}),...(cleanTags(body.remove_tags)?{remove_tags:cleanTags(body.remove_tags)}:{}),...(catalogType?{catalog_media_type:catalogType}:{}),...(maker?{maker}:{}),...(label?{label}:{}),...(year!==undefined?{year}:{})});
   }else if(method==='POST'&&url.pathname==='/api/scan'&&Array.from(url.searchParams.keys()).every(k=>k==='root_id')&&body===undefined){
    const rootId=url.searchParams.get('root_id');
    if(rootId!==null&&!/^[1-9]\d*$/.test(rootId))throw new Error('扫描目录参数无效');

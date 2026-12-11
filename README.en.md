@@ -28,24 +28,24 @@ AVHub is an offline local video library and original-quality desktop player for 
 ### Library & Cinema OS Interface
 
 - **Featured Home & Rotation**: Daily diverse featured hero banner with pinning, configurable auto-rotation, hover pause, and adaptive landscape/portrait artwork presentation.
-- **Multi-Directory Indexing**: Native Electron folder picker, per-directory scans, incremental refresh, interrupted-scan recovery, and unavailable-directory relocation; browse by all videos, movies, series, continue watching, favorites, history, and playlists.
-- **Filtering, Sorting & Views**: Search titles, filenames, and tags; filter by directory, format, duration, resolution, and watched state; sort by resolution, file size, date, and more; switch between cover grid (4 cover sizes), list, and folder tree views with skeleton loading and pagination.
-- **Detail View & Frameless Lightbox**: Adaptive hero layout for landscape and portrait covers (portrait artwork sits flush right and blends into the backdrop without stretching the viewport); frameless fullscreen image lightbox for full covers and stills with multi-image navigation (`←` / `→` and on-screen arrows), tag editing, personal ratings, series episode navigation, and file actions.
-- **Playlists**: Create, rename, drag-and-drop reorder, batch add, cross-page remove (with undo), search within playlists, and play sequentially or shuffled.
-- **File Organization & Recycle Records**: Authorized single-file rename and Windows system recycling with batch preflight; Data management and Recycle records track recycled, missing, and source-changed items, supporting safe restoration to the original path while preserving favorites, progress, and playlist membership. See [recovery notes](docs/RECYCLE-RECOVERY.md) and [identity baseline](docs/MEDIA-IDENTITY-BASELINE.md).
-- **Themes & Privacy Mode**: 8 built-in dark/light themes with topbar switching and theme-tinted in-app brand icon; one-click privacy toggle to mask sensitive artwork and titles.
+- **Multi-Directory Indexing & Local NFO Backfill**: Native Electron folder picker, per-directory scans, optional startup incremental scan, interrupted-scan recovery, and unavailable-directory relocation; read-only automatic backfill of same-directory Kodi/Emby `.nfo` metadata and sidecar JPEG posters without mutating source directories or overwriting matched/manual edits.
+- **Filtering, Smart Views & Fast Discovery**: `Ctrl + K` global search and actor search with Chinese pinyin-initial matching and recent search history, "What to Watch" random picker, and Maker/Series/Label catalog hub; custom saved smart views (create/rename/delete), multi-facet filtering, cover-grid/list/folder views, and unified card context menus.
+- **Detail View, Chapters & Subtitle Management**: Adaptive hero layout and frameless fullscreen lightbox; automatic MKV/MP4 embedded chapter jump and timestamp bookmarks (with cross-media bookmark gallery); per-series intro-skip seconds, read-only-safe local external subtitle attachment stored in app-owned data, subtitle delay reset, and Detail hotkeys (`F / W / P / E / Shift+Enter`, press `?` for cheat sheet).
+- **Playlists**: Create, rename, drag-and-drop reorder, batch add/remove (with undo), `.m3u8` / `.json` import & export, watched progress counts, and sequential / shuffled / unwatched-only queue playback.
+- **Batch Curation, Duplicate Cleanup & Stats**: Batch edit category, maker, label, year, tags, and ratings; rule-based batch rename with preview; duplicate quality comparison with confirmed one-click recycle of non-recommended copies (strictly gated by directory permissions with Recycle records recovery); Library Stats with resolution breakdown, top tags/actors, 6-month watch activity, and one-click matched `.nfo` export.
+- **Themes & Privacy Mode**: 8 built-in dark/light themes with quick topbar skin picker; one-click privacy toggle to mask sensitive artwork and titles.
 
 ### Independent MPV Original-Quality Playback
 
 - **Single Native Engine**: Launches an independent MPV window directly against original files, preserving resolution, bit depth, and color metadata without cross-process HWND compositing or mixed-DPI calibration overhead.
-- **Custom Borderless OSD**: Top control bar supports direct window dragging, always-on-top, and window controls; clickable time pill toggles **Total Duration / Remaining Time**; settings overlay shows speed, audio/subtitle tracks, and live original-quality stream info (resolution & codec).
-- **Resume, Autoplay & Screenshots**: Automatic progress persistence and resume, series/folder/playlist autoplay, live bottom playback dock in the main window, and `C`-key original-resolution PNG screenshots without interrupting playback.
-- **Shortcuts**: `Space` play/pause, `←` / `→` seek, `↑` / `↓` or wheel volume, `F` fullscreen, `C` screenshot, `PageUp` / `PageDown` previous/next item, `Q` close and save progress. See [independent window notes](docs/MPV-INDEPENDENT-ACCEPTANCE.md).
+- **Custom Borderless OSD & Preferred Tracks**: Top control bar supports dragging, always-on-top, and window controls; clickable time pill toggles **Total Duration / Remaining Time**; persistent preferred subtitle & audio language auto-selection and OSD title banners on queue/episode switch.
+- **Resume, Autoplay, Bookmarks & Screenshots**: Automatic progress persistence, series/folder/playlist autoplay, live bottom playback dock with queue progress & prev/next controls, and `C`-key original-resolution PNG screenshots mirrored into Detail's Gallery.
+- **Shortcuts**: `Space` / `K` play/pause, `←` / `→` seek ±5s, `J` / `L` seek ±10s, `↑` / `↓` or wheel volume, `B` / `Shift+B` save & jump bookmarks, `Shift+L` A-B loop, `A` / `Shift+V` cycle audio/subtitle tracks, `[` / `]` / `Backspace` speed control, `T` always-on-top, `F` fullscreen, `C` screenshot, `PageUp` / `PageDown` prev/next item, `Q` close and save progress. See [independent window notes](docs/MPV-INDEPENDENT-ACCEPTANCE.md).
 
 ### Isolated Scraper Workspace (Optional)
 
-- Search external providers (TMDB, DMM, public page adapters) or import local `.nfo` / `.json` files into an isolated catalog after manual identity/field review.
-- Tracks per-field provenance, protects manual edits from overwrite, caches images locally with frameless lightbox preview, and binds selected metadata/artwork to library entries on demand.
+- Search external providers (TMDB, DMM, JavDB, JavBus, AVBase, AirAV, MGStage, FC2) or import local `.nfo` / `.json` files into an isolated catalog after manual identity/field review, with smart JAV suffix cleaning (preserving leading zeros), batch "skip already complete" filtering, and inline edit & re-search for failed tasks.
+- Tracks per-field provenance, protects manual edits from overwrite, supports missing-localization filtering, batch actor portrait fetching and duplicate actor merge, local image caching with frameless lightbox preview, and one-click binding to library entries.
 - Encrypts saved provider credentials via Windows `safeStorage` and supports direct, system, or custom proxy routing.
 
 ### Data, Backups & Migration

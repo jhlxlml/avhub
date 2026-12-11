@@ -459,7 +459,8 @@ export async function clearLiveHistory(mediaId:number){return adaptLiveMedia(awa
 export async function clearAllLiveHistory(){return object(await mutateLive('DELETE','/api/history'));}
 export async function removeLiveRoot(rootId:number){return object(await mutateLive('DELETE',`/api/roots/${rootId}`));}
 export async function relocateLiveRoot(rootId:number,path:string){return object(await mutateLive('POST',`/api/roots/${rootId}/relocate`,{path}));}
-export async function batchLiveLibrary(payload:{media_ids:number[];changes?:{kind?:'video'|'movie'|'episode';series_title?:string;season?:number;rating?:number|null};favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[]}){return object(await mutateLive('POST','/api/library/batch',payload));}
+export type LiveBatchPayload={media_ids:number[];changes?:{kind?:'video'|'movie'|'episode';series_title?:string;season?:number;rating?:number|null};favorite?:boolean;watched?:boolean;add_tags?:string[];remove_tags?:string[];catalog_media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';maker?:string;label?:string;year?:number};
+export async function batchLiveLibrary(payload:LiveBatchPayload){return object(await mutateLive('POST','/api/library/batch',payload));}
 export async function listLiveSeries(q:string,page:number,signal:AbortSignal){
  const search=new URLSearchParams({page:String(page),page_size:'24'});
  if(q)search.set('q',q);
