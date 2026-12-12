@@ -29,6 +29,14 @@ local function trace_seek(kind,delta)
     end
 end
 local title = 'AVHub'
+local bookmarks = {}
+local picture_presets = {
+    {name='原画标准',b=0,c=0,s=0},
+    {name='明亮通透',b=8,c=6,s=8},
+    {name='影院对比',b=-2,c=12,s=10},
+    {name='柔和护眼',b=-6,c=-4,s=-8},
+}
+local picture_preset_idx = 1
 local boxes,parts = {},{}
 local pending,last_state,cursor_locked = nil,'',false
 local last_w,last_h,last_visible,last_toast=nil,nil,nil,false
@@ -269,6 +277,25 @@ render=function()
         round(margin,sy-trackH/2,W-2*margin,trackH,trackH/2,'F4F2F2',130)
         local ratio=duration>0 and clamp(position/duration,0,1) or 0
         if ratio>0 then round(margin,sy-trackH/2,(W-2*margin)*ratio,trackH,trackH/2,accent,0) end
+        local trackW=W-2*margin
+        if duration>0 and trackW>40 then
+            local chapters=mp.get_property_native('chapter-list',{})
+            if type(chapters)=='table' then
+                for _,ch in ipairs(chapters) do
+                    local ct=type(ch)=='table' and tonumber(ch.time) or nil
+                    if ct and ct>0 and ct<duration then
+                        local cx=margin+trackW*clamp(ct/duration,0,1)
+                        round(cx-1,sy-trackH/2-1,2,trackH+2,1,white,110)
+                    end
+                end
+            end
+            for _,bm in ipairs(bookmarks) do
+                if bm.pos>=0 and bm.pos<=duration then
+                    local bx=margin+trackW*clamp(bm.pos/duration,0,1)
+                    round(bx-2.5,sy-5,5,10,2.5,'6EE7B7',0)
+                end
+            end
+        end
         if activeSeek then round(margin+(W-2*margin)*ratio-thumbD/2-3,sy-thumbD/2-3,thumbD+6,thumbD+6,(thumbD+6)/2,accent,160) end
         round(margin+(W-2*margin)*ratio-thumbD/2,sy-thumbD/2,thumbD,thumbD,thumbD/2,white,0)
         local fs=W<330 and 1.25 or 1.5
@@ -284,17 +311,46 @@ render=function()
         round(tbox.x,tbox.y,tbox.w,tbox.h,7,thover and hover_bg or backdrop,thover and 26 or 62)
         mono_text(tbox.x+tbox.w/2,sy-26,durStr,12,thover and accent or white,5)
         if target and target.id=='timeline' and duration>0 then
-            local tipStr=time(duration*clamp((mx-margin)/(W-margin*2),0,1))
-            local tipW=math.max(64,math.floor(#tipStr*charW+22))
-            local tx=clamp(mx,margin+tipW/2,W-margin-tipW/2)
-            round(tx-tipW/2,sy-68,tipW,25,8,backdrop,25)
-            mono_text(tx,sy-55.5,tipStr,12,white,5)
+            local hoverPos=duration*clamp((mx-margin)/(W-margin*2),0,1)
+            local tipStr=time(hoverPos)
+            local nearTol=math.max(2,duration*0.014)
+            local nearNote=nil
+            for _,bm in ipairs(bookmarks) do
+                if math.abs(bm.pos-hoverPos)<=nearTol then
+                    nearNote='★ '..(bm.label~='' and bm.label or '书签')
+                    break
+                end
+            end
+            if not nearNote then
+                local chapters=mp.get_property_native('chapter-list',{})
+                if type(chapters)=='table' and #chapters>0 then
+                    local chTitle=nil
+                    for _,ch in ipairs(chapters) do
+                        local ct=type(ch)=='table' and tonumber(ch.time) or nil
+                        if ct and ct<=hoverPos then chTitle=type(ch.title)=='string' and ch.title or nil end
+                    end
+                    if chTitle and chTitle~='' then nearNote=safe(chTitle,36) end
+                end
+            end
+            if nearNote then
+                local fullTip=tipStr..' · '..nearNote
+                local labelFit,usedW=fit(fullTip,math.min(340,W-margin*2-20),12)
+                local tipW=math.max(84,usedW+24)
+                local tx=clamp(mx,margin+tipW/2,W-margin-tipW/2)
+                round(tx-tipW/2,sy-68,tipW,25,8,backdrop,22)
+                text(tx,sy-55.5,labelFit,12,white,5)
+            else
+                local tipW=math.max(64,math.floor(#tipStr*charW+22))
+                local tx=clamp(mx,margin+tipW/2,W-margin-tipW/2)
+                round(tx-tipW/2,sy-68,tipW,25,8,backdrop,25)
+                mono_text(tx,sy-55.5,tipStr,12,white,5)
+            end
         end
     end
     if panel and visible then
-        local pw=math.min(274,W-36);local px,py=W-pw-18,math.max(8,H-414)
-        box('panel',px,py,pw,300,'播放设置')
-        round(px,py,pw,300,14,panel_bg,8)
+        local pw=math.min(274,W-36);local px,py=W-pw-18,math.max(8,H-482)
+        box('panel',px,py,pw,368,'播放设置')
+        round(px,py,pw,368,14,panel_bg,8)
         menu_row('speed',py+10,'倍速',string.format('%g×',num('speed',1)))
         menu_row('audio',py+44,'音轨',track_label('audio'))
         menu_row('subtitle',py+78,'字幕',track_label('sub'))
@@ -313,15 +369,24 @@ render=function()
         text(px+pw-133,py+197,'−',13,white,5);text(px+pw-27,py+197,'+',13,white,5)
         text(px+pw-80,py+197,string.format('%d%%',zoomPct),11,accent,5)
         menu_row('seek-policy',py+214,'跳播模式',seek_policy_labels[seek_policy])
-        round(px+16,py+256,pw-32,1,0,muted,205)
+        local curBright=math.floor(num('brightness',0)+.5)
+        text(px+18,py+265,'亮度',13,white,4)
+        box('bright-down',px+pw-146,py+248,26,34,'降低亮度')
+        box('bright-reset',px+pw-118,py+248,76,34,'点击还原画面微调')
+        box('bright-up',px+pw-40,py+248,26,34,'提高亮度')
+        round(px+pw-146,py+252,26,26,7,hover_bg,20);round(px+pw-40,py+252,26,26,7,hover_bg,20)
+        text(px+pw-133,py+265,'−',13,white,5);text(px+pw-27,py+265,'+',13,white,5)
+        text(px+pw-80,py+265,curBright==0 and '标准' or string.format('%+d',curBright),11,accent,5)
+        menu_row('picture-preset',py+282,'画面预设',picture_presets[picture_preset_idx].name)
+        round(px+16,py+324,pw-32,1,0,muted,205)
         local vp=mp.get_property_native('video-params',{})
         local vcodec=mp.get_property('video-format','')
         local infoParts={}
         if vp and vp.w and vp.h and vp.w>0 and vp.h>0 then infoParts[#infoParts+1]=string.format('%d×%d',vp.w,vp.h) end
         if vcodec and vcodec~='' then infoParts[#infoParts+1]=string.upper(vcodec) end
         local infoStr=#infoParts>0 and table.concat(infoParts,' · ') or '无损直出'
-        text(px+18,py+277,'原画播放',11.5,muted,4)
-        mono_text(px+pw-18,py+277,fit(infoStr,pw-100,11),11,muted,6)
+        text(px+18,py+345,'原画播放',11.5,muted,4)
+        mono_text(px+pw-18,py+345,fit(infoStr,pw-100,11),11,muted,6)
     end
     local hover=hit()
     if visible and hover and hover.label and hover.id~='timeline' and hover.id~='title' and hover.id~='panel' and not panel and not drag then
@@ -505,6 +570,19 @@ local function action(id)
     elseif id=='zoom-reset' or id=='zoom-reset-bar' or id=='status-zoom' then zoom_reset()
     elseif id=='zoom-in' then zoom_step(1)
     elseif id=='zoom-out' then zoom_step(-1)
+    elseif id=='bright-down' or id=='bright-up' then
+        local nb=clamp(math.floor(num('brightness',0)+.5)+(id=='bright-up' and 5 or -5),-50,50)
+        mp.set_property_number('brightness',nb)
+        show_toast(nb==0 and '亮度已还原 · 标准' or string.format('亮度 · %+d',nb),false,1.5)
+    elseif id=='bright-reset' then
+        picture_preset_idx=1
+        mp.set_property_number('brightness',0);mp.set_property_number('contrast',0);mp.set_property_number('saturation',0)
+        show_toast('画面色彩与亮度已还原',false,1.6)
+    elseif id=='picture-preset' then
+        picture_preset_idx=(picture_preset_idx%#picture_presets)+1
+        local p=picture_presets[picture_preset_idx]
+        mp.set_property_number('brightness',p.b);mp.set_property_number('contrast',p.c);mp.set_property_number('saturation',p.s)
+        show_toast('画面预设 · '..p.name,false,1.8)
     elseif id=='time-mode' then show_remaining=not show_remaining
     end
     request()
@@ -552,8 +630,24 @@ mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()
 end)
-for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','video-rotate','video-zoom','video-pan-x','video-pan-y','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
+for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','video-rotate','video-zoom','video-pan-x','video-pan-y','brightness','contrast','saturation','chapter-list','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
 mp.register_script_message('title',function(value) title=safe(value,180);request() end)
+mp.register_script_message('bookmarks',function(value)
+    if type(value)~='string' or #value>32768 then return end
+    local parsed=utils.parse_json(value)
+    local clean={}
+    if type(parsed)=='table' then
+        for i=1,math.min(#parsed,100) do
+            local item=parsed[i]
+            if type(item)=='table' then
+                local pos=tonumber(item.pos)
+                if pos and pos>=0 then clean[#clean+1]={pos=pos,label=safe(item.label or '',48)} end
+            end
+        end
+    end
+    bookmarks=clean
+    request()
+end)
 mp.register_script_message('toast',function(value,duration,is_error)
     local msg=safe(value,180)
     if msg=='' then return end

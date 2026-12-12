@@ -2550,6 +2550,25 @@ class ActorAliasInput(BaseModel):
     alias: str = Field(..., min_length=1, max_length=60)
 
 
+@app.get('/api/media/{media_id}/versions')
+def list_media_versions(media_id: int):
+    with read_connection() as db:
+        row = db.execute('SELECT normalized_number FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
+        norm = (row['normalized_number'] if row else '') or ''
+        if not norm.strip():
+            return {'items': []}
+        rows = db.execute(
+            '''SELECT m.id, m.title, m.name, m.ext, m.size, m.duration, m.width, m.height, m.video_codec
+               FROM media m
+               JOIN media_catalog_meta c ON c.media_id = m.id
+               WHERE m.missing = 0 AND m.id != ? AND c.normalized_number = ?
+               ORDER BY (COALESCE(m.width,0)*COALESCE(m.height,0)) DESC, COALESCE(m.size,0) DESC, m.id ASC
+               LIMIT 20''',
+            (media_id, norm.strip()),
+        ).fetchall()
+    return {'items': [dict(r) for r in rows]}
+
+
 @app.get('/api/media/{media_id}/related')
 def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24)):
     with read_connection() as db:

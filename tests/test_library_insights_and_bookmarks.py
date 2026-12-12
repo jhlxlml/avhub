@@ -273,6 +273,9 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         missing_cover = m.library_incomplete(kind='cover', limit=20)['items']
         self.assertEqual(sorted(item['id'] for item in missing_cover), [1, 2])
 
+        versions = m.list_media_versions(1)['items']
+        self.assertEqual([item['id'] for item in versions], [2])
+
 
 if __name__ == '__main__':
     unittest.main()

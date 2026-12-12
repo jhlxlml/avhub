@@ -31,3 +31,9 @@ export function matchesTextOrPinyin(text:string,rawQuery:string):boolean{
  if(/^[a-z0-9]+$/.test(q)&&pinyinInitials(text).includes(q))return true;
  return false;
 }
+
+export function firstIndexLetter(name:string):string{
+ const init=pinyinInitials(name.trim());
+ const ch=init[0]?.toUpperCase()??'';
+ return ch>='A'&&ch<='Z'?ch:'#';
+}

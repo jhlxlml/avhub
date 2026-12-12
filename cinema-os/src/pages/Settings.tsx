@@ -343,6 +343,42 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
          <Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const res=await exportLiveNfo(false);if(!res.cancelled)notify(`已导出 ${Number(res.count??0)} 份全部媒体 .nfo 至 ${String(res.path??'')}`);}catch(err){notify(err instanceof Error?err.message:'导出 .nfo 失败');}finally{setLiveBusy(false);}}}><Download size={14}/>全部媒体 (.zip)</Button>
         </div>
        </div>
+       <div className="setting-row">
+        <div><h3>个人偏好配置迁移</h3><p>导出或导入智能视图、片头/片尾跳过、重命名模板、主题与浏览习惯（不含任何媒体路径）</p></div>
+        <div className="actions">
+         <Button onClick={()=>{
+          try{
+           const entries:Record<string,string>={};
+           for(let i=0;i<localStorage.length;i++){
+            const k=localStorage.key(i);
+            if(k&&k.startsWith('cinema-os-v2:')){const v=localStorage.getItem(k);if(v!==null)entries[k]=v;}
+           }
+           const blob=new Blob([JSON.stringify({schema:'avhub-preferences-v1',exportedAt:new Date().toISOString(),preferences:entries},null,2)],{type:'application/json;charset=utf-8'});
+           const url=URL.createObjectURL(blob);
+           const a=document.createElement('a');a.href=url;a.download=`avhub-preferences-${new Date().toISOString().slice(0,10)}.json`;a.click();
+           setTimeout(()=>URL.revokeObjectURL(url),1000);
+           notify(`已导出 ${Object.keys(entries).length} 项个人偏好配置。`);
+          }catch{notify('导出个人偏好配置失败');}
+         }}><Download size={14}/>导出配置 (.json)</Button>
+         <label className="button" style={{cursor:'pointer'}}><Upload size={14}/>导入配置<input type="file" accept="application/json,.json" hidden aria-label="导入个人偏好配置" onChange={e=>{
+          const file=e.target.files?.[0];e.target.value='';
+          if(!file)return;
+          if(file.size>262144){notify('配置文件过大（上限 256 KB）。');return;}
+          const reader=new FileReader();
+          reader.onload=()=>{
+           try{
+            const parsed=JSON.parse(String(reader.result||'')) as {schema?:unknown;preferences?:unknown};
+            if(!parsed||parsed.schema!=='avhub-preferences-v1'||!parsed.preferences||typeof parsed.preferences!=='object'||Array.isArray(parsed.preferences))throw new Error('无效的 AVHub 配置文件格式');
+            const entries=Object.entries(parsed.preferences as Record<string,unknown>).filter(([k,v])=>k.startsWith('cinema-os-v2:')&&typeof v==='string'&&v.length<=65536).slice(0,60);
+            if(!entries.length)throw new Error('配置文件中未包含有效偏好项');
+            entries.forEach(([k,v])=>localStorage.setItem(k,v as string));
+            notify(`已导入 ${entries.length} 项个人偏好配置，重新打开或刷新页面后全部生效。`);
+           }catch(err){notify(err instanceof Error?err.message:'导入个人偏好配置失败');}
+          };
+          reader.readAsText(file,'utf-8');
+         }}/></label>
+        </div>
+       </div>
       </div>
      </div>}
     </>}

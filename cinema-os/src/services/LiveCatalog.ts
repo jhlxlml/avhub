@@ -269,6 +269,16 @@ export async function fetchLiveActors(signal:AbortSignal):Promise<LiveActor[]>{
   return [{id:`live:actor:${String(r.id??name)}`,name,category:r.category==='jav'?'jav':'general',aliases:Array.isArray(r.aliases)?r.aliases.filter((a):a is string=>typeof a==='string'):[],portrait:typeof r.portrait==='string'?r.portrait:'',biography:typeof r.biography==='string'?r.biography:'',sourceRecords:[],mediaCount:typeof r.media_count==='number'?r.media_count:0,unwatchedCount:typeof r.unwatched_count==='number'?r.unwatched_count:0,latestAdded:typeof r.latest_added==='number'?r.latest_added:0}];
  });
 }
+export type LiveMediaVersion={id:number;title:string;name:string;ext:string;size:number;duration:number;width:number;height:number;video_codec:string};
+export async function fetchLiveMediaVersions(mediaId:number,signal:AbortSignal=new AbortController().signal):Promise<LiveMediaVersion[]>{
+ const raw=object(await readLive(`/api/media/${mediaId}/versions`,signal));
+ return array(raw.items??[]).flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  const o=item as Record<string,unknown>;
+  if(typeof o.id!=='number')return [];
+  return [{id:o.id,title:text(o.title),name:text(o.name),ext:text(o.ext),size:number(o.size),duration:number(o.duration),width:number(o.width),height:number(o.height),video_codec:text(o.video_codec)}];
+ });
+}
 export async function fetchLiveRelatedMedia(mediaId:number,limit=10,signal:AbortSignal=new AbortController().signal):Promise<Media[]>{
  const raw=object(await readLive(`/api/media/${mediaId}/related?limit=${Math.max(1,Math.min(24,limit))}`,signal));
  return array(raw.items??[]).flatMap(item=>{

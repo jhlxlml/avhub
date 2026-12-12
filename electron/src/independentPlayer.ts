@@ -65,9 +65,13 @@ export class IndependentPlayer{
         s.client.command(['set_property','video-zoom',0]).catch(()=>{}),
         s.client.command(['set_property','video-pan-x',0]).catch(()=>{}),
         s.client.command(['set_property','video-pan-y',0]).catch(()=>{}),
+        s.client.command(['set_property','brightness',0]).catch(()=>{}),
+        s.client.command(['set_property','contrast',0]).catch(()=>{}),
+        s.client.command(['set_property','saturation',0]).catch(()=>{}),
         s.client.command(['set_property','sub-delay',0]).catch(()=>{}),
         s.client.command(['set_property','window-minimized',false]).catch(()=>{}),
         s.client.command(['set_property','pause',paused]).catch(()=>{}),
+        this.syncBookmarks(s),
       ]);
       if(memory.audio!==null||memory.subtitle!==null||memory.delay!==0){
         void (async()=>{
@@ -177,6 +181,7 @@ export class IndependentPlayer{
       if(!uiReady)throw new Error(client.snapshot.error||'独立播放控制栏初始化失败，请重试或切回内嵌模式');
       await client.command(['script-message-to','avhub_ui','title',s.title]);
       if(notice)void this.toast(s,notice,3.2);
+      void this.syncBookmarks(s);
       if(this.active!==s||s.closing||this.cancelled||['closed','error'].includes(client.snapshot.phase))throw new Error(client.snapshot.error||'独立播放启动已取消');
       s.ready=true;
       // Appearance is optional UI state; a late color sync must not tear down
@@ -243,6 +248,17 @@ export class IndependentPlayer{
   private toast(s:Session,message:string,seconds=2.2,isError=false){
     return s.client.command(['script-message-to','avhub_ui','toast',message,String(seconds),isError?'error':'info']).catch(()=>{});
   }
+  private async syncBookmarks(s:Session){
+    if(s.closing||s.stopped)return;
+    try{
+      const res=await this.deps.api(`/api/media/${s.mediaId}/bookmarks`) as {items?:{position?:number;label?:string}[]}|null;
+      const list=(Array.isArray(res?.items)?res.items:[])
+        .filter((b):b is {position:number;label?:string}=>typeof b?.position==='number'&&Number.isFinite(b.position)&&b.position>=0)
+        .slice(0,100)
+        .map(b=>({pos:b.position,label:typeof b.label==='string'?b.label.slice(0,48):''}));
+      await s.client.command(['script-message-to','avhub_ui','bookmarks',JSON.stringify(list)]).catch(()=>{});
+    }catch{}
+  }
   private async bookmark(s:Session){
     if(s.closing||s.stopped)return;
     const p=s.client.playbackProperties??s.client.snapshot.properties;
@@ -253,6 +269,7 @@ export class IndependentPlayer{
     try{
       await this.deps.api(`/api/media/${s.mediaId}/bookmarks`,'POST',{position:pos,label:`快捷书签 ${clock}`});
       await this.toast(s,`已保存精彩书签 ${clock}`,2.2);
+      void this.syncBookmarks(s);
     }catch(error){
       await this.toast(s,'保存书签失败',2.2,true);
       this.event(s,'error',error instanceof Error?error.message:'保存书签失败');
