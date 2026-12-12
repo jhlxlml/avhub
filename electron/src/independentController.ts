@@ -12,8 +12,10 @@ local mx,my,inside = -1,-1,false
 local seek_policy,seek_strategy,seek_observed,seek_smart='exact','exact',false,false
 local relative_goal,relative_direction=nil,0
 local keyframe_forward=false
+local sparse_keyframes=false
 local seek_policy_labels={exact='精确',fast='快速（关键帧）',smart='智能'}
-mp.register_script_message('seek-policy',function(value) if seek_policy_labels[value] then seek_policy=value;relative_goal=nil end end)
+mp.register_script_message('seek-policy',function(value) if seek_policy_labels[value] then seek_policy=value;sparse_keyframes=false;relative_goal=nil end end)
+mp.register_event('file-loaded',function() sparse_keyframes=false;relative_goal=nil end)
 mp.register_script_message('seek-smart-evidence',function(value) seek_smart=value=='yes' end)
 local controller_ready=false
 local visible,panel,drag,pressed,show_remaining = true,false,nil,nil,false
@@ -360,7 +362,7 @@ local function seek_to(target,direction)
     relative_goal=direction and target or nil;relative_direction=direction or 0
     if seek_timer then seek_timer:kill() end
     seek_timer=mp.add_timeout(15,function() seek_target=nil;seek_timer=nil end)
-    local quick=seek_policy=='fast' or seek_policy=='smart' and seek_smart and not flag('pause') and math.abs(target-num('time-pos'))>=10
+    local quick=(not sparse_keyframes) and (seek_policy=='fast' or seek_policy=='smart' and seek_smart and not flag('pause') and math.abs(target-num('time-pos'))>=10)
     seek_strategy=quick and 'keyframe' or 'exact'
     seek_observed=false
     mp.commandv('script-message','avhub','seek-intent',string.format('%.9f',target),seek_strategy,string.format('%.3f',(mp.get_time()-input_started)*1000))
@@ -388,6 +390,14 @@ mp.register_event('playback-restart',function()
         keyframe_forward=false;seek_observed=false;seek_strategy='exact'
         mp.commandv('script-message','avhub','seek-exact-fallback',string.format('%.9f',seek_target))
         mp.commandv('seek',tostring(seek_target),'absolute+exact');return
+    end
+    if seek_target and seek_strategy=='keyframe' and seek_observed and not flag('seeking') and math.abs(num('time-pos')-seek_target)>25 then
+        local first_detect=not sparse_keyframes
+        sparse_keyframes=true;keyframe_forward=false;seek_observed=false;seek_strategy='exact'
+        mp.commandv('script-message','avhub','seek-exact-fallback',string.format('%.9f',seek_target))
+        mp.commandv('seek',tostring(seek_target),'absolute+exact')
+        if first_detect then mp.commandv('show-text','关键帧间隔过大，已为本片自动切换精确跳播','2600') end
+        return
     end
     if seek_target and (seek_strategy=='keyframe' and seek_observed and not flag('seeking') or seek_strategy=='exact' and math.abs(num('time-pos')-seek_target)<=.5) then
         seek_target=nil;if seek_timer then seek_timer:kill();seek_timer=nil end

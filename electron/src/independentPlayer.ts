@@ -28,6 +28,14 @@ export class IndependentPlayer{
       if(s)await this.close().catch(()=>{});
       return this.open(mediaId,start,paused,preloadedPrefs);
     }
+    if(s.mediaId===mediaId&&!s.closing&&!s.stopped&&s.client.snapshot.phase!=='closed'&&s.client.snapshot.phase!=='error'){
+      s.client.seek(start,Date.now());
+      void Promise.all([
+        s.client.command(['set_property','window-minimized',false]).catch(()=>{}),
+        s.client.command(['set_property','pause',paused]).catch(()=>{}),
+      ]);
+      return {session:s.client.session,presentation:'independent'};
+    }
     const oldOwner=s.owner,newOwner=randomBytes(16).toString('hex');
     let acquired=false;
     try{
