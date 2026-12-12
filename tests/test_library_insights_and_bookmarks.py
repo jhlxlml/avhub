@@ -214,6 +214,21 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         selected_nfo = m.export_nfo_archive(only_matched=False, media_ids='2')
         self.assertEqual(selected_nfo.headers.get('X-AVHub-Export-Count'), '1')
 
+    def test_batch_catalog_metadata_and_chapters_endpoint(self):
+        m.batch_media(m.BulkInput(media_ids=[1, 2], catalog_media_type='movie', maker='Studio X', label='Label Y', year=2025))
+        with m.read_connection() as db:
+            rows = db.execute('SELECT media_id, media_type, maker, label, year FROM media_catalog_meta ORDER BY media_id').fetchall()
+        self.assertEqual(len(rows), 2)
+        for r in rows:
+            self.assertEqual((r['media_type'], r['maker'], r['label'], r['year']), ('movie', 'Studio X', 'Label Y', 2025))
+        # Partial update preserves existing maker/label/year
+        m.batch_media(m.BulkInput(media_ids=[1], catalog_media_type='documentary'))
+        with m.read_connection() as db:
+            r1 = db.execute('SELECT media_type, maker, label, year FROM media_catalog_meta WHERE media_id=1').fetchone()
+        self.assertEqual((r1['media_type'], r1['maker'], r1['label'], r1['year']), ('documentary', 'Studio X', 'Label Y', 2025))
+        # Missing/fake media path returns empty chapter list safely
+        self.assertEqual(m.list_media_chapters(1), {'items': []})
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -2977,8 +2977,11 @@ def library_duplicates():
 def batch_media(body: BulkInput):
     with connection() as db:
         db.execute('BEGIN IMMEDIATE')
-        result = edit_metadata(db,body.media_ids,body.changes,body.add_tags,body.remove_tags,body.favorite,body.watched,merge_group=True)
         has_catalog = any(v is not None for v in (body.catalog_media_type, body.maker, body.label, body.year))
+        has_base = bool(body.changes.model_fields_set or body.add_tags or body.remove_tags or body.favorite is not None or body.watched is not None)
+        if not has_base and not has_catalog:
+            raise HTTPException(422, '请至少选择一项修改')
+        result = edit_metadata(db,body.media_ids,body.changes,body.add_tags,body.remove_tags,body.favorite,body.watched,merge_group=True) if has_base else {'updated': len(set(body.media_ids))}
         if has_catalog:
             now = time.time()
             for media_id in dict.fromkeys(body.media_ids):
