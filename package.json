@@ -90,7 +90,8 @@
     "tar": "^8.1.2",
     "electron-winstaller": {
       "temp": "npm:tmp@0.2.7"
-    }
+    },
+    "css-what": "8.1.0"
   },
   "build": {
     "appId": "local.avhub.desktop",
