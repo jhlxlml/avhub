@@ -399,25 +399,45 @@ export function LiveRecycleRecordsModal({onChanged,onOpenPermissions,onClose,not
 }
 
 const RENAME_TEMPLATES=[
+ {label:'番号 标题',value:'{number} {title}'},
  {label:'[番号] 标题',value:'[{number}] {title}'},
+ {label:'番号 [演员] 标题',value:'{number} [{actor}] {title}'},
  {label:'[番号] 标题 - 演员',value:'[{number}] {title} - {actor}'},
  {label:'标题 (年份)',value:'{title} ({year})'},
 ] as const;
+
+const WINDOWS_RESERVED_NAME=/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 function sanitizeStem(raw:string){
  return raw.replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').replace(/[. ]+$/,'').trim().slice(0,160);
 }
 
-function renderRenameTemplate(template:string,m:Media){
+function resolutionTag(raw:string){
+ const w=Number(raw.split(/[×x]/i)[0]||0);
+ if(w>=7680)return '8K';
+ if(w>=3840)return '4K';
+ if(w>=2560)return '2K';
+ if(w>=1920)return 'FHD';
+ if(w>=1280)return 'HD';
+ return w>0?'SD':'';
+}
+
+export function renderRenameTemplate(template:string,m:Media){
  const number=m.mediaType==='jav'?m.number:'';
  const title=(m.localizedTitle||m.title||'').trim();
  const actor=m.cast.slice(0,2).map(a=>a.name).join(' ');
  const year=m.year?String(m.year):'';
+ const maker=m.mediaType==='jav'?m.maker:'';
+ const series=m.mediaType==='jav'?m.seriesName:'';
+ const resolution=m.technical.resolution&&m.technical.resolution!=='未提供'?resolutionTag(m.technical.resolution):'';
  const replaced=template
   .replace(/\{number\}/g,number)
   .replace(/\{title\}/g,title)
   .replace(/\{actor\}/g,actor)
   .replace(/\{year\}/g,year)
+  .replace(/\{maker\}/g,maker)
+  .replace(/\{series\}/g,series)
+  .replace(/\{resolution\}/g,resolution)
   .replace(/\[\s*\]/g,'')
   .replace(/\(\s*\)/g,'')
   .replace(/\s+-\s*$/g,'')
@@ -425,10 +445,18 @@ function renderRenameTemplate(template:string,m:Media){
  return sanitizeStem(replaced);
 }
 
-export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media[];onDone:(summary:{ok:number;failed:number;errors:string[]})=>void;onClose:()=>void}){
- const [template,setTemplate]=useState('[{number}] {title}');
+export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media[];onDone:(summary:{ok:number;failed:number;errors:string[];renamed:{id:number;oldStem:string;newStem:string}[]})=>void;onClose:()=>void}){
+ const [template,setTemplate]=useState(()=>{
+  try{return localStorage.getItem('cinema-os-v2:rename-template')||'{number} {title}';}catch{return '{number} {title}';}
+ });
+ const [excluded,setExcluded]=useState<Record<string,boolean>>({});
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+
+ const updateTemplate=(next:string)=>{
+  setTemplate(next);
+  try{localStorage.setItem('cinema-os-v2:rename-template',next);}catch{}
+ };
 
  const previewRows=useMemo(()=>{
   const folderCounts=new Map<string,number>();
@@ -440,19 +468,21 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
    const ext=dot>0?filename.slice(dot):'';
    const nextStem=renderRenameTemplate(template,m);
    const key=`${m.folder.toLowerCase()}::${nextStem.toLowerCase()}${ext.toLowerCase()}`;
-   if(nextStem)folderCounts.set(key,(folderCounts.get(key)??0)+1);
+   if(nextStem&&!excluded[m.id])folderCounts.set(key,(folderCounts.get(key)??0)+1);
    return {m,id,oldStem,ext,nextStem,key};
   });
   return draft.map(row=>{
    let status:'ready'|'skip'|'conflict'='ready';
    let reason='';
-   if(!row.id||row.m.fileState==='missing'){status='skip';reason='文件缺失或不可用';}
+   if(excluded[row.m.id]){status='skip';reason='已取消勾选';}
+   else if(!row.id||row.m.fileState==='missing'){status='skip';reason='文件缺失或不可用';}
    else if(!row.nextStem){status='conflict';reason='生成文件名为空';}
+   else if(WINDOWS_RESERVED_NAME.test(row.nextStem)){status='conflict';reason='Windows 保留文件名';}
    else if(row.nextStem===row.oldStem){status='skip';reason='与原名一致';}
    else if((folderCounts.get(row.key)??0)>1){status='conflict';reason='同目录重名冲突';}
    return {...row,status,reason};
   });
- },[mediaList,template]);
+ },[mediaList,template,excluded]);
 
  const readyRows=previewRows.filter(r=>r.status==='ready');
  const conflictCount=previewRows.filter(r=>r.status==='conflict').length;
@@ -462,16 +492,18 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
   setBusy(true);setError('');
   let ok=0;
   const errors:string[]=[];
+  const renamed:{id:number;oldStem:string;newStem:string}[]=[];
   try{
    for(const row of readyRows){
     try{
      await fileOpLive({action:'rename',id:row.id,stem:row.nextStem});
      ok++;
+     renamed.push({id:row.id,oldStem:row.oldStem,newStem:row.nextStem});
     }catch(err){
      errors.push(`${row.oldStem}：${err instanceof Error?err.message:'重命名失败'}`);
     }
    }
-   onDone({ok,failed:errors.length,errors});
+   onDone({ok,failed:errors.length,errors,renamed});
    onClose();
   }catch(err){
    setError(err instanceof Error?err.message:'批量重命名失败');
@@ -482,19 +514,20 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
 
  return <Modal title={`按规则批量重命名（已选 ${mediaList.length} 项）`} onClose={onClose}>
   <div className="stack">
-   <Notice>扩展名锁定不变；严格遵守各目录「允许重命名」授权，未授权目录或同名冲突将自动拦截，不会覆盖现有文件。</Notice>
+   <Notice>扩展名锁定不变；严格遵守各目录「允许重命名」授权，未授权目录、保留名或同名冲突将自动拦截，不会覆盖现有文件，完成后支持一键撤销。</Notice>
    <div className="actions">
-    {RENAME_TEMPLATES.map(t=><Button key={t.label} type="button" aria-pressed={template===t.value} onClick={()=>setTemplate(t.value)}>{t.label}</Button>)}
+    {RENAME_TEMPLATES.map(t=><Button key={t.label} type="button" aria-pressed={template===t.value} onClick={()=>updateTemplate(t.value)}>{t.label}</Button>)}
    </div>
-   <label>重命名模板（支持 {'{number}'} {'{title}'} {'{actor}'} {'{year}'}）
-    <input value={template} onChange={e=>setTemplate(e.target.value)} maxLength={120} placeholder="例如：[{number}] {title} - {actor}"/>
+   <label>重命名模板（支持 {'{number}'} {'{title}'} {'{actor}'} {'{year}'} {'{maker}'} {'{series}'} {'{resolution}'}）
+    <input value={template} onChange={e=>updateTemplate(e.target.value)} maxLength={120} placeholder="例如：{number} [{actor}] {title}"/>
    </label>
    {error&&<Notice tone="error">{error}</Notice>}
    <div className="table-wrap" style={{maxHeight:'320px',overflowY:'auto'}}>
     <table>
-     <thead><tr><th>原文件名</th><th>预览新文件名</th><th>状态</th></tr></thead>
+     <thead><tr><th>选</th><th>原文件名</th><th>预览新文件名</th><th>状态</th></tr></thead>
      <tbody>
       {previewRows.map(row=><tr key={row.m.id}>
+       <td><input type="checkbox" aria-label={`包含 ${row.oldStem}`} checked={!excluded[row.m.id]} onChange={e=>setExcluded(prev=>({...prev,[row.m.id]:!e.target.checked}))}/></td>
        <td><small>{row.oldStem}{row.ext}</small></td>
        <td><strong>{row.nextStem?`${row.nextStem}${row.ext}`:'—'}</strong></td>
        <td><Badge tone={row.status==='ready'?'green':row.status==='conflict'?'amber':''}>{row.status==='ready'?'可执行':row.reason}</Badge></td>

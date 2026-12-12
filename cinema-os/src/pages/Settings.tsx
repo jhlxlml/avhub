@@ -62,8 +62,12 @@ const mpvShortcuts:[string,string[]][]=[
  ['缩放后平移画面',['左键拖动']],
  ['上一条 / 下一条',['PageUp','PageDown']],
  ['原分辨率截图',['C']],
- ['保存当前时间点书签',['B']],
- ['全屏 / 字幕 / 关闭',['F','V','Q']],
+ ['保存 / 跳转书签',['B','Shift + B','Ctrl + B']],
+ ['切换内嵌章节 / 回片头',['Alt + ←','Alt + →','Home']],
+ ['A-B 片段循环',['Shift + L']],
+ ['切换音轨 / 字幕轨',['A','Shift + V']],
+ ['倍速调节 / 复位',['[',']','Backspace']],
+ ['置顶 / 全屏 / 字幕 / 关闭',['T','F','V','Q']],
 ];
 
 const browseShortcuts:[string,string[]][]=[
@@ -79,7 +83,7 @@ function KeyCombo({keys}:{keys:readonly string[]}){
  return <div className="kbd-combo">{keys.map((k,i)=><span key={k} className="kbd-part">{i>0&&<span className="kbd-sep">/</span>}<kbd>{k}</kbd></span>)}</div>;
 }
 
-export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckUpdates,autoScanOnStart=false,setAutoScanOnStart,playback,homePinned,onHomeUnpin,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;autoScanOnStart?:boolean;setAutoScanOnStart?:(b:boolean)=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
+export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckUpdates,availableUpdateVersion='',onOpenAvailableUpdate,autoScanOnStart=false,setAutoScanOnStart,autoCheckUpdates=false,setAutoCheckUpdates,playback,homePinned,onHomeUnpin,homeExcludeJav=false,setHomeExcludeJav,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;availableUpdateVersion?:string;onOpenAvailableUpdate?:()=>void;autoScanOnStart?:boolean;setAutoScanOnStart?:(b:boolean)=>void;autoCheckUpdates?:boolean;setAutoCheckUpdates?:(b:boolean)=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeExcludeJav?:boolean;setHomeExcludeJav?:(b:boolean)=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
  const liveIds=liveTabs.map(t=>t.id);
  const [group,setGroup]=useState<string>(liveMode?liveTabs[0].id:previewGroups[0]);
  const [groupFilter,setGroupFilter]=useState('');
@@ -225,6 +229,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
       {homePinned&&<Notice>当前固定作品：{homePinned}。<Button onClick={onHomeUnpin}>恢复每日精选</Button></Notice>}
       <div className="settings-card">
        <div className="setting-row"><div><h3>自动切换精选作品</h3><p>按候选顺序循环展示</p></div><input type="checkbox" aria-label="自动切换精选作品" checked={homeRotation.enabled} onChange={e=>setHomeRotation(v=>({...v,enabled:e.target.checked}))}/></div>
+       {setHomeExcludeJav&&<div className="setting-row"><div><h3>今日精选排除 JAV 类型</h3><p>默认不排除；开启隐私模式时会自动排除 JAV</p></div><input type="checkbox" aria-label="今日精选排除 JAV 类型" checked={homeExcludeJav} onChange={e=>setHomeExcludeJav(e.target.checked)}/></div>}
        <div className="setting-row"><div><h3>切换间隔</h3><p>5–120 秒</p></div><label className="rotation-interval"><input type="range" aria-label="精选自动切换间隔" min="5" max="120" step="1" value={homeRotation.seconds} onChange={e=>setHomeRotation(v=>({...v,seconds:Number(e.target.value)}))}/><output>{homeRotation.seconds} 秒</output></label></div>
        <div className="setting-row"><div><h3>切换效果</h3></div><div className="segmented-inline" role="group" aria-label="精选切换效果">{([['fade','淡入叠化'],['none','直接切换']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={homeRotation.transition===val} onClick={()=>setHomeRotation(v=>({...v,transition:val}))}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>过渡时长</h3><p>100–1500 毫秒</p></div><label className="rotation-interval"><input type="range" aria-label="精选淡入过渡时长" min="100" max="1500" step="50" disabled={homeRotation.transition==='none'} value={homeRotation.transitionMs} onChange={e=>setHomeRotation(v=>({...v,transitionMs:Number(e.target.value)}))}/><output>{homeRotation.transitionMs} ms</output></label></div>
@@ -370,6 +375,13 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
        <Button onClick={()=>setPanelTick(t=>t+1)}><RefreshCw size={14}/></Button>
       </div>
      </div>
+     {availableUpdateVersion&&onOpenAvailableUpdate&&<Notice>检测到新版本 <strong>AVHub {availableUpdateVersion}</strong> 已发布。<Button className="primary" onClick={onOpenAvailableUpdate}>查看更新并直接下载</Button></Notice>}
+     {setAutoCheckUpdates&&<div className="settings-group">
+      <h2 className="settings-group-title">更新偏好</h2>
+      <div className="settings-card">
+       <div className="setting-row"><div><h3>启动时静默检查更新</h3><p>打开应用后在后台检查一次正式发布，发现新版本仅显示提示徽标，不打扰观影</p></div><input aria-label="启动时静默检查更新" type="checkbox" checked={autoCheckUpdates} onChange={e=>setAutoCheckUpdates(e.target.checked)}/></div>
+      </div>
+     </div>}
      {diagnostics&&(()=>{
       const build=(diagnostics.build&&typeof diagnostics.build==='object'&&!Array.isArray(diagnostics.build)?diagnostics.build:{}) as Record<string,unknown>;
       const tools=(diagnostics.tools&&typeof diagnostics.tools==='object'&&!Array.isArray(diagnostics.tools)?diagnostics.tools:{}) as Record<string,unknown>;

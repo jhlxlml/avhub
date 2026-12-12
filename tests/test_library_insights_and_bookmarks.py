@@ -229,6 +229,50 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         # Missing/fake media path returns empty chapter list safely
         self.assertEqual(m.list_media_chapters(1), {'items': []})
 
+    def test_bookmark_patch_and_related_media_and_actor_unwatched_counts(self):
+        from fastapi import HTTPException
+
+        bm = m.add_bookmark(1, m.BookmarkInput(position=45.0, label='初始备注'))
+        patched = m.update_bookmark(1, bm['id'], m.BookmarkPatchInput(label='精彩名场面'))
+        self.assertEqual(patched['label'], '精彩名场面')
+        self.assertEqual(m.list_bookmarks(1)['items'][0]['label'], '精彩名场面')
+        with self.assertRaises(HTTPException) as ctx:
+            m.update_bookmark(1, 999999, m.BookmarkPatchInput(label='不存在'))
+        self.assertEqual(ctx.exception.status_code, 404)
+
+        with m.connection() as db:
+            db.execute(
+                'INSERT INTO media(id,path,name,title,ext,size,duration,width,height,watched,favorite,progress,tags,created_at,updated_at) '
+                'VALUES(3,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                ('C:/v/c.mp4', 'c.mp4', 'Movie CoStar', '.mp4', 1_000_000, 1800.0, 1920, 1080, 0, 0, 0, json.dumps(['剧情']), 2000.0, 2000.0),
+            )
+            db.execute("INSERT INTO media_catalog_meta(media_id,media_type,metadata_status,maker) VALUES(3,'jav','matched','Studio S')")
+            db.execute("UPDATE media_catalog_meta SET maker='Studio S' WHERE media_id IN (1,2)")
+            db.execute('INSERT INTO media_actors(media_id,actor_id,position) VALUES(3,1,0)')
+
+        related = m.list_related_media(1, limit=5)['items']
+        # Media 3 shares actor (+30) and maker (+15) = 45, outranking Media 2 (maker +15, tag +6 = 21)
+        self.assertEqual([item['id'] for item in related], [3, 2])
+
+        actors = m.catalog_actors(category='all', q='', limit=50)['items']
+        actor_one = next(a for a in actors if a['id'] == 1)
+        self.assertEqual(actor_one['media_count'], 2)
+        self.assertEqual(actor_one['unwatched_count'], 1)
+        self.assertEqual(actor_one['latest_added'], 2000.0)
+
+    def test_library_completeness_and_incomplete_media_endpoint(self):
+        stats = m.library_stats()
+        comp = stats['completeness']
+        self.assertEqual(comp['unmatched'], 0)
+        self.assertEqual(comp['missing_cover'], 2)
+        self.assertEqual(comp['missing_overview'], 2)
+        self.assertEqual(comp['missing_actors'], 1)
+
+        missing_actors = m.library_incomplete(kind='actors', limit=20)['items']
+        self.assertEqual([item['id'] for item in missing_actors], [2])
+        missing_cover = m.library_incomplete(kind='cover', limit=20)['items']
+        self.assertEqual(sorted(item['id'] for item in missing_cover), [1, 2])
+
 
 if __name__ == '__main__':
     unittest.main()

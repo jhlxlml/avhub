@@ -24,7 +24,12 @@ def release_info(value,current):
     for kind,filename in [('folder',f'AVHub-folder-portable-{number}-x64.zip'),('single',f'AVHub-portable-{number}-x64.exe')]:
         asset_url=f'{REPOSITORY}/releases/download/{tag}/{filename}'
         asset=next((a for a in assets if isinstance(a,dict) and a.get('name')==filename and a.get('state')=='uploaded' and type(a.get('size')) is int and 0<a['size']<2*1024**3 and a.get('browser_download_url')==asset_url),None)
-        if asset:downloads.append({'format':kind,'filename':filename,'bytes':asset['size']})
+        if asset:
+            entry={'format':kind,'filename':filename,'bytes':asset['size']}
+            digest=asset.get('digest')
+            if isinstance(digest,str) and re.fullmatch(r'sha256:[0-9a-fA-F]{64}',digest):
+                entry['sha256']=digest.split(':',1)[1].lower()
+            downloads.append(entry)
     ready=bool(downloads)
     status='available' if remote>local and ready else 'pending' if remote>local else 'current' if remote==local else 'ahead'
     return {'status':status,'version':number,'tag':tag,'published_at':str(value.get('published_at') or '')[:50],'notes':str(value.get('body') or '')[:5000],'download_ready':ready,'downloads':downloads}

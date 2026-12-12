@@ -18,6 +18,10 @@ Q script-message-to avhub_ui close
 c script-message avhub screenshot
 b script-message avhub bookmark
 B script-message avhub next-bookmark
+Ctrl+b script-message avhub prev-bookmark
+Alt+LEFT script-message avhub prev-chapter
+Alt+RIGHT script-message avhub next-chapter
+HOME script-message avhub seek-start
 a script-message avhub cycle-audio
 V script-message avhub cycle-sub
 t script-message avhub toggle-ontop

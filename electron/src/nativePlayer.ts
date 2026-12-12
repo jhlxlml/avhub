@@ -150,7 +150,7 @@ export class NativePlayer {
     return this.handleTrustedAction(BrowserWindow.fromWebContents(event.sender),action,input);
   }
   /** Main-process-only entrypoint for secondary trusted windows (e.g. Cinema OS). */
-  invokeTrusted(action:'status'|'open'|'close'|'show',input?:unknown){
+  invokeTrusted(action:'status'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',input?:unknown){
     return this.handleTrustedAction(this.deps.main(),action,input);
   }
   private async handleTrustedAction(sender:BrowserWindow|null,action:unknown,input:unknown){
@@ -172,25 +172,26 @@ export class NativePlayer {
     }
     if(action==='open'){
       if(sender!==this.deps.main())throw new Error('仅媒体库窗口可以启动视频');
-      const value=input as {mediaId?:unknown;start?:unknown;viewport?:unknown;paused?:unknown;replace?:unknown};
-      if(!value||!Number.isSafeInteger(value.mediaId)||Number(value.mediaId)<=0||!finite(value.start,0,1e8)||value.paused!==undefined&&typeof value.paused!=='boolean')throw new Error('原生播放参数无效');
+      const value=input as {mediaId?:unknown;start?:unknown;viewport?:unknown;paused?:unknown;replace?:unknown;notice?:unknown};
+      if(!value||!Number.isSafeInteger(value.mediaId)||Number(value.mediaId)<=0||!finite(value.start,0,1e8)||value.paused!==undefined&&typeof value.paused!=='boolean'||(value.notice!==undefined&&(typeof value.notice!=='string'||value.notice.length>120)))throw new Error('原生播放参数无效');
       if(this.pendingOpen||this.shuttingDown)throw new Error('原生播放器正在启动或关闭');
       if(this.active&&this.active!==this.failedStartup)throw new Error('请先关闭当前原生播放器');
       const rect=value.viewport===undefined?undefined:nativeViewport(value.viewport);
       const replace=value.replace===true;
+      const notice=typeof value.notice==='string'&&value.notice.trim()?value.notice.trim():undefined;
       const pending=(async()=>{
         const [runtime,prefs]=await Promise.all([this.status(),this.api('/api/preferences')]);
         if(!runtime.available)throw new Error(`${runtime.reason}；${app.isPackaged?'请使用包含完整 MPV 运行库的桌面包，或选择现有播放器，无需运行开发脚本':'可运行 npm run prepare:mpv 后重新检测'}`);
         if(this.shuttingDown)throw new Error('原生播放启动已取消');
         if(replace&&this.independent.canSwitch()){
-          return this.independent.switchMedia(Number(value.mediaId),Number(value.start),value.paused===true,prefs);
+          return this.independent.switchMedia(Number(value.mediaId),Number(value.start),value.paused===true,prefs,notice);
         }
         // Retrying a failed startup must retry its retained cleanup first,
         // even if the user has since changed the preferred window mode.
         if(this.active&&this.active===this.failedStartup){try{await this.close(true);}catch(cleanup){throw startupFailure(this.failedStartupError??new Error('原生会话清理未完成'),cleanup);}}
         await this.independent.prepareOpen();
         if(this.shuttingDown)throw new Error('原生播放启动已取消');
-        return this.independent.open(Number(value.mediaId),Number(value.start),value.paused===true,prefs);
+        return this.independent.open(Number(value.mediaId),Number(value.start),value.paused===true,prefs,notice);
       })();this.pendingOpen=pending;
       try{return await pending;}finally{if(this.pendingOpen===pending)this.pendingOpen=null;}
     }

@@ -1182,13 +1182,47 @@ kbd {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 22%, transparent);
 }
 
-.playback-dock-title {
+.playback-dock-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
   flex: 1;
+}
+.playback-dock-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.playback-dock-scrubber {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.playback-dock-clock {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.playback-dock-range {
+  flex: 1;
+  min-width: 80px;
+  max-width: 240px;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.playback-dock-actions .playback-dock-icon-btn {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
 }
 
 .playback-dock-actions {

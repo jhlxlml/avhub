@@ -1,12 +1,13 @@
-import {app,BrowserWindow,Menu,dialog,ipcMain,nativeTheme} from 'electron';
-import {readFileSync} from 'node:fs';
-import {readFile,rename,stat,writeFile} from 'node:fs/promises';
+import {app,BrowserWindow,Menu,dialog,ipcMain,nativeTheme,net,shell} from 'electron';
+import {createHash} from 'node:crypto';
+import {createWriteStream,readFileSync} from 'node:fs';
+import {readFile,rename,stat,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 
-type PlaybackBridge=(action:'status'|'open'|'close'|'show',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -55,6 +56,9 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/bookmarks$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.position!=='number'||!Number.isFinite(body.position)||body.position<0||(body.label!==undefined&&(typeof body.label!=='string'||body.label.length>120)))throw new Error('书签参数无效');
    payload=JSON.stringify({position:body.position,label:typeof body.label==='string'?body.label.trim():''});
+  }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*\/bookmarks\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||Object.keys(body).length!==1||typeof body.label!=='string'||body.label.length>120)throw new Error('书签备注参数无效');
+   payload=JSON.stringify({label:body.label.trim()});
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/bookmarks\/[1-9]\d*$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/subtitles\/attached\/[^/?#]+$/.test(url.pathname)&&url.search===''&&body===undefined){
@@ -402,22 +406,132 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(!input||typeof input!=='object'||!('action' in input)||typeof input.action!=='string')throw new Error('原生播放请求无效');
   if(input.action==='status')return playback('status');
   if(input.action==='open'){
-   const body=input as {mediaId?:unknown;start?:unknown;paused?:unknown;replace?:unknown};
-   if(!Number.isSafeInteger(body.mediaId)||Number(body.mediaId)<1||typeof body.start!=='number'||!Number.isFinite(body.start)||body.start<0||body.start>1e8||(body.paused!==undefined&&typeof body.paused!=='boolean')||(body.replace!==undefined&&typeof body.replace!=='boolean'))throw new Error('原生播放参数无效');
-   return playback('open',{mediaId:body.mediaId,start:body.start,paused:body.paused===true,replace:body.replace===true});
+   const body=input as {mediaId?:unknown;start?:unknown;paused?:unknown;replace?:unknown;notice?:unknown};
+   if(!Number.isSafeInteger(body.mediaId)||Number(body.mediaId)<1||typeof body.start!=='number'||!Number.isFinite(body.start)||body.start<0||body.start>1e8||(body.paused!==undefined&&typeof body.paused!=='boolean')||(body.replace!==undefined&&typeof body.replace!=='boolean')||(body.notice!==undefined&&(typeof body.notice!=='string'||body.notice.length>120)))throw new Error('原生播放参数无效');
+   return playback('open',{mediaId:body.mediaId,start:body.start,paused:body.paused===true,replace:body.replace===true,...(typeof body.notice==='string'&&body.notice.trim()?{notice:body.notice.trim()}:{})});
   }
   if(input.action==='show'||input.action==='close'){
    const session=(input as {session?:unknown}).session;
    if(typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw new Error('原生播放会话无效');
    return playback(input.action,session);
   }
+  if(input.action==='toggle-pause'||input.action==='toggle-mute'){
+   const session=(input as {session?:unknown}).session;
+   if(typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw new Error('原生播放会话无效');
+   return playback(input.action,{session});
+  }
+  if(input.action==='seek'||input.action==='seek-relative'){
+   const body=input as {session?:unknown;value?:unknown};
+   if(typeof body.session!=='string'||!/^[a-f0-9]{32}$/.test(body.session)||typeof body.value!=='number'||!Number.isFinite(body.value))throw new Error('原生播放控制参数无效');
+   return playback(input.action,{session:body.session,value:body.value});
+  }
   throw new Error('不支持的原生播放操作');
+ });
+ let activeUpdateDownload:{filename:string;controller:AbortController;partPath:string}|null=null;
+ const downloadedUpdatePaths=new Set<string>();
+ const emitUpdateProgress=(payload:{filename:string;status:'downloading'|'verifying'|'done'|'cancelled'|'error';received:number;total:number;speedBps:number;path?:string;verified?:boolean;error?:string})=>{
+  if(!window.isDestroyed())window.webContents.send('avhub:update-download',payload);
+ };
+ ipcMain.handle('cinema:download-update',async(event,input:unknown)=>{
+  trusted(event);
+  if(!input||typeof input!=='object'||!('action' in input)||typeof (input as {action?:unknown}).action!=='string')throw new Error('更新下载请求无效');
+  const req=input as {action:string;tag?:unknown;filename?:unknown;sha256?:unknown;path?:unknown};
+  if(req.action==='cancel'){
+   if(activeUpdateDownload){
+    const current=activeUpdateDownload;
+    activeUpdateDownload=null;
+    current.controller.abort();
+    void unlink(current.partPath).catch(()=>{});
+    emitUpdateProgress({filename:current.filename,status:'cancelled',received:0,total:0,speedBps:0});
+   }
+   return {ok:true};
+  }
+  if(req.action==='reveal'){
+   if(typeof req.path!=='string'||!downloadedUpdatePaths.has(req.path))throw new Error('仅支持打开本次下载的更新包');
+   shell.showItemInFolder(req.path);
+   return {ok:true};
+  }
+  if(req.action!=='start')throw new Error('不支持的更新下载操作');
+  if(activeUpdateDownload)throw new Error('已有更新包正在下载中，请等待完成或先取消');
+  const tag=typeof req.tag==='string'?req.tag.trim():'';
+  const filename=typeof req.filename==='string'?req.filename.trim():'';
+  const expectedSha=typeof req.sha256==='string'&&/^[0-9a-fA-F]{64}$/.test(req.sha256)?req.sha256.toLowerCase():'';
+  const tagMatch=/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(tag);
+  const fileMatch=/^AVHub-(folder-portable|portable)-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-x64\.(zip|exe)$/.exec(filename);
+  if(!tagMatch||!fileMatch||`${tagMatch[1]}.${tagMatch[2]}.${tagMatch[3]}`!==`${fileMatch[2]}.${fileMatch[3]}.${fileMatch[4]}`)throw new Error('更新包版本或文件名无效');
+  const ext=fileMatch[5];
+  const save=await dialog.showSaveDialog(window,{
+   title:'保存 AVHub 更新包',
+   defaultPath:path.join(app.getPath('downloads'),filename),
+   filters:[{name:ext==='zip'?'便携版压缩包 (.zip)':'单文件便携版 (.exe)',extensions:[ext]}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const targetPath=save.filePath;
+  const partPath=`${targetPath}.avhub-download.part`;
+  const url=`https://github.com/jhlxlml/avhub/releases/download/${tag}/${filename}`;
+  const controller=new AbortController();
+  activeUpdateDownload={filename,controller,partPath};
+  let received=0,total=0;
+  try{
+   emitUpdateProgress({filename,status:'downloading',received:0,total:0,speedBps:0});
+   const res=await net.fetch(url,{signal:controller.signal,headers:{'User-Agent':'AVHub-desktop-updater'}});
+   if(!res.ok||!res.body)throw new Error(`下载失败（HTTP ${res.status}），可检查网络或前往 GitHub 下载`);
+   const lenHeader=Number(res.headers.get('content-length')||'0');
+   if(Number.isFinite(lenHeader)&&lenHeader>0)total=lenHeader;
+   const hash=expectedSha?createHash('sha256'):null;
+   const out=createWriteStream(partPath);
+   const reader=res.body.getReader();
+   const startedAt=Date.now();
+   let lastEmit=0;
+   try{
+    while(true){
+     const {done,value}=await reader.read();
+     if(done)break;
+     if(!value||!value.byteLength)continue;
+     received+=value.byteLength;
+     if(hash)hash.update(value);
+     if(!out.write(value))await new Promise<void>((resolve,reject)=>{out.once('drain',resolve);out.once('error',reject);});
+     const now=Date.now();
+     if(now-lastEmit>=180){
+      lastEmit=now;
+      const elapsedSec=Math.max(0.2,(now-startedAt)/1000);
+      emitUpdateProgress({filename,status:'downloading',received,total,speedBps:Math.round(received/elapsedSec)});
+     }
+    }
+    await new Promise<void>((resolve,reject)=>{out.end((err?:Error|null)=>err?reject(err):resolve());});
+   }catch(err){
+    out.destroy();
+    throw err;
+   }
+   let verified=false;
+   if(hash&&expectedSha){
+    emitUpdateProgress({filename,status:'verifying',received,total:total||received,speedBps:0});
+    const actual=hash.digest('hex');
+    if(actual!==expectedSha)throw new Error('安装包 SHA-256 校验未通过，已自动丢弃临时文件，请重试');
+    verified=true;
+   }
+   await rename(partPath,targetPath);
+   downloadedUpdatePaths.add(targetPath);
+   emitUpdateProgress({filename,status:'done',received,total:total||received,speedBps:0,path:targetPath,verified});
+   return {ok:true,path:targetPath,verified};
+  }catch(err){
+   await unlink(partPath).catch(()=>{});
+   if(controller.signal.aborted){
+    emitUpdateProgress({filename,status:'cancelled',received,total,speedBps:0});
+    return {cancelled:true};
+   }
+   const msg=err instanceof Error?err.message:'下载失败，请稍后重试或前往 GitHub 下载';
+   emitUpdateProgress({filename,status:'error',received,total,speedBps:0,error:msg});
+   throw new Error(msg);
+  }finally{
+   if(activeUpdateDownload?.controller===controller)activeUpdateDownload=null;
+  }
  });
  ipcMain.handle('cinema:read',async(event,input:unknown)=>{
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/gallery$/,[]],[/^\/api\/media\/[1-9]\d*\/cover-candidates$/,['at']],[/^\/api\/media\/[1-9]\d*\/hover-preview$/,[]],[/^\/api\/media\/[1-9]\d*\/playback-state$/,[]],[/^\/api\/bookmarks$/,['limit']],[/^\/api\/media\/[1-9]\d*\/bookmarks$/,[]],[/^\/api\/media\/[1-9]\d*\/chapters$/,[]],[/^\/api\/library\/duplicates$/,[]],[/^\/api\/library\/stats$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']],[/^\/actor-portraits\/[1-9]\d*$/,['v']],[/^\/gallery\/[1-9]\d*\/[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)$/,['v']],[/^\/bookmark-thumbs\/[1-9]\d*\/[1-9]\d*$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','actor','maker','label','series','date_from','favorite','watch_status','format_ext','duration_band','resolution','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/gallery$/,[]],[/^\/api\/media\/[1-9]\d*\/cover-candidates$/,['at']],[/^\/api\/media\/[1-9]\d*\/hover-preview$/,[]],[/^\/api\/media\/[1-9]\d*\/playback-state$/,[]],[/^\/api\/bookmarks$/,['limit']],[/^\/api\/media\/[1-9]\d*\/bookmarks$/,[]],[/^\/api\/media\/[1-9]\d*\/chapters$/,[]],[/^\/api\/media\/[1-9]\d*\/related$/,['limit']],[/^\/api\/library\/duplicates$/,[]],[/^\/api\/library\/stats$/,[]],[/^\/api\/library\/incomplete$/,['kind','limit']],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']],[/^\/actor-portraits\/[1-9]\d*$/,['v']],[/^\/gallery\/[1-9]\d*\/[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)$/,['v']],[/^\/bookmark-thumbs\/[1-9]\d*\/[1-9]\d*$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');
@@ -472,7 +586,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
  void window.loadURL(entry);
  return window;
 }

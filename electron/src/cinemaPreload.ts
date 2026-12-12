@@ -24,12 +24,17 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  restoreBackup:():Promise<unknown>=>ipcRenderer.invoke('cinema:restore-backup'),
  cancel:(id:string):Promise<void>=>ipcRenderer.invoke('cinema:cancel',id),
  playbackStatus:():Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'status'}),
- play:(mediaId:number,start=0,paused=false,replace=false):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused,replace}),
+ play:(mediaId:number,start=0,paused=false,replace=false,notice?:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused,replace,...(notice?{notice}:{})}),
  showPlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'show',session}),
  closePlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'close',session}),
+ controlPlayback:(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',session:string,value?:number):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action,session,...(value!==undefined?{value}:{})}),
  onPlaybackState:(listener:(value:unknown)=>void)=>subscribe('avhub:native-state',listener),
  onPlaybackEvent:(listener:(value:unknown)=>void)=>subscribe('avhub:native-event',listener),
  onPlaybackClosed:(listener:(value:unknown)=>void)=>subscribe('avhub:native-closed',listener),
+ downloadUpdate:(tag:string,filename:string,sha256?:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'start',tag,filename,...(sha256?{sha256}:{})}),
+ cancelUpdateDownload:():Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'cancel'}),
+ revealDownloadedUpdate:(filePath:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'reveal',path:filePath}),
+ onUpdateDownload:(listener:(value:unknown)=>void)=>subscribe('avhub:update-download',listener),
 });
 contextBridge.exposeInMainWorld('cinemaScraper',Object.freeze({
  command:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:scraper',input),

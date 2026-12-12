@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,createLivePlaylist,deleteLivePlaylist,detectSubtitleLang,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getLivePlaybackState,getLivePreferences,getLiveSiblings,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,patchLivePlaybackState,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveBatchPayload,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,controlLivePlayback,createLivePlaylist,deleteLivePlaylist,detectSubtitleLang,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getLivePlaybackState,getLivePreferences,getLiveSiblings,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,patchLivePlaybackState,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveBatchPayload,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -22,12 +22,15 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const [recycleRecords,setRecycleRecords]=useState<LiveRecycleRecord[]>([]);
  const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>>({});
  const [scan,setScan]=useState<LiveScanStatus|null>(null);
- const [playback,setPlayback]=useState<{session?:string;mediaId:number;title:string;phase:string;error?:string;queueIndex?:number;queueTotal?:number}|null>(null);
+ const [playback,setPlayback]=useState<{session?:string;mediaId:number;seriesId?:number|null;title:string;phase:string;error?:string;queueIndex?:number;queueTotal?:number;timePos?:number;duration?:number;paused?:boolean;muted?:boolean}|null>(null);
  const playbackRef=useRef(playback);
  playbackRef.current=playback;
  const playBusy=useRef(false);
  const switchingRef=useRef(false);
  const playQueueRef=useRef<Media[]>([]);
+ const bookmarkQueueRef=useRef<{media:Media;position:number;label?:string}[]>([]);
+ const bookmarkIndexRef=useRef<number>(-1);
+ const outroTriggeredRef=useRef<number|null>(null);
  const autoNextRef=useRef(autoNext);
  autoNextRef.current=autoNext;
  const resumeRef=useRef(resume);
@@ -35,18 +38,24 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
 
  const reload=useCallback(()=>setRevision(v=>v+1),[]);
 
- const launchPlay=useCallback(async(media:Media,startOverride?:number)=>{
+ const launchPlay=useCallback(async(media:Media,startOverride?:number,customNotice?:string,queueMeta?:{queueIndex:number;queueTotal:number})=>{
   const native=media.nativeData;if(!native||playBusy.current)return;
   playBusy.current=true;
   switchingRef.current=true;
+  outroTriggeredRef.current=null;
   let start=typeof startOverride==='number'&&Number.isFinite(startOverride)&&startOverride>=0?startOverride:(resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0);
+  let startNotice:string|undefined=customNotice;
   if(start===0&&startOverride===undefined&&native.seriesId){
    try{
     const raw=localStorage.getItem('cinema-os-v2:series-intro-skip');
     const map=raw?JSON.parse(raw) as Record<string,unknown>:null;
     const skip=map&&typeof map[`series:${native.seriesId}`]==='number'?Number(map[`series:${native.seriesId}`]):0;
     const maxSec=media.duration>0?media.duration*60-15:600;
-    if(skip>0&&skip<maxSec)start=skip;
+    if(skip>0&&skip<maxSec){
+     start=skip;
+     const m=Math.floor(skip/60),sec=Math.floor(skip%60);
+     startNotice=`已自动跳过片头 ${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}（按 Home 回到开头）`;
+    }
    }catch{}
   }
   try{
@@ -54,8 +63,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
    const canReuse=Boolean(current?.session&&!current.error);
    const queue=playQueueRef.current;
    const qIdx=queue.findIndex(item=>item.nativeData?.mediaId===native.mediaId);
-   const qInfo=qIdx>=0&&queue.length>1?{queueIndex:qIdx,queueTotal:queue.length}:{};
-   setPlayback({session:canReuse?current!.session:undefined,mediaId:native.mediaId,title:media.title,phase:'starting',...qInfo});
+   const qInfo=queueMeta??(qIdx>=0&&queue.length>1?{queueIndex:qIdx,queueTotal:queue.length}:{});
+   setPlayback({session:canReuse?current!.session:undefined,mediaId:native.mediaId,seriesId:native.seriesId,title:media.title,phase:'starting',timePos:start,duration:native.durationSeconds||undefined,paused:false,muted:current?.muted,...qInfo});
    const prefLang=(()=>{try{return localStorage.getItem('cinema-os-v2:subtitle-preferred-lang')||'auto';}catch{return 'auto';}})();
    const prefAudio=(()=>{try{return localStorage.getItem('cinema-os-v2:audio-preferred-lang')||'auto';}catch{return 'auto';}})();
    if(prefLang!=='auto'||prefAudio!=='auto'){
@@ -75,7 +84,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
      if(Object.keys(changes).length)await patchLivePlaybackState(native.mediaId,st.source,changes);
     }).catch(()=>{});
    }
-   const res=await playLive(native.mediaId,start,false,canReuse);
+   const res=await playLive(native.mediaId,start,false,canReuse,startNotice);
    setPlayback(active=>active?.mediaId===native.mediaId?{...active,session:res.session||active.session,phase:'ready'}:active);
   }catch(err){
    setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});
@@ -84,6 +93,17 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
 
  const navigatePlayback=useCallback(async(direction:'previous'|'next',currentMediaId:number,fromEnded=false)=>{
   if(playBusy.current)return;
+  const bmQueue=bookmarkQueueRef.current;
+  if(bmQueue.length>0&&bookmarkIndexRef.current>=0){
+   const nextIdx=direction==='next'?bookmarkIndexRef.current+1:bookmarkIndexRef.current-1;
+   if(nextIdx>=0&&nextIdx<bmQueue.length){
+    bookmarkIndexRef.current=nextIdx;
+    const entry=bmQueue[nextIdx];
+    const label=entry.label?` · ${entry.label}`:'';
+    await launchPlay(entry.media,entry.position,`书签合集 ${nextIdx+1}/${bmQueue.length}${label}`,{queueIndex:nextIdx,queueTotal:bmQueue.length});
+   }
+   return;
+  }
   const queue=playQueueRef.current;
   const idx=queue.findIndex(item=>item.nativeData?.mediaId===currentMediaId);
   if(idx>=0){
@@ -103,19 +123,62 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
 
  const startPlay=useCallback(async(media:Media,startOverride?:number)=>{
   playQueueRef.current=[];
+  bookmarkQueueRef.current=[];
+  bookmarkIndexRef.current=-1;
   await launchPlay(media,startOverride);
  },[launchPlay]);
 
  const startPlayQueue=useCallback(async(queue:Media[])=>{
   if(!queue.length)return;
+  bookmarkQueueRef.current=[];
+  bookmarkIndexRef.current=-1;
   playQueueRef.current=queue;
   await launchPlay(queue[0]);
+ },[launchPlay]);
+
+ const startPlayBookmarkQueue=useCallback(async(entries:{media:Media;position:number;label?:string}[])=>{
+  if(!entries.length)return;
+  playQueueRef.current=[];
+  bookmarkQueueRef.current=entries;
+  bookmarkIndexRef.current=0;
+  const first=entries[0];
+  const label=first.label?` · ${first.label}`:'';
+  await launchPlay(first.media,first.position,`书签合集 1/${entries.length}${label}`,{queueIndex:0,queueTotal:entries.length});
  },[launchPlay]);
 
  useEffect(()=>{
   if(!enabled)return;
   return subscribeLivePlayback({
-   onState:state=>{const err=typeof state.error==='string'&&state.error?state.error:undefined;setPlayback(current=>current&&(!state.session||!current.session||state.session===current.session)?{...current,session:typeof state.session==='string'?state.session:current.session,phase:typeof state.phase==='string'?state.phase:current.phase,error:err}:current);},
+   onState:state=>{
+    const err=typeof state.error==='string'&&state.error?state.error:undefined;
+    const props=state.properties&&typeof state.properties==='object'&&!Array.isArray(state.properties)?state.properties as Record<string,unknown>:null;
+    const timePos=props&&typeof props['time-pos']==='number'&&Number.isFinite(props['time-pos'])?props['time-pos']:undefined;
+    const duration=props&&typeof props.duration==='number'&&Number.isFinite(props.duration)&&props.duration>0?props.duration:undefined;
+    const paused=props&&typeof props.pause==='boolean'?props.pause:undefined;
+    const muted=props&&typeof props.mute==='boolean'?props.mute:undefined;
+    setPlayback(current=>current&&(!state.session||!current.session||state.session===current.session)?{
+     ...current,
+     session:typeof state.session==='string'?state.session:current.session,
+     phase:typeof state.phase==='string'?state.phase:current.phase,
+     error:err,
+     ...(timePos!==undefined?{timePos}:{}),
+     ...(duration!==undefined?{duration}:{}),
+     ...(paused!==undefined?{paused}:{}),
+     ...(muted!==undefined?{muted}:{}),
+    }:current);
+    const active=playbackRef.current;
+    if(active&&active.seriesId&&timePos!==undefined&&duration!==undefined&&duration>60&&paused===false&&outroTriggeredRef.current!==active.mediaId){
+     try{
+      const raw=localStorage.getItem('cinema-os-v2:series-outro-skip');
+      const map=raw?JSON.parse(raw) as Record<string,unknown>:null;
+      const outro=map&&typeof map[`series:${active.seriesId}`]==='number'?Number(map[`series:${active.seriesId}`]):0;
+      if(outro>0&&outro<duration/2&&duration-timePos<=outro){
+       outroTriggeredRef.current=active.mediaId;
+       void navigatePlayback('next',active.mediaId,true);
+      }
+     }catch{}
+    }
+   },
    onEvent:event=>{
     const detail=event.detail;
     if(event.kind==='error'&&typeof detail==='string'){
@@ -443,11 +506,17 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
+ const controlPlay=useCallback(async(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',value?:number)=>{
+  const session=playbackRef.current?.session;
+  if(!session)return;
+  await controlLivePlayback(action,session,value);
+ },[]);
+
  const stepPlayQueue=useCallback(async(direction:'previous'|'next')=>{
   const active=playbackRef.current;
   if(!active)return;
   await navigatePlayback(direction,active.mediaId,false);
  },[navigatePlayback]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }

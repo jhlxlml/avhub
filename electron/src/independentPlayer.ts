@@ -22,11 +22,11 @@ export class IndependentPlayer{
   constructor(private deps:Deps){}
   get hasSession(){return this.active!==null;}
   canSwitch(){return Boolean(this.active&&this.active.ready&&!this.active.closing&&!this.active.stopped&&!this.active.failed&&!['closed','error'].includes(this.active.client.snapshot.phase));}
-  async switchMedia(mediaId:number,start:number,paused=false,preloadedPrefs?:any){
+  async switchMedia(mediaId:number,start:number,paused=false,preloadedPrefs?:any,notice?:string){
     const s=this.active;
     if(!s||!this.canSwitch()){
       if(s)await this.close().catch(()=>{});
-      return this.open(mediaId,start,paused,preloadedPrefs);
+      return this.open(mediaId,start,paused,preloadedPrefs,notice);
     }
     if(s.mediaId===mediaId&&!s.closing&&!s.stopped&&s.client.snapshot.phase!=='closed'&&s.client.snapshot.phase!=='error'){
       s.client.seek(start,Date.now());
@@ -58,7 +58,7 @@ export class IndependentPlayer{
       await s.client.command(['loadfile',String(source.path),'replace']);
       void Promise.all([
         s.client.command(['script-message-to','avhub_ui','title',s.title]).catch(()=>{}),
-        this.toast(s,`▶ ${s.title}`,2.6),
+        this.toast(s,notice?`▶ ${s.title} · ${notice}`:`▶ ${s.title}`,notice?3.4:2.6),
         s.client.command(['set_property','ab-loop-a','no']).catch(()=>{}),
         s.client.command(['set_property','ab-loop-b','no']).catch(()=>{}),
         s.client.command(['set_property','video-rotate',0]).catch(()=>{}),
@@ -91,7 +91,7 @@ export class IndependentPlayer{
     }catch{
       if(acquired&&s.owner!==newOwner)void this.deps.api(`/api/native-read/${newOwner}`,'DELETE').catch(()=>{});
       await this.close(true).catch(()=>{});
-      return this.open(mediaId,start,paused,preloadedPrefs);
+      return this.open(mediaId,start,paused,preloadedPrefs,notice);
     }
   }
   async prepareOpen(){
@@ -111,7 +111,7 @@ export class IndependentPlayer{
     if(s.ready&&s.client.snapshot.phase==='ended'&&s.client.endReason==='natural'&&!s.ended){s.ended=true;this.event(s,'ended');}
     if(!s.publishTimer)s.publishTimer=setTimeout(()=>{s.publishTimer=undefined;if(this.active===s&&!s.closing)this.deps.send('avhub:native-state',this.view(s));},200);
   }
-  async open(mediaId:number,start:number,paused=false,preloadedPrefs?:any){
+  async open(mediaId:number,start:number,paused=false,preloadedPrefs?:any,notice?:string){
     if(this.active)throw new Error('请先关闭当前独立播放器');this.cancelled=false;
     const owner=randomBytes(16).toString('hex');let s:Session|undefined;
     try{
@@ -129,7 +129,11 @@ export class IndependentPlayer{
         const cmd=String(args[1]);
         if(cmd==='screenshot')void this.capture(s).catch(()=>{});
         else if(cmd==='bookmark')void this.bookmark(s).catch(()=>{});
-        else if(cmd==='next-bookmark')void this.nextBookmark(s).catch(()=>{});
+        else if(cmd==='next-bookmark')void this.jumpBookmark(s,1).catch(()=>{});
+        else if(cmd==='prev-bookmark')void this.jumpBookmark(s,-1).catch(()=>{});
+        else if(cmd==='next-chapter')void this.stepChapter(s,1).catch(()=>{});
+        else if(cmd==='prev-chapter')void this.stepChapter(s,-1).catch(()=>{});
+        else if(cmd==='seek-start')void this.seekStart(s).catch(()=>{});
         else if(cmd==='cycle-audio')void this.cycleTrack(s,'audio').catch(()=>{});
         else if(cmd==='cycle-sub')void this.cycleTrack(s,'sub').catch(()=>{});
         else if(cmd==='toggle-ontop')void this.toggleOntop(s).catch(()=>{});
@@ -172,6 +176,7 @@ export class IndependentPlayer{
       this.deps.log(`native-controls-startup ready=${uiReady} elapsed_ms=${Math.round(performance.now()-uiStarted)} phase=${client.snapshot.phase}`);
       if(!uiReady)throw new Error(client.snapshot.error||'独立播放控制栏初始化失败，请重试或切回内嵌模式');
       await client.command(['script-message-to','avhub_ui','title',s.title]);
+      if(notice)void this.toast(s,notice,3.2);
       if(this.active!==s||s.closing||this.cancelled||['closed','error'].includes(client.snapshot.phase))throw new Error(client.snapshot.error||'独立播放启动已取消');
       s.ready=true;
       // Appearance is optional UI state; a late color sync must not tear down
@@ -253,7 +258,7 @@ export class IndependentPlayer{
       this.event(s,'error',error instanceof Error?error.message:'保存书签失败');
     }
   }
-  private async nextBookmark(s:Session){
+  private async jumpBookmark(s:Session,direction:1|-1){
     if(s.closing||s.stopped)return;
     try{
       const res=await this.deps.api(`/api/media/${s.mediaId}/bookmarks`) as {items?:{position?:number;label?:string}[]}|null;
@@ -263,8 +268,15 @@ export class IndependentPlayer{
       if(!list.length){await this.toast(s,'当前影片暂无书签（按 B 添加）',2.2);return;}
       const p=s.client.playbackProperties??s.client.snapshot.properties;
       const cur=typeof p['time-pos']==='number'&&Number.isFinite(p['time-pos'])?p['time-pos']:0;
-      const idx=list.findIndex(b=>b.position>cur+1.5);
-      const targetIdx=idx>=0?idx:0;
+      let targetIdx=0;
+      if(direction>0){
+        const idx=list.findIndex(b=>b.position>cur+1.5);
+        targetIdx=idx>=0?idx:0;
+      }else{
+        let idx=-1;
+        for(let i=list.length-1;i>=0;i--){if(list[i].position<cur-1.5){idx=i;break;}}
+        targetIdx=idx>=0?idx:list.length-1;
+      }
       const target=list[targetIdx];
       s.client.seek(target.position,Date.now());
       const pos=Math.floor(target.position),h=Math.floor(pos/3600),min=Math.floor((pos%3600)/60),sec=pos%60;
@@ -274,6 +286,29 @@ export class IndependentPlayer{
     }catch{
       await this.toast(s,'读取书签失败',2.0,true);
     }
+  }
+  private async stepChapter(s:Session,delta:1|-1){
+    if(s.closing||s.stopped)return;
+    const [rawList,rawCur]=await Promise.all([
+      s.client.command(['get_property','chapter-list']).catch(()=>[]),
+      s.client.command(['get_property','chapter']).catch(()=>-1),
+    ]);
+    const list=(Array.isArray(rawList)?rawList:[]) as {title?:string;time?:number}[];
+    if(!list.length){await this.toast(s,'当前影片无内嵌章节',2.0);return;}
+    const cur=typeof rawCur==='number'&&Number.isInteger(rawCur)?rawCur:-1;
+    const nextIdx=Math.max(0,Math.min(list.length-1,(cur<0?0:cur)+delta));
+    await s.client.command(['set_property','chapter',nextIdx]).catch(()=>{});
+    const item=list[nextIdx]??{};
+    const t=typeof item.time==='number'&&Number.isFinite(item.time)?Math.max(0,Math.floor(item.time)):0;
+    const h=Math.floor(t/3600),min=Math.floor((t%3600)/60),sec=t%60;
+    const clock=h>0?`${h}:${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+    const title=typeof item.title==='string'&&item.title.trim()?` · ${item.title.trim()}`:'';
+    await this.toast(s,`章节 ${nextIdx+1}/${list.length}${title} (${clock})`,2.4);
+  }
+  private async seekStart(s:Session){
+    if(s.closing||s.stopped)return;
+    s.client.seek(0,Date.now());
+    await this.toast(s,'已回到片头 00:00',1.8);
   }
   private async cycleTrack(s:Session,kind:'audio'|'sub'){
     if(s.closing||s.stopped)return;
@@ -383,6 +418,25 @@ export class IndependentPlayer{
     if(action==='seek'){
       if(s.stopped||s.capture||typeof request.value!=='number'||!Number.isFinite(request.value)||request.value<0||request.value>1e8)throw new Error('独立播放跳播参数无效或截图正在保存');
       const at=request.inputAt,now=Date.now();s.client.seek(request.value,typeof at==='number'&&at>=now-30000&&at<=now+100?at:null);return {ok:true};
+    }
+    if(action==='seek-relative'){
+      if(s.stopped||s.capture||typeof request.value!=='number'||!Number.isFinite(request.value)||Math.abs(request.value)>300)throw new Error('独立播放快进参数无效');
+      const p=s.client.playbackProperties??s.client.snapshot.properties;
+      const cur=typeof p['time-pos']==='number'&&Number.isFinite(p['time-pos'])?p['time-pos']:0;
+      const dur=typeof p.duration==='number'&&Number.isFinite(p.duration)&&p.duration>0?p.duration:1e8;
+      const target=Math.max(0,Math.min(dur,cur+request.value));
+      s.client.seek(target,Date.now());
+      return {ok:true};
+    }
+    if(action==='toggle-pause'){
+      if(s.stopped)throw new Error('播放窗口已关闭');
+      await s.client.command(['cycle','pause']);
+      return {ok:true};
+    }
+    if(action==='toggle-mute'){
+      if(s.stopped)throw new Error('播放窗口已关闭');
+      await s.client.command(['cycle','mute']);
+      return {ok:true};
     }
     if(action==='screenshot')return this.capture(s);
     throw new Error('此操作由独立 MPV 窗口控制');

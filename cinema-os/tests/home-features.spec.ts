@@ -13,6 +13,9 @@ test('home selection is stable, day based, diverse and uses eligible catalogue i
  expect(selectHomeFeatures(items,'2026-11-15','preview-0').map(media=>media.id)).toEqual(['preview-0']);
  expect(selectHomeFeatures(items,'2026-11-15','missing-id').map(media=>media.id)).toEqual(first.map(media=>media.id));
  expect(selectHomeFeatures(items.map(media=>({...media,fileState:'offline' as const})),'2026-11-15')).toEqual([]);
+ const javOnly=items.filter(media=>media.mediaType==='jav');
+ expect(selectHomeFeatures(javOnly,'2026-11-15','',false).length).toBeGreaterThan(0);
+ expect(selectHomeFeatures(javOnly,'2026-11-15','',true)).toEqual([]);
 });
 
 test('home film art, details and manual selection stay consistent, with a persistent pin',async({page})=>{

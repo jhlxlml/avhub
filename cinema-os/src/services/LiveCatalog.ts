@@ -20,12 +20,17 @@ declare global {
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
-   play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean)=>Promise<unknown>;
+   play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean,notice?:string)=>Promise<unknown>;
    showPlayback?:(session:string)=>Promise<unknown>;
    closePlayback?:(session:string)=>Promise<unknown>;
+   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',session:string,value?:number)=>Promise<unknown>;
    onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
+   downloadUpdate?:(tag:string,filename:string,sha256?:string)=>Promise<unknown>;
+   cancelUpdateDownload?:()=>Promise<unknown>;
+   revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
+   onUpdateDownload?:(listener:(value:unknown)=>void)=>()=>void;
   };
  }
 }
@@ -122,10 +127,37 @@ export function liveSort(sort:string,direction:string){
  return `${sort}_${direction}`;
 }
 
-export async function playLive(mediaId:number,start=0,paused=false,replace=false){
+export type LiveUpdateDownloadProgress={filename:string;status:'downloading'|'verifying'|'done'|'cancelled'|'error';received:number;total:number;speedBps:number;path?:string;verified?:boolean;error?:string};
+export async function downloadLiveUpdate(tag:string,filename:string,sha256?:string){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.downloadUpdate)throw new Error('更新下载桥接尚未就绪');
+ return object(await bridge.downloadUpdate(tag,filename,sha256));
+}
+export async function cancelLiveUpdateDownload(){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.cancelUpdateDownload)return;
+ await bridge.cancelUpdateDownload();
+}
+export async function revealLiveUpdateDownload(filePath:string){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.revealDownloadedUpdate)throw new Error('文件夹桥接尚未就绪');
+ await bridge.revealDownloadedUpdate(filePath);
+}
+export function subscribeLiveUpdateDownload(listener:(progress:LiveUpdateDownloadProgress)=>void){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.onUpdateDownload)return ()=>{};
+ return bridge.onUpdateDownload(raw=>{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return;
+  const o=raw as Record<string,unknown>;
+  const status=o.status;
+  if(typeof o.filename!=='string'||(status!=='downloading'&&status!=='verifying'&&status!=='done'&&status!=='cancelled'&&status!=='error'))return;
+  listener({filename:o.filename,status,received:number(o.received),total:number(o.total),speedBps:number(o.speedBps),...(typeof o.path==='string'?{path:o.path}:{}),...(typeof o.verified==='boolean'?{verified:o.verified}:{}),...(typeof o.error==='string'?{error:o.error}:{})});
+ });
+}
+export async function playLive(mediaId:number,start=0,paused=false,replace=false,notice?:string){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.play)throw new Error('原生播放桥接尚未就绪');
- const result=object(await bridge.play(mediaId,start,paused,replace));
+ const result=object(await bridge.play(mediaId,start,paused,replace,notice));
  return {session:text(result.session)};
 }
 export async function showLivePlayback(session:string){
@@ -137,6 +169,11 @@ export async function closeLivePlayback(session:string){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.closePlayback)return;
  await bridge.closePlayback(session);
+}
+export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',session:string,value?:number){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.controlPlayback)return;
+ await bridge.controlPlayback(action,session,value);
 }
 export type LivePlaylist={id:number;name:string;count:number;revision:number;created_at:number};
 async function mutateLive(method:string,path:string,body?:unknown){
@@ -219,7 +256,7 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  const parsed=livePage(await readLive(`/api/media?${search.toString()}`,signal));
  return {items:parsed.items.map(adaptLiveMedia),total:parsed.total,page:parsed.page,pages:parsed.pages};
 }
-export type LiveActor={id:string;name:string;category:'jav'|'general';aliases:string[];portrait:string;biography:string;sourceRecords:{provider:string;name:string}[];mediaCount:number};
+export type LiveActor={id:string;name:string;category:'jav'|'general';aliases:string[];portrait:string;biography:string;sourceRecords:{provider:string;name:string}[];mediaCount:number;unwatchedCount:number;latestAdded:number};
 export type LiveFacets={formats:string[];genres:string[];makers:string[];labels:string[];series:string[];actors:string[]};
 export async function fetchLiveActors(signal:AbortSignal):Promise<LiveActor[]>{
  const raw=await readLive('/api/catalog/actors?limit=500',signal);
@@ -229,7 +266,14 @@ export async function fetchLiveActors(signal:AbortSignal):Promise<LiveActor[]>{
   const r=item as Record<string,unknown>;
   const name=typeof r.name==='string'?r.name:'';
   if(!name)return [];
-  return [{id:`live:actor:${String(r.id??name)}`,name,category:r.category==='jav'?'jav':'general',aliases:Array.isArray(r.aliases)?r.aliases.filter((a):a is string=>typeof a==='string'):[],portrait:typeof r.portrait==='string'?r.portrait:'',biography:typeof r.biography==='string'?r.biography:'',sourceRecords:[],mediaCount:typeof r.media_count==='number'?r.media_count:0}];
+  return [{id:`live:actor:${String(r.id??name)}`,name,category:r.category==='jav'?'jav':'general',aliases:Array.isArray(r.aliases)?r.aliases.filter((a):a is string=>typeof a==='string'):[],portrait:typeof r.portrait==='string'?r.portrait:'',biography:typeof r.biography==='string'?r.biography:'',sourceRecords:[],mediaCount:typeof r.media_count==='number'?r.media_count:0,unwatchedCount:typeof r.unwatched_count==='number'?r.unwatched_count:0,latestAdded:typeof r.latest_added==='number'?r.latest_added:0}];
+ });
+}
+export async function fetchLiveRelatedMedia(mediaId:number,limit=10,signal:AbortSignal=new AbortController().signal):Promise<Media[]>{
+ const raw=object(await readLive(`/api/media/${mediaId}/related?limit=${Math.max(1,Math.min(24,limit))}`,signal));
+ return array(raw.items??[]).flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  try{return [adaptLiveMedia(item as Record<string,unknown>)];}catch{return [];}
  });
 }
 export async function setLiveActorPortrait(actorId:number,dataUrl:string){
@@ -326,6 +370,12 @@ export async function addLiveBookmark(mediaId:number,position:number,label:strin
  const thumbUrl=typeof o.thumb_url==='string'&&o.thumb_url.startsWith('/bookmark-thumbs/')?o.thumb_url:`/bookmark-thumbs/${mediaId}/${bmId}`;
  return {id:bmId,media_id:mediaId,position:number(o.position),label:text(o.label),created_at:number(o.created_at),thumb_url:thumbUrl};
 }
+export async function updateLiveBookmark(mediaId:number,bookmarkId:number,label:string):Promise<LiveBookmark>{
+ const o=object(await mutateLive('PATCH',`/api/media/${mediaId}/bookmarks/${bookmarkId}`,{label}));
+ const bmId=id(o.id);
+ const thumbUrl=typeof o.thumb_url==='string'&&o.thumb_url.startsWith('/bookmark-thumbs/')?o.thumb_url:`/bookmark-thumbs/${mediaId}/${bmId}`;
+ return {id:bmId,media_id:mediaId,position:number(o.position),label:text(o.label),created_at:number(o.created_at),thumb_url:thumbUrl};
+}
 export async function deleteLiveBookmark(mediaId:number,bookmarkId:number){
  bookmarkThumbCache.delete(`/bookmark-thumbs/${mediaId}/${bookmarkId}`);
  return object(await mutateLive('DELETE',`/api/media/${mediaId}/bookmarks/${bookmarkId}`));
@@ -342,7 +392,7 @@ export async function loadLiveBookmarkThumb(path:string,signal:AbortSignal):Prom
  }
  return '';
 }
-export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[];monthly_activity:{month:string;count:number;hours:number}[]};
+export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[];monthly_activity:{month:string;count:number;hours:number}[];completeness:{unmatched:number;missing_cover:number;missing_overview:number;missing_actors:number}};
 export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLibraryStats>{
  const raw=object(await readLive('/api/library/stats',signal??new AbortController().signal));
  const list=<T,>(v:unknown,map:(o:Record<string,unknown>)=>T|null)=>Array.isArray(v)?v.flatMap(it=>{if(!it||typeof it!=='object'||Array.isArray(it))return [];const mapped=map(it as Record<string,unknown>);return mapped?[mapped]:[];}):[];
@@ -360,7 +410,15 @@ export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLib
   top_actors:list(raw.top_actors,o=>typeof o.id==='number'?{id:o.id,name:text(o.name),count:number(o.count)}:null),
   media_types:list(raw.media_types,o=>({type:text(o.type),count:number(o.count)})),
   monthly_activity:list(raw.monthly_activity,o=>({month:text(o.month),count:number(o.count),hours:number(o.hours)})),
+  completeness:(()=>{const c=raw.completeness&&typeof raw.completeness==='object'&&!Array.isArray(raw.completeness)?raw.completeness as Record<string,unknown>:{};return {unmatched:number(c.unmatched),missing_cover:number(c.missing_cover),missing_overview:number(c.missing_overview),missing_actors:number(c.missing_actors)};})(),
  };
+}
+export async function fetchLiveIncompleteMedia(kind:'unmatched'|'cover'|'overview'|'actors',limit=60,signal:AbortSignal=new AbortController().signal):Promise<Media[]>{
+ const raw=object(await readLive(`/api/library/incomplete?kind=${kind}&limit=${Math.max(1,Math.min(120,limit))}`,signal));
+ return array(raw.items??[]).flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  try{return [adaptLiveMedia(item as Record<string,unknown>)];}catch{return [];}
+ });
 }
 export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;number:string;recommended:boolean};
 export type LiveDuplicateGroup={reason:string;label:string;reclaimable_bytes:number;items:LiveDuplicateItem[]};

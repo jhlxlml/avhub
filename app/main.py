@@ -2498,7 +2498,9 @@ def bind_media_catalog(media_id: int, body: catalog_schema.CatalogBindInput):
 def catalog_actors(category: Literal['all','jav','general'] = 'all', q: str = '', limit: int = Query(500, ge=1, le=2000)):
     with read_connection() as db:
         sql = '''SELECT a.id,a.name,a.category,a.aliases_json,a.portrait,a.biography,
-            COUNT(DISTINCT m.id) AS media_count
+            COUNT(DISTINCT m.id) AS media_count,
+            SUM(CASE WHEN m.watched=0 THEN 1 ELSE 0 END) AS unwatched_count,
+            MAX(m.created_at) AS latest_added
             FROM actors a
             JOIN media_actors ma ON ma.actor_id=a.id
             JOIN media m ON m.id=ma.media_id AND m.missing=0'''
@@ -2526,6 +2528,8 @@ def catalog_actors(category: Literal['all','jav','general'] = 'all', q: str = ''
                 'aliases': aliases if isinstance(aliases, list) else [],
                 'portrait': r['portrait'], 'biography': r['biography'],
                 'media_count': r['media_count'],
+                'unwatched_count': r['unwatched_count'] or 0,
+                'latest_added': r['latest_added'] or 0,
             })
         return {'items': items}
 
@@ -2544,6 +2548,83 @@ def catalog_facets():
 
 class ActorAliasInput(BaseModel):
     alias: str = Field(..., min_length=1, max_length=60)
+
+
+@app.get('/api/media/{media_id}/related')
+def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24)):
+    with read_connection() as db:
+        current = db.execute('SELECT id, series_id, tags FROM media WHERE id=?', (media_id,)).fetchone()
+        if not current:
+            raise HTTPException(404, '视频不存在')
+        meta_row = db.execute('SELECT maker, label FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
+        actor_ids = [r[0] for r in db.execute('SELECT actor_id FROM media_actors WHERE media_id=?', (media_id,)).fetchall()]
+        maker = (meta_row['maker'] if meta_row else '') or ''
+        series_id = current['series_id']
+        try:
+            tags = [t for t in json.loads(current['tags'] or '[]') if isinstance(t, str) and t.strip()][:6]
+        except Exception:
+            tags = []
+        scores: dict[int, int] = {}
+        if actor_ids:
+            ph = ','.join('?' for _ in actor_ids)
+            for r in db.execute(
+                f'SELECT ma.media_id, COUNT(*) AS cnt FROM media_actors ma JOIN media m ON m.id=ma.media_id '
+                f'WHERE m.missing=0 AND ma.media_id!=? AND ma.actor_id IN ({ph}) GROUP BY ma.media_id LIMIT 120',
+                [media_id, *actor_ids],
+            ):
+                scores[r[0]] = scores.get(r[0], 0) + 30 * int(r[1])
+        if series_id is not None:
+            for r in db.execute(
+                'SELECT id FROM media WHERE missing=0 AND id!=? AND series_id=? LIMIT 60',
+                (media_id, series_id),
+            ):
+                scores[r[0]] = scores.get(r[0], 0) + 25
+        if maker:
+            for r in db.execute(
+                'SELECT c.media_id FROM media_catalog_meta c JOIN media m ON m.id=c.media_id '
+                'WHERE m.missing=0 AND c.media_id!=? AND c.maker=? LIMIT 80',
+                (media_id, maker),
+            ):
+                scores[r[0]] = scores.get(r[0], 0) + 15
+        if len(scores) < limit and tags:
+            ph = ','.join('?' for _ in tags)
+            for r in db.execute(
+                f'SELECT m.id, COUNT(*) AS cnt FROM media m, json_each(m.tags) j '
+                f'WHERE m.missing=0 AND m.id!=? AND j.value IN ({ph}) GROUP BY m.id LIMIT 80',
+                [media_id, *tags],
+            ):
+                scores[r[0]] = scores.get(r[0], 0) + 6 * int(r[1])
+        if not scores:
+            return {'items': []}
+        ranked_ids = [mid for mid, _ in sorted(scores.items(), key=lambda kv: (-kv[1], -kv[0]))[:limit]]
+        ph = ','.join('?' for _ in ranked_ids)
+        rows_by_id = {r['id']: row_dict(r) for r in db.execute(f'SELECT * FROM media WHERE id IN ({ph})', ranked_ids)}
+        meta_rows = {
+            r['media_id']: dict(r)
+            for r in db.execute(
+                f'SELECT media_id,media_type,metadata_status,number,normalized_number,maker,studio,release_date,localized_title,year '
+                f'FROM media_catalog_meta WHERE media_id IN ({ph})',
+                ranked_ids,
+            )
+        }
+        items = []
+        for mid in ranked_ids:
+            item = rows_by_id.get(mid)
+            if not item:
+                continue
+            meta = meta_rows.get(mid)
+            if meta:
+                item['catalog_media_type'] = meta['media_type']
+                item['catalog_metadata_status'] = meta['metadata_status']
+                item['catalog_number'] = meta['number']
+                item['catalog_normalized_number'] = meta['normalized_number']
+                item['catalog_maker'] = meta['maker']
+                item['catalog_studio'] = meta['studio']
+                item['catalog_release_date'] = meta['release_date']
+                item['catalog_localized_title'] = meta['localized_title']
+                item['catalog_year'] = meta['year']
+            items.append(item)
+        return {'items': items}
 
 
 @app.get('/api/media/{media_id}/gallery')
@@ -2755,12 +2836,17 @@ def library_stats():
     with read_connection() as db:
         rows = db.execute('''
             SELECT m.size, m.duration, m.width, m.height, m.ext, m.watched, m.favorite, m.progress, m.last_played,
-                   m.kind, COALESCE(c.media_type, '') AS catalog_media_type,
-                   COALESCE(c.metadata_status, '') AS catalog_metadata_status, m.tags
+                   m.kind, m.thumbnail, m.custom_cover, COALESCE(c.media_type, '') AS catalog_media_type,
+                   COALESCE(c.metadata_status, '') AS catalog_metadata_status,
+                   COALESCE(c.overview, '') AS catalog_overview, m.tags
             FROM media m
             LEFT JOIN media_catalog_meta c ON c.media_id = m.id
             WHERE m.missing = 0
         ''').fetchall()
+        missing_actors_count = db.execute('''
+            SELECT COUNT(*) FROM media m
+            WHERE m.missing = 0 AND NOT EXISTS (SELECT 1 FROM media_actors ma WHERE ma.media_id = m.id)
+        ''').fetchone()[0]
         actor_rows = db.execute('''
             SELECT a.id, a.name, COUNT(ma.media_id) AS cnt
             FROM actors a
@@ -2777,6 +2863,9 @@ def library_stats():
     favorite_count = 0
     in_progress_count = 0
     matched_count = 0
+    missing_cover_count = 0
+    missing_overview_count = 0
+    unmatched_count = 0
     res_counts = {'8K': 0, '4K': 0, 'QHD': 0, 'FHD': 0, 'HD': 0, 'SD': 0, 'OTHER': 0}
     fmt_counts: dict[str, int] = {}
     tag_counts: dict[str, int] = {}
@@ -2819,6 +2908,12 @@ def library_stats():
             favorite_count += 1
         if (r['catalog_metadata_status'] or '') == 'matched':
             matched_count += 1
+        else:
+            unmatched_count += 1
+        if not (r['thumbnail'] or r['custom_cover']):
+            missing_cover_count += 1
+        if not (r['catalog_overview'] or '').strip():
+            missing_overview_count += 1
         w, h = int(r['width'] or 0), int(r['height'] or 0)
         short = min(w, h) if (w > 0 and h > 0) else 0
         if short >= 4320:
@@ -2866,7 +2961,65 @@ def library_stats():
         'top_actors': [{'id': int(a['id']), 'name': str(a['name']), 'count': int(a['cnt'])} for a in actor_rows],
         'media_types': [{'type': k, 'count': v} for k, v in sorted(type_counts.items(), key=lambda x: (-x[1], x[0]))],
         'monthly_activity': [{'month': mk, 'count': int(monthly_counts.get(mk, [0.0, 0.0])[0]), 'hours': round(monthly_counts.get(mk, [0.0, 0.0])[1], 1)} for mk in recent_months],
+        'completeness': {
+            'unmatched': unmatched_count,
+            'missing_cover': missing_cover_count,
+            'missing_overview': missing_overview_count,
+            'missing_actors': int(missing_actors_count),
+        },
     }
+
+
+@app.get('/api/library/incomplete')
+def library_incomplete(kind: Literal['unmatched', 'cover', 'overview', 'actors'] = 'unmatched', limit: int = Query(default=60, ge=1, le=120)):
+    with read_connection() as db:
+        if kind == 'cover':
+            rows = db.execute(
+                "SELECT * FROM media WHERE missing=0 AND COALESCE(thumbnail,'')='' AND COALESCE(custom_cover,'')='' ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        elif kind == 'overview':
+            rows = db.execute(
+                "SELECT m.* FROM media m LEFT JOIN media_catalog_meta c ON c.media_id=m.id "
+                "WHERE m.missing=0 AND TRIM(COALESCE(c.overview,''))='' ORDER BY m.created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        elif kind == 'actors':
+            rows = db.execute(
+                "SELECT m.* FROM media m WHERE m.missing=0 AND NOT EXISTS (SELECT 1 FROM media_actors ma WHERE ma.media_id=m.id) "
+                "ORDER BY m.created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT m.* FROM media m LEFT JOIN media_catalog_meta c ON c.media_id=m.id "
+                "WHERE m.missing=0 AND COALESCE(c.metadata_status,'')!='matched' ORDER BY m.created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        items = [row_dict(r) for r in rows]
+        if items:
+            ph = ','.join('?' for _ in items)
+            meta_rows = {
+                r['media_id']: dict(r)
+                for r in db.execute(
+                    f'SELECT media_id,media_type,metadata_status,number,normalized_number,maker,studio,release_date,localized_title,year '
+                    f'FROM media_catalog_meta WHERE media_id IN ({ph})',
+                    [item['id'] for item in items],
+                )
+            }
+            for item in items:
+                meta = meta_rows.get(item['id'])
+                if meta:
+                    item['catalog_media_type'] = meta['media_type']
+                    item['catalog_metadata_status'] = meta['metadata_status']
+                    item['catalog_number'] = meta['number']
+                    item['catalog_normalized_number'] = meta['normalized_number']
+                    item['catalog_maker'] = meta['maker']
+                    item['catalog_studio'] = meta['studio']
+                    item['catalog_release_date'] = meta['release_date']
+                    item['catalog_localized_title'] = meta['localized_title']
+                    item['catalog_year'] = meta['year']
+    return {'items': items, 'kind': kind}
 
 
 @app.get('/api/library/duplicates')
@@ -3111,6 +3264,34 @@ def add_bookmark(media_id: int, body: BookmarkInput):
         )
         bm_id = cursor.lastrowid
     return {'id': bm_id, 'media_id': media_id, 'position': pos, 'label': clean_label, 'created_at': now, 'thumb_url': f'/bookmark-thumbs/{media_id}/{bm_id}'}
+
+
+class BookmarkPatchInput(BaseModel):
+    label: str = Field(default='', max_length=120)
+
+
+@app.patch('/api/media/{media_id}/bookmarks/{bookmark_id}')
+def update_bookmark(media_id: int, bookmark_id: int, body: BookmarkPatchInput):
+    clean_label = body.label.strip()[:120]
+    with connection() as db:
+        row = db.execute(
+            'SELECT id, media_id, position, created_at FROM media_bookmarks WHERE id=? AND media_id=?',
+            (bookmark_id, media_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, '书签不存在')
+        db.execute(
+            'UPDATE media_bookmarks SET label=? WHERE id=? AND media_id=?',
+            (clean_label, bookmark_id, media_id),
+        )
+    return {
+        'id': row['id'],
+        'media_id': row['media_id'],
+        'position': row['position'],
+        'label': clean_label,
+        'created_at': row['created_at'],
+        'thumb_url': f'/bookmark-thumbs/{media_id}/{bookmark_id}',
+    }
 
 
 @app.delete('/api/media/{media_id}/bookmarks/{bookmark_id}')

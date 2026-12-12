@@ -4,7 +4,7 @@ import {Badge,Button,Empty,Modal,Notice} from './ui';
 import {formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark,type LiveMediaQuery} from '../services/LiveCatalog';
 import type {Actor,Media} from '../types/catalog';
 
-export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt,onClose}:{revision:number;privacy:boolean;onOpenDetail:(mediaId:number)=>void;onPlayAt:(mediaId:number,position:number)=>Promise<void>;onClose:()=>void}){
+export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt,onPlayQueue,onClose}:{revision:number;privacy:boolean;onOpenDetail:(mediaId:number)=>void;onPlayAt:(mediaId:number,position:number)=>Promise<void>;onPlayQueue?:(items:LiveGlobalBookmark[],shuffle?:boolean)=>Promise<void>;onClose:()=>void}){
  const [items,setItems]=useState<LiveGlobalBookmark[]>([]);
  const [thumbs,setThumbs]=useState<Record<number,string>>({});
  const [query,setQuery]=useState('');
@@ -39,10 +39,13 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
 
  return <Modal title={`跨片精彩书签（${items.length}）`} onClose={onClose}>
   <div className="stack">
-   <div className="inline-search-box" style={{width:'100%'}}>
-    <Search size={14}/>
-    <input aria-label="搜索书签" placeholder="按影片名或书签备注筛选…（MPV 播放窗口按 B 键可随时保存）" value={query} onChange={e=>setQuery(e.target.value)}/>
-    {query&&<button type="button" className="search-clear-btn" aria-label="清空书签搜索" onClick={()=>setQuery('')}><X size={12}/></button>}
+   <div className="actions" style={{justifyContent:'space-between'}}>
+    <div className="inline-search-box" style={{flex:1,minWidth:'220px'}}>
+     <Search size={14}/>
+     <input aria-label="搜索书签" placeholder="按影片名或书签备注筛选…（MPV 播放窗口按 B 键可随时保存）" value={query} onChange={e=>setQuery(e.target.value)}/>
+     {query&&<button type="button" className="search-clear-btn" aria-label="清空书签搜索" onClick={()=>setQuery('')}><X size={12}/></button>}
+    </div>
+    {onPlayQueue&&(()=>{const playable=filtered.filter(b=>!b.missing);return playable.length>0?<><Button className="primary" onClick={()=>void onPlayQueue(playable,false)}><Play size={14} fill="currentColor"/>连播书签 ({playable.length})</Button>{playable.length>1&&<Button onClick={()=>void onPlayQueue(playable,true)}><Shuffle size={14}/>随机连播</Button>}</>:null;})()}
    </div>
    {loading?<p className="tab-context">正在加载书签…</p>:!filtered.length?<Empty title={items.length?'没有匹配的书签':'暂无精彩书签'}>在任意作品详情页添加书签，或在 MPV 播放窗口按 B 键保存当前时间点。</Empty>:<div className="global-bookmark-grid">
     {filtered.map(bm=>{
