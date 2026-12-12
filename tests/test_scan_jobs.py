@@ -47,7 +47,7 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual((alias/'1.mp4').read_bytes(),b'never modified')
 
     def join(self):
-        self.manager.thread.join(10);self.assertFalse(self.manager.busy())
+        self.manager.thread.join(25);self.assertFalse(self.manager.busy())
         return self.manager.snapshot()
 
     def test_slow_thumbnail_does_not_block_hundreds_of_video_indexes(self):

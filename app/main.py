@@ -496,68 +496,106 @@ def _parse_local_nfo(nfo_path: Path) -> dict | None:
     }
 
 
+_SIDECAR_DIR_CACHE: dict[str, tuple[int, frozenset[str]]] = {}
+
+
+def _sidecar_entries(parent: Path) -> frozenset[str]:
+    key = str(parent)
+    try:
+        mtime_ns = parent.stat().st_mtime_ns
+    except OSError:
+        return frozenset()
+    cached = _SIDECAR_DIR_CACHE.get(key)
+    if cached and cached[0] == mtime_ns:
+        return cached[1]
+    names: list[str] = []
+    try:
+        with os.scandir(parent) as it:
+            for entry in it:
+                low = entry.name.lower()
+                if low.endswith('.nfo') or low.endswith('.jpg'):
+                    names.append(low)
+    except OSError:
+        return frozenset()
+    result = frozenset(names)
+    if len(_SIDECAR_DIR_CACHE) >= 128:
+        _SIDECAR_DIR_CACHE.clear()
+    _SIDECAR_DIR_CACHE[key] = (mtime_ns, result)
+    return result
+
+
 def ingest_local_sidecar_metadata(db, media_id: int, path: Path) -> None:
     """Read-only backfill of same-directory Kodi/Emby .nfo and JPEG poster/fanart."""
     try:
-        meta_row = db.execute('SELECT metadata_status FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
-        if not meta_row or meta_row['metadata_status'] != 'matched':
-            nfo_candidates = [path.with_suffix('.nfo'), path.parent / 'movie.nfo']
-            parsed = None
-            for cand in nfo_candidates:
-                parsed = _parse_local_nfo(cand)
+        entries = _sidecar_entries(path.parent)
+        if not entries:
+            return
+        stem_low = path.stem.lower()
+        has_nfo = f'{stem_low}.nfo' in entries or 'movie.nfo' in entries
+        if has_nfo:
+            meta_row = db.execute('SELECT metadata_status FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
+            if not meta_row or meta_row['metadata_status'] != 'matched':
+                nfo_candidates = [path.with_suffix('.nfo'), path.parent / 'movie.nfo']
+                parsed = None
+                for cand in nfo_candidates:
+                    if cand.name.lower() not in entries:
+                        continue
+                    parsed = _parse_local_nfo(cand)
+                    if parsed:
+                        break
                 if parsed:
+                    fields = {k: '本地 NFO' for k in ('title', 'original_title', 'overview', 'year', 'release_date', 'director', 'studio', 'maker', 'label', 'number') if parsed.get(k)}
+                    bind_input = catalog_schema.CatalogBindInput(
+                        media_type=parsed['media_type'],
+                        metadata_status='matched',
+                        localized_title=parsed['title'][:512],
+                        original_title=parsed['original_title'][:512],
+                        overview=parsed['overview'][:16000],
+                        year=parsed['year'] or 0,
+                        release_date=parsed['release_date'][:64],
+                        director=parsed['director'][:160],
+                        studio=parsed['studio'][:160],
+                        maker=parsed['maker'][:160],
+                        label=parsed['label'][:160],
+                        number=parsed['number'][:128],
+                        normalized_number=parsed['normalized_number'][:128],
+                        actors=[catalog_schema.ActorInput(name=name[:160], category='jav' if parsed['media_type'] == 'jav' else 'general') for name in parsed['actors']],
+                        field_sources=fields,
+                    )
+                    catalog_schema.bind_catalog(db, media_id, bind_input)
+                    if parsed['genres']:
+                        tag_row = db.execute('SELECT tags FROM media WHERE id=?', (media_id,)).fetchone()
+                        existing_tags = json.loads(tag_row['tags']) if tag_row and tag_row['tags'] else []
+                        merged_tags = list(dict.fromkeys([*(t for t in existing_tags if isinstance(t, str)), *(t[:48] for t in parsed['genres'])]))
+                        db.execute('UPDATE media SET tags=? WHERE id=?', (json.dumps(merged_tags, ensure_ascii=False), media_id))
+        cover_names = (f'{stem_low}-poster.jpg', f'{stem_low}-fanart.jpg', f'{stem_low}.jpg', 'poster.jpg', 'fanart.jpg')
+        if any(name in entries for name in cover_names):
+            row = db.execute('SELECT custom_cover FROM media WHERE id=?', (media_id,)).fetchone()
+            if row and not row['custom_cover']:
+                stem = path.stem
+                cover_candidates = [
+                    path.parent / f'{stem}-poster.jpg',
+                    path.parent / f'{stem}-fanart.jpg',
+                    path.parent / f'{stem}.jpg',
+                    path.parent / 'poster.jpg',
+                    path.parent / 'fanart.jpg',
+                ]
+                for cand in cover_candidates:
+                    if cand.name.lower() not in entries or cand.is_symlink() or not cand.is_file():
+                        continue
+                    size = cand.stat().st_size
+                    if size <= 0 or size > covers.MAX_BYTES:
+                        continue
+                    data = cand.read_bytes()
+                    if not data.startswith(b'\xff\xd8\xff'):
+                        continue
+                    import uuid as _uuid
+                    rel = f'covers/{_uuid.uuid4().hex}.jpg'
+                    target = DATA / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+                    db.execute('UPDATE media SET custom_cover=?, updated_at=? WHERE id=? AND (custom_cover IS NULL OR custom_cover="")', (rel, time.time(), media_id))
                     break
-            if parsed:
-                fields = {k: '本地 NFO' for k in ('title', 'original_title', 'overview', 'year', 'release_date', 'director', 'studio', 'maker', 'label', 'number') if parsed.get(k)}
-                bind_input = catalog_schema.CatalogBindInput(
-                    media_type=parsed['media_type'],
-                    metadata_status='matched',
-                    localized_title=parsed['title'][:512],
-                    original_title=parsed['original_title'][:512],
-                    overview=parsed['overview'][:16000],
-                    year=parsed['year'] or 0,
-                    release_date=parsed['release_date'][:64],
-                    director=parsed['director'][:160],
-                    studio=parsed['studio'][:160],
-                    maker=parsed['maker'][:160],
-                    label=parsed['label'][:160],
-                    number=parsed['number'][:128],
-                    normalized_number=parsed['normalized_number'][:128],
-                    actors=[catalog_schema.ActorInput(name=name[:160], category='jav' if parsed['media_type'] == 'jav' else 'general') for name in parsed['actors']],
-                    field_sources=fields,
-                )
-                catalog_schema.bind_catalog(db, media_id, bind_input)
-                if parsed['genres']:
-                    tag_row = db.execute('SELECT tags FROM media WHERE id=?', (media_id,)).fetchone()
-                    existing_tags = json.loads(tag_row['tags']) if tag_row and tag_row['tags'] else []
-                    merged_tags = list(dict.fromkeys([*(t for t in existing_tags if isinstance(t, str)), *(t[:48] for t in parsed['genres'])]))
-                    db.execute('UPDATE media SET tags=? WHERE id=?', (json.dumps(merged_tags, ensure_ascii=False), media_id))
-        row = db.execute('SELECT custom_cover FROM media WHERE id=?', (media_id,)).fetchone()
-        if row and not row['custom_cover']:
-            stem = path.stem
-            cover_candidates = [
-                path.parent / f'{stem}-poster.jpg',
-                path.parent / f'{stem}-fanart.jpg',
-                path.parent / f'{stem}.jpg',
-                path.parent / 'poster.jpg',
-                path.parent / 'fanart.jpg',
-            ]
-            for cand in cover_candidates:
-                if cand.is_symlink() or not cand.is_file():
-                    continue
-                size = cand.stat().st_size
-                if size <= 0 or size > covers.MAX_BYTES:
-                    continue
-                data = cand.read_bytes()
-                if not data.startswith(b'\xff\xd8\xff'):
-                    continue
-                import uuid as _uuid
-                rel = f'covers/{_uuid.uuid4().hex}.jpg'
-                target = DATA / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(data)
-                db.execute('UPDATE media SET custom_cover=?, updated_at=? WHERE id=? AND (custom_cover IS NULL OR custom_cover="")', (rel, time.time(), media_id))
-                break
     except Exception:
         pass
 
