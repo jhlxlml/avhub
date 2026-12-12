@@ -344,6 +344,12 @@ render=function()
     controller_ready=true
 end
 request=function() if not pending then pending=mp.add_timeout(1/30,render) end end
+local function show_toast(message,is_error,duration)
+    toast={text=message,error=is_error==true}
+    if toast_timer then toast_timer:kill() end
+    if duration and duration>0 then toast_timer=mp.add_timeout(duration,function() toast=nil;request() end) end
+    request()
+end
 mp.register_script_message('show-settings',function() panel=true;request() end)
 local function cycle_track(kind)
     local list=tracks(kind);local prop=kind=='audio' and 'aid' or 'sid';local id=mp.get_property_native(prop);local next_id=kind=='sub' and 'no' or nil
@@ -403,12 +409,6 @@ mp.register_event('playback-restart',function()
         seek_target=nil;if seek_timer then seek_timer:kill();seek_timer=nil end
     end
 end)
-local function show_toast(message,is_error,duration)
-    toast={text=message,error=is_error==true}
-    if toast_timer then toast_timer:kill() end
-    if duration and duration>0 then toast_timer=mp.add_timeout(duration,function() toast=nil;request() end) end
-    request()
-end
 local function display_size()
     local vp=mp.get_property_native('video-params',{})
     local ratio=(vp and vp.dw and vp.dh and vp.dh>0) and (vp.dw/vp.dh) or (W/math.max(1,H))
