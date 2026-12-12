@@ -396,7 +396,7 @@ mp.register_event('playback-restart',function()
         sparse_keyframes=true;keyframe_forward=false;seek_observed=false;seek_strategy='exact'
         mp.commandv('script-message','avhub','seek-exact-fallback',string.format('%.9f',seek_target))
         mp.commandv('seek',tostring(seek_target),'absolute+exact')
-        if first_detect then mp.commandv('show-text','关键帧间隔过大，已为本片自动切换精确跳播','2600') end
+        if first_detect then show_toast('关键帧间隔过大，已为本片自动切换精确跳播',false,2.6) end
         return
     end
     if seek_target and (seek_strategy=='keyframe' and seek_observed and not flag('seeking') or seek_strategy=='exact' and math.abs(num('time-pos')-seek_target)<=.5) then
@@ -484,6 +484,7 @@ local function action(id)
     elseif id=='settings' then panel=not panel
     elseif id=='seek-policy' then
         seek_policy=seek_policy=='exact' and 'fast' or seek_policy=='fast' and 'smart' or 'exact'
+        sparse_keyframes=false
         relative_goal=nil
         mp.commandv('script-message','avhub','seek-policy',seek_policy)
     elseif id=='speed' then
@@ -553,6 +554,12 @@ mp.observe_property('mouse-pos','native',function(_,pos)
 end)
 for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','video-rotate','video-zoom','video-pan-x','video-pan-y','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
 mp.register_script_message('title',function(value) title=safe(value,180);request() end)
+mp.register_script_message('toast',function(value,duration,is_error)
+    local msg=safe(value,180)
+    if msg=='' then return end
+    local sec=tonumber(duration)
+    show_toast(msg,is_error=='error',sec and clamp(sec,.5,6) or 2.2)
+end)
 mp.register_script_message('theme',function(value)
     if type(value)~='string' or #value>1024 then return end
     apply_theme(utils.parse_json(value))

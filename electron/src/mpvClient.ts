@@ -24,6 +24,7 @@ export class MpvSeekEvidence {
     if(timing.strategy==='exact')this.exact=[...this.exact.slice(-3),timing.confirmationMs];
     else this.keyframe=[...this.keyframe.slice(-3),{ms:timing.confirmationMs,error:Math.abs(timing.errorSec)}];
   }
+  reset(){this.exact=[];this.keyframe=[];}
 }
 export type NativeFailureCode='audio-output'|'video-output'|'decode'|'source'|'unknown';
 export type MpvTransport={writeCount:number;maxWriteQueueMs:number;pipeErrorCode:string|null;pipeClosed:boolean;exited:boolean;exitCode:number|null;exitSignal:string|null};
@@ -55,6 +56,7 @@ export class MpvClient {
   private restartAt:number|null=null;
   private cacheAtSeek=0;
   private fastSeek=false;
+  private sparseKeyframes=false;
   private readonly seekEvidence=new MpvSeekEvidence();
   private fastForward=false;
   private exactEndFallback=false;
@@ -205,14 +207,14 @@ export class MpvClient {
     if(value.event==='end-file'||value.event==='shutdown')this.preservePlayback();
     if(value.event==='end-file'){this.fileLoaded=false;this.fileRestarted=false;}
     if(value.request_id!==undefined){const request=this.requests.get(value.request_id);if(request){clearTimeout(request.timer);this.requests.delete(value.request_id);if(value.error==='success')request.resolve(value.data);else request.reject(new Error(`原生播放操作失败：${value.error||'未知错误'}`));}return;}
-    if(value.event==='start-file'){this.snapshot.sourceLoads++;this.finalProperties=null;this.lastPosition=null;this.fileLoaded=false;this.fileRestarted=false;}
+    if(value.event==='start-file'){this.snapshot.sourceLoads++;this.finalProperties=null;this.lastPosition=null;this.fileLoaded=false;this.fileRestarted=false;this.sparseKeyframes=false;this.seekEvidence.reset();}
     if(value.event==='client-message'&&Array.isArray(value.args)){
       // The owned Lua controller announces an intent, then immediately seeks
       // inside MPV. Observation never round-trips native input through React.
       const [owner,kind,target,strategy,inputMs]=value.args;
       if(this.nativeWindow&&owner==='avhub'&&kind==='seek-intent'&&(value.args.length>=3&&value.args.length<=5)&&typeof target==='string'&&target.trim()!==''&&Number.isFinite(Number(target))&&Number(target)>=0)this.observeNativeSeek(Number(target),strategy==='keyframe',typeof inputMs==='string'&&Number(inputMs)>=0&&Number(inputMs)<=30000?Number(inputMs):null);
       else if(this.nativeWindow&&owner==='avhub'&&kind==='seek-exact-fallback'&&this.seekActive&&this.nativeTargetKnown&&typeof target==='string'&&target.trim()!==''&&Number(target)===this.seekTarget){this.fastSeek=false;this.exactEndFallback=true;this.seekEventAt=null;this.restartAt=null;this.correctionCount++;this.correctionStarted??=performance.now();}
-      else if(this.nativeWindow&&owner==='avhub'&&kind==='seek-policy'&&(target==='exact'||target==='fast'||target==='smart')){this.snapshot.seekPolicy=target;this.emit();}
+      else if(this.nativeWindow&&owner==='avhub'&&kind==='seek-policy'&&(target==='exact'||target==='fast'||target==='smart')){this.snapshot.seekPolicy=target;this.sparseKeyframes=false;this.emit();}
       else if(this.nativeWindow&&owner==='avhub'&&kind==='closing'&&value.args.length===2)this.expectedNativeExit=true;
       else this.onMessage?.(value.args);
     }
@@ -354,7 +356,7 @@ export class MpvClient {
     this.seekWasPaused=this.snapshot.properties.pause===true;
     this.seekDistance=Math.abs(target-Number(this.snapshot.properties['time-pos']||0));this.seekPlaying=this.snapshot.properties.pause===false;
     this.exactEndFallback=false;
-    this.fastSeek=this.snapshot.seekPolicy==='fast'||this.snapshot.seekPolicy==='smart'&&this.seekPlaying&&this.seekDistance>=10&&this.seekEvidence.prefersKeyframes;
+    this.fastSeek=!this.sparseKeyframes&&(this.snapshot.seekPolicy==='fast'||this.snapshot.seekPolicy==='smart'&&this.seekPlaying&&this.seekDistance>=10&&this.seekEvidence.prefersKeyframes);
     this.seekEventAt=null;this.restartAt=null;this.cacheAtSeek=this.cacheWait();
     const revision=this.seekRevision;
     this.seekDispatching=true;this.restartWhileDispatching=false;
@@ -431,7 +433,8 @@ export class MpvClient {
       // The native Lua owner performs its own real EOF fallback; do not report
       // the empty EOF redraw as a completed keyframe before it does so.
       if(native&&this.fastSeek&&Number.isFinite(Number(this.snapshot.properties.duration))&&position>=Number(this.snapshot.properties.duration)-.001)return;
-      if(!native&&this.fastSeek&&this.fastForward&&Number.isFinite(Number(this.snapshot.properties.duration))&&position>=Number(this.snapshot.properties.duration)-.001){
+      if(!native&&this.fastSeek&&((this.fastForward&&Number.isFinite(Number(this.snapshot.properties.duration))&&position>=Number(this.snapshot.properties.duration)-.001)||(known&&Math.abs(position-target)>25))){
+        if(known&&Math.abs(position-target)>25)this.sparseKeyframes=true;
         this.fastForward=false;this.fastSeek=false;this.exactEndFallback=true;this.seekEventAt=null;this.restartAt=null;this.correctionCount++;this.correctionStarted??=performance.now();
         await this.command(['seek',target,'absolute+exact']);return;
       }

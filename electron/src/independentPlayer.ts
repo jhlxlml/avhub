@@ -58,7 +58,14 @@ export class IndependentPlayer{
       await s.client.command(['loadfile',String(source.path),'replace']);
       void Promise.all([
         s.client.command(['script-message-to','avhub_ui','title',s.title]).catch(()=>{}),
-        s.client.command(['show-text',`▶ ${s.title}`,2800]).catch(()=>{}),
+        this.toast(s,`▶ ${s.title}`,2.6),
+        s.client.command(['set_property','ab-loop-a','no']).catch(()=>{}),
+        s.client.command(['set_property','ab-loop-b','no']).catch(()=>{}),
+        s.client.command(['set_property','video-rotate',0]).catch(()=>{}),
+        s.client.command(['set_property','video-zoom',0]).catch(()=>{}),
+        s.client.command(['set_property','video-pan-x',0]).catch(()=>{}),
+        s.client.command(['set_property','video-pan-y',0]).catch(()=>{}),
+        s.client.command(['set_property','sub-delay',0]).catch(()=>{}),
         s.client.command(['set_property','window-minimized',false]).catch(()=>{}),
         s.client.command(['set_property','pause',paused]).catch(()=>{}),
       ]);
@@ -210,7 +217,8 @@ export class IndependentPlayer{
         const signature=JSON.stringify(changes);
         if(!s.memoryRetired&&signature!==s.lastMemory&&Object.keys(changes).length)writes.push(this.deps.api(`/api/media/${s.mediaId}/playback-state`,'PATCH',{source:s.memory.source,changes,updated_at:Date.now()}).then(()=>{s.lastMemory=signature;}).catch(error=>{if(error.status===409)s.memoryRetired=true;else throw error;}));
         if(typeof p.volume==='number'&&typeof p.mute==='boolean'&&typeof p.speed==='number'){
-          const audioState={audio:{volume:Math.max(0,Math.min(1,p.volume/100)),muted:p.mute},...([.5,.75,1,1.25,1.5,2].includes(p.speed)?{playbackSpeed:p.speed}:{})};const audioSignature=JSON.stringify(audioState);
+          const sp=s.client.snapshot.seekPolicy;
+          const audioState={audio:{volume:Math.max(0,Math.min(1,p.volume/100)),muted:p.mute},...([.5,.75,1,1.25,1.5,2].includes(p.speed)?{playbackSpeed:p.speed}:{}),...(sp==='exact'||sp==='fast'||sp==='smart'?{mpvSeekPolicy:sp}:{})};const audioSignature=JSON.stringify(audioState);
           if(audioSignature!==s.lastAudio){Object.assign(values,audioState);writes.push(this.deps.api('/api/preferences','PATCH',{values,updated_at:Date.now()}).then(()=>{s.lastAudio=audioSignature;}));}
         }
       }
@@ -227,6 +235,9 @@ export class IndependentPlayer{
       catch(error){await s.client.command(['script-message-to','avhub_ui','capture','error']).catch(()=>{});this.event(s,'error',error instanceof Error?error.message:'截图失败');throw error;}
     })();s.capture=task;void task.finally(()=>{if(s.capture===task)s.capture=undefined;}).catch(()=>{});return task;
   }
+  private toast(s:Session,message:string,seconds=2.2,isError=false){
+    return s.client.command(['script-message-to','avhub_ui','toast',message,String(seconds),isError?'error':'info']).catch(()=>{});
+  }
   private async bookmark(s:Session){
     if(s.closing||s.stopped)return;
     const p=s.client.playbackProperties??s.client.snapshot.properties;
@@ -236,9 +247,9 @@ export class IndependentPlayer{
     const clock=h>0?`${h}:${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
     try{
       await this.deps.api(`/api/media/${s.mediaId}/bookmarks`,'POST',{position:pos,label:`快捷书签 ${clock}`});
-      await s.client.command(['show-text',`已保存精彩书签 ${clock}`,'2200']).catch(()=>{});
+      await this.toast(s,`已保存精彩书签 ${clock}`,2.2);
     }catch(error){
-      await s.client.command(['show-text','保存书签失败','2200']).catch(()=>{});
+      await this.toast(s,'保存书签失败',2.2,true);
       this.event(s,'error',error instanceof Error?error.message:'保存书签失败');
     }
   }
@@ -249,7 +260,7 @@ export class IndependentPlayer{
       const list=(Array.isArray(res?.items)?res.items:[])
         .filter((b):b is {position:number;label?:string}=>typeof b?.position==='number'&&Number.isFinite(b.position)&&b.position>=0)
         .sort((a,b)=>a.position-b.position);
-      if(!list.length){await s.client.command(['show-text','当前影片暂无书签（按 B 添加）','2200']).catch(()=>{});return;}
+      if(!list.length){await this.toast(s,'当前影片暂无书签（按 B 添加）',2.2);return;}
       const p=s.client.playbackProperties??s.client.snapshot.properties;
       const cur=typeof p['time-pos']==='number'&&Number.isFinite(p['time-pos'])?p['time-pos']:0;
       const idx=list.findIndex(b=>b.position>cur+1.5);
@@ -259,9 +270,9 @@ export class IndependentPlayer{
       const pos=Math.floor(target.position),h=Math.floor(pos/3600),min=Math.floor((pos%3600)/60),sec=pos%60;
       const clock=h>0?`${h}:${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
       const label=target.label?` · ${target.label}`:'';
-      await s.client.command(['show-text',`书签 ${targetIdx+1}/${list.length}：${clock}${label}`,'2400']).catch(()=>{});
+      await this.toast(s,`书签 ${targetIdx+1}/${list.length}：${clock}${label}`,2.4);
     }catch{
-      await s.client.command(['show-text','读取书签失败','2000']).catch(()=>{});
+      await this.toast(s,'读取书签失败',2.0,true);
     }
   }
   private async cycleTrack(s:Session,kind:'audio'|'sub'){
@@ -269,7 +280,7 @@ export class IndependentPlayer{
     const raw=await s.client.command(['get_property','track-list']).catch(()=>[]);
     const tracks=(Array.isArray(raw)?raw:[]).filter((t:any)=>t&&t.type===kind&&typeof t.id==='number');
     if(!tracks.length){
-      await s.client.command(['show-text',kind==='audio'?'无可用音轨':'无可用字幕轨','2000']).catch(()=>{});
+      await this.toast(s,kind==='audio'?'无可用音轨':'无可用字幕轨',2.0);
       return;
     }
     const prop=kind==='audio'?'aid':'sid';
@@ -277,20 +288,20 @@ export class IndependentPlayer{
     const curIdx=tracks.findIndex((t:any)=>t.id===cur);
     if(kind==='sub'&&curIdx===tracks.length-1){
       await s.client.command(['set_property','sid','no']).catch(()=>{});
-      await s.client.command(['show-text','字幕：已关闭','2000']).catch(()=>{});
+      await this.toast(s,'字幕：已关闭',2.0);
       return;
     }
     const next=tracks[(curIdx+1)%tracks.length];
     await s.client.command(['set_property',prop,next.id]).catch(()=>{});
     const desc=[next.title,next.lang,next.codec].filter(Boolean).join(' · ')||`轨道 #${next.id}`;
-    await s.client.command(['show-text',`${kind==='audio'?'音轨':'字幕'}：${desc}`,'2200']).catch(()=>{});
+    await this.toast(s,`${kind==='audio'?'音轨':'字幕'}：${desc}`,2.2);
   }
   private async toggleOntop(s:Session){
     if(s.closing||s.stopped)return;
     const cur=await s.client.command(['get_property','ontop']).catch(()=>false);
     const next=!cur;
     await s.client.command(['set_property','ontop',next]).catch(()=>{});
-    await s.client.command(['show-text',next?'窗口置顶：开':'窗口置顶：关','1800']).catch(()=>{});
+    await this.toast(s,next?'窗口置顶：开':'窗口置顶：关',1.8);
   }
   private async toggleAbLoop(s:Session){
     if(s.closing||s.stopped)return;
@@ -303,7 +314,7 @@ export class IndependentPlayer{
     const hasA=typeof aRaw==='number'&&Number.isFinite(aRaw);
     const hasB=typeof bRaw==='number'&&Number.isFinite(bRaw);
     const msg=hasA&&hasB?`A-B 循环：${fmt(aRaw)} → ${fmt(bRaw)}`:hasA?`A-B 循环起点：${fmt(aRaw)}（再按 Shift+L 设终点）`:'A-B 循环：已取消';
-    await s.client.command(['show-text',msg,'2400']).catch(()=>{});
+    await this.toast(s,msg,2.4);
   }
   private async adjustSpeed(s:Session,mode:'speed-down'|'speed-up'|'speed-reset'){
     if(s.closing||s.stopped)return;
@@ -318,7 +329,7 @@ export class IndependentPlayer{
       next=steps[Math.max(0,Math.min(steps.length-1,idx+(mode==='speed-up'?1:-1)))];
     }
     await s.client.command(['set_property','speed',next]).catch(()=>{});
-    await s.client.command(['show-text',`播放倍速：${next}x`,'1800']).catch(()=>{});
+    await this.toast(s,`播放倍速：${next}x`,1.8);
   }
   async updateAppearance(input:unknown){
     const value=input as {session?:unknown;appearance?:unknown};
