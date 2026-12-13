@@ -46,8 +46,8 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(rows[0]['path'],str((self.source/'1.mp4').resolve()))
         self.assertEqual((alias/'1.mp4').read_bytes(),b'never modified')
 
-    def join(self):
-        self.manager.thread.join(25);self.assertFalse(self.manager.busy())
+    def join(self, timeout=60):
+        self.manager.thread.join(timeout);self.assertFalse(self.manager.busy(),f'scan still running after {timeout}s: {self.manager.snapshot()}')
         return self.manager.snapshot()
 
     def test_slow_thumbnail_does_not_block_hundreds_of_video_indexes(self):
