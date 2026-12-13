@@ -304,6 +304,18 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         self.assertEqual(res_del['updated'], 2)
         self.assertNotIn('剧情', {t['tag'] for t in m.library_tags()['items']})
 
+    def test_library_largest_orders_by_size_and_filters_watch_status(self):
+        all_res = m.library_largest(watch_status='all', root_id=None, limit=10)
+        self.assertEqual([item['id'] for item in all_res['items']], [1, 2])
+        self.assertEqual(all_res['total_bytes'], 5_500_000_000)
+        self.assertGreater(all_res['items'][0]['bitrate_mbps'], 0)
+
+        watched_res = m.library_largest(watch_status='watched', root_id=None, limit=10)
+        self.assertEqual([item['id'] for item in watched_res['items']], [1])
+
+        unwatched_res = m.library_largest(watch_status='unwatched', root_id=None, limit=10)
+        self.assertEqual([item['id'] for item in unwatched_res['items']], [2])
+
 
 if __name__ == '__main__':
     unittest.main()

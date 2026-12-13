@@ -30,6 +30,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const playQueueRef=useRef<Media[]>([]);
  const bookmarkQueueRef=useRef<{media:Media;position:number;label?:string}[]>([]);
  const bookmarkIndexRef=useRef<number>(-1);
+ const [activeQueue,setActiveQueue]=useState<{media:Media;position?:number;label?:string}[]>([]);
  const outroTriggeredRef=useRef<number|null>(null);
  const autoNextRef=useRef(autoNext);
  autoNextRef.current=autoNext;
@@ -125,6 +126,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   playQueueRef.current=[];
   bookmarkQueueRef.current=[];
   bookmarkIndexRef.current=-1;
+  setActiveQueue([]);
   await launchPlay(media,startOverride);
  },[launchPlay]);
 
@@ -133,6 +135,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   bookmarkQueueRef.current=[];
   bookmarkIndexRef.current=-1;
   playQueueRef.current=queue;
+  setActiveQueue(queue.map(media=>({media})));
   await launchPlay(queue[0]);
  },[launchPlay]);
 
@@ -141,10 +144,71 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   playQueueRef.current=[];
   bookmarkQueueRef.current=entries;
   bookmarkIndexRef.current=0;
+  setActiveQueue(entries);
   const first=entries[0];
   const label=first.label?` · ${first.label}`:'';
   await launchPlay(first.media,first.position,`书签合集 1/${entries.length}${label}`,{queueIndex:0,queueTotal:entries.length});
  },[launchPlay]);
+
+ const jumpPlayQueue=useCallback(async(index:number)=>{
+  const bmQueue=bookmarkQueueRef.current;
+  if(bmQueue.length>0){
+   if(index<0||index>=bmQueue.length)return;
+   bookmarkIndexRef.current=index;
+   const entry=bmQueue[index];
+   const label=entry.label?` · ${entry.label}`:'';
+   await launchPlay(entry.media,entry.position,`书签合集 ${index+1}/${bmQueue.length}${label}`,{queueIndex:index,queueTotal:bmQueue.length});
+   return;
+  }
+  const queue=playQueueRef.current;
+  if(index<0||index>=queue.length)return;
+  await launchPlay(queue[index]);
+ },[launchPlay]);
+
+ const removeFromPlayQueue=useCallback((index:number)=>{
+  const bmQueue=bookmarkQueueRef.current;
+  if(bmQueue.length>0){
+   if(index<0||index>=bmQueue.length)return;
+   const next=bmQueue.filter((_,i)=>i!==index);
+   bookmarkQueueRef.current=next;
+   if(bookmarkIndexRef.current>index)bookmarkIndexRef.current-=1;
+   else if(bookmarkIndexRef.current>=next.length)bookmarkIndexRef.current=next.length-1;
+   setActiveQueue(next);
+   setPlayback(cur=>cur?{...cur,queueIndex:Math.max(0,bookmarkIndexRef.current),queueTotal:next.length}:cur);
+   return;
+  }
+  const queue=playQueueRef.current;
+  if(index<0||index>=queue.length)return;
+  const next=queue.filter((_,i)=>i!==index);
+  playQueueRef.current=next;
+  setActiveQueue(next.map(media=>({media})));
+  setPlayback(cur=>{
+   if(!cur)return cur;
+   const qIdx=next.findIndex(m=>m.nativeData?.mediaId===cur.mediaId);
+   return {...cur,queueIndex:qIdx>=0?qIdx:undefined,queueTotal:next.length>1?next.length:undefined};
+  });
+ },[]);
+
+ const shuffleRemainingQueue=useCallback(()=>{
+  const curIdx=playbackRef.current?.queueIndex??0;
+  const bmQueue=bookmarkQueueRef.current;
+  if(bmQueue.length>curIdx+2){
+   const head=bmQueue.slice(0,curIdx+1);
+   const tail=bmQueue.slice(curIdx+1).sort(()=>Math.random()-0.5);
+   const next=[...head,...tail];
+   bookmarkQueueRef.current=next;
+   setActiveQueue(next);
+   return;
+  }
+  const queue=playQueueRef.current;
+  if(queue.length>curIdx+2){
+   const head=queue.slice(0,curIdx+1);
+   const tail=queue.slice(curIdx+1).sort(()=>Math.random()-0.5);
+   const next=[...head,...tail];
+   playQueueRef.current=next;
+   setActiveQueue(next.map(media=>({media})));
+  }
+ },[]);
 
  useEffect(()=>{
   if(!enabled)return;
@@ -203,6 +267,9 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
      void navigatePlayback('next',payload.mediaId,true);
     }else if(payload.ended!==true){
      playQueueRef.current=[];
+     bookmarkQueueRef.current=[];
+     bookmarkIndexRef.current=-1;
+     setActiveQueue([]);
     }
    },
   });
@@ -518,5 +585,5 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   await navigatePlayback(direction,active.mediaId,false);
  },[navigatePlayback]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,activeQueue,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,jumpPlayQueue,removeFromPlayQueue,shuffleRemainingQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
 }

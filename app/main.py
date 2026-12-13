@@ -3196,6 +3196,54 @@ def auto_tag_library_specs():
     return {'ok': True, 'updated': updated}
 
 
+@app.get('/api/library/largest')
+def library_largest(
+    watch_status: Literal['all', 'watched', 'unwatched'] = 'all',
+    root_id: int | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    clauses = ['missing=0', 'COALESCE(size,0)>0']
+    args: list[Any] = []
+    if watch_status == 'watched':
+        clauses.append('watched=1')
+    elif watch_status == 'unwatched':
+        clauses.append('watched=0')
+    if root_id is not None:
+        clauses.append('root_id=?')
+        args.append(root_id)
+    where = ' AND '.join(clauses)
+    with read_connection() as db:
+        rows = db.execute(
+            f'SELECT id, title, name, path, root_id, ext, size, duration, width, height, video_codec, watched, favorite '
+            f'FROM media WHERE {where} ORDER BY size DESC, id ASC LIMIT ?',
+            [*args, limit],
+        ).fetchall()
+    items = []
+    total_bytes = 0
+    for r in rows:
+        size = int(r['size'] or 0)
+        duration = float(r['duration'] or 0)
+        total_bytes += size
+        bitrate = round((size * 8.0 / duration) / 1_000_000.0, 1) if duration > 1 else 0.0
+        items.append({
+            'id': r['id'],
+            'title': r['title'] or r['name'],
+            'name': r['name'],
+            'path': r['path'],
+            'root_id': r['root_id'],
+            'ext': (r['ext'] or '').lstrip('.').upper(),
+            'size': size,
+            'duration': round(duration, 1),
+            'width': int(r['width'] or 0),
+            'height': int(r['height'] or 0),
+            'video_codec': r['video_codec'] or '',
+            'watched': bool(r['watched']),
+            'favorite': bool(r['favorite']),
+            'bitrate_mbps': bitrate,
+        })
+    return {'items': items, 'total_bytes': total_bytes}
+
+
 @app.get('/api/library/duplicates')
 def library_duplicates():
     with read_connection() as db:

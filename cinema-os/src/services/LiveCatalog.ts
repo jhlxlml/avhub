@@ -448,6 +448,19 @@ export async function deleteLiveLibraryTag(tag:string){
 export async function autoTagLiveLibrarySpecs(){
  return object(await mutateLive('POST','/api/library/tags/auto-specs'));
 }
+export type LiveLargestItem={id:number;title:string;name:string;path:string;root_id:number|null;ext:string;size:number;duration:number;width:number;height:number;video_codec:string;watched:boolean;favorite:boolean;bitrate_mbps:number};
+export async function fetchLiveLargestMedia(watchStatus:'all'|'watched'|'unwatched'='all',rootId?:number,limit=50,signal:AbortSignal=new AbortController().signal):Promise<{items:LiveLargestItem[];total_bytes:number}>{
+ const qs=new URLSearchParams({watch_status:watchStatus,limit:String(Math.max(1,Math.min(100,limit)))});
+ if(rootId!==undefined)qs.set('root_id',String(rootId));
+ const raw=object(await readLive(`/api/library/largest?${qs.toString()}`,signal));
+ const items=array(raw.items??[]).flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  const o=item as Record<string,unknown>;
+  if(typeof o.id!=='number')return [];
+  return [{id:o.id,title:text(o.title),name:text(o.name),path:text(o.path),root_id:typeof o.root_id==='number'?o.root_id:null,ext:text(o.ext),size:number(o.size),duration:number(o.duration),width:number(o.width),height:number(o.height),video_codec:text(o.video_codec),watched:Boolean(o.watched),favorite:Boolean(o.favorite),bitrate_mbps:number(o.bitrate_mbps)}];
+ });
+ return {items,total_bytes:number(raw.total_bytes)};
+}
 export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;number:string;recommended:boolean};
 export type LiveDuplicateGroup={reason:string;label:string;reclaimable_bytes:number;items:LiveDuplicateItem[]};
 export type LiveDuplicatesReport={groups:LiveDuplicateGroup[];total_groups:number;total_items:number;reclaimable_bytes:number};
