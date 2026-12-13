@@ -13,6 +13,7 @@ class MetadataInput(BaseModel):
     season: int | None = Field(default=None,ge=0,le=9999)
     episode: int | None = Field(default=None,ge=0,le=99999)
     rating: int | None = Field(default=None,ge=0,le=5)
+    user_note: str | None = Field(default=None,max_length=4000)
     tags: list[str] | None = Field(default=None,max_length=30)
     series_title: str | None = Field(default=None,min_length=1,max_length=300)
     series_id: int | None = Field(default=None,ge=1)

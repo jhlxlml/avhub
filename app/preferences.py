@@ -72,11 +72,12 @@ def validate(key, value):
                and not directory.startswith(('\\\\?\\','\\\\.\\')) and ':' not in directory[len(Path(directory).drive):]
                and (not directory or Path(directory).is_absolute()))
     elif re.fullmatch(r'playback\.[1-9]\d{0,15}',key) and isinstance(value,dict):
-        valid=(set(value)=={'source','audio','subtitle','delay'} and isinstance(value.get('source'),str)
+        valid=({'source','audio','subtitle','delay'}<=set(value)<={'source','audio','subtitle','delay','rotate'} and isinstance(value.get('source'),str)
                and re.fullmatch(r'[a-f0-9]{64}',value['source']) is not None
                and (value.get('audio') is None or type(value['audio']) is int and 0<=value['audio']<=65535)
                and (value.get('subtitle') is None or isinstance(value['subtitle'],str) and len(value['subtitle'])<=4096)
-               and number(value.get('delay'),-10,10))
+               and number(value.get('delay'),-10,10)
+               and ('rotate' not in value or (type(value['rotate']) is int and value['rotate'] in (0,90,180,270))))
     elif re.fullmatch(r'subtitle\.[1-9]\d{0,15}',key) and isinstance(value,dict):
         valid = set(value)=={'id','delay'} and isinstance(value.get('id'),str) and len(value['id'])<=4096 and number(value.get('delay'),-10,10)
     if not valid: raise HTTPException(422,'设置名称或值无效')

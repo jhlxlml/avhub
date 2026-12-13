@@ -66,11 +66,17 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*\/playback-state$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.source!=='string'||!/^[a-f0-9]{64}$/.test(body.source)||!isObject(body.changes))throw new Error('播放记忆参数无效');
    const keys=Object.keys(body.changes);
-   if(!keys.length||keys.some(k=>!['audio','subtitle','delay'].includes(k)))throw new Error('播放记忆字段无效');
+   if(!keys.length||keys.some(k=>!['audio','subtitle','delay','rotate'].includes(k)))throw new Error('播放记忆字段无效');
    payload=JSON.stringify({source:body.source,changes:body.changes});
   }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
-   if(!isObject(body)||Object.keys(body).length!==1||!('rating' in body)||(body.rating!==null&&(typeof body.rating!=='number'||!Number.isInteger(body.rating)||body.rating<0||body.rating>5)))throw new Error('评分参数无效');
-   payload=JSON.stringify({rating:body.rating});
+   if(!isObject(body)||Object.keys(body).length!==1)throw new Error('媒体更新参数无效');
+   if('rating' in body){
+    if(body.rating!==null&&(typeof body.rating!=='number'||!Number.isInteger(body.rating)||body.rating<0||body.rating>5))throw new Error('评分参数无效');
+    payload=JSON.stringify({rating:body.rating});
+   }else if('user_note' in body){
+    if(typeof body.user_note!=='string'||body.user_note.length>4000)throw new Error('观影笔记参数无效');
+    payload=JSON.stringify({user_note:body.user_note});
+   }else throw new Error('不支持的媒体更新字段');
   }else if(method==='POST'&&url.pathname==='/api/playlists'&&url.search===''){
    if(!isObject(body)||typeof body.name!=='string'||!body.name.trim()||body.name.length>80)throw new Error('播放列表名称无效');
    if(body.media_id!==undefined&&(typeof body.media_id!=='number'||!Number.isSafeInteger(body.media_id)||body.media_id<1))throw new Error('播放列表视频参数无效');

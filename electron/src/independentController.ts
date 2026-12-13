@@ -727,6 +727,25 @@ mp.add_forced_key_binding('Ctrl+0','avhub-reset-all',function()
     ui.aspect_idx=1;ui.preset_idx=1
     show_toast('画面缩放/旋转/镜像/比例/色彩已全部还原',false,2.0)
 end)
+mp.add_forced_key_binding('Ctrl+t','avhub-sleep-timer',function()
+    local modes={{label='15 分钟后关闭',sec=900},{label='30 分钟后关闭',sec=1800},{label='60 分钟后关闭',sec=3600},{label='播完本片后关闭',eof=true},{label='已关闭睡眠定时',off=true}}
+    if ui.sleep_timer then ui.sleep_timer:kill();ui.sleep_timer=nil end
+    ui.sleep_eof=false
+    ui.sleep_idx=((ui.sleep_idx or 0)%#modes)+1
+    local m=modes[ui.sleep_idx]
+    if m.sec then
+        ui.sleep_timer=mp.add_timeout(m.sec,function() ui.sleep_timer=nil;ui.sleep_idx=0;mp.commandv('script-message-to','avhub_ui','close') end)
+    elseif m.eof then
+        ui.sleep_eof=true
+    end
+    show_toast('睡眠定时 · '..m.label,false,2.2)
+end)
+mp.register_event('end-file',function(e)
+    if ui.sleep_eof and e and e.reason=='eof' then
+        ui.sleep_eof=false;ui.sleep_idx=0
+        mp.commandv('script-message-to','avhub_ui','close')
+    end
+end)
 mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()
@@ -780,7 +799,7 @@ mp.register_script_message('hover-thumb',function(bucket_s,file_path,w_s,h_s)
     ui.thumb={bucket=b,path=file_path,w=math.floor(w),h=math.floor(h)}
     request()
 end)
-mp.register_event('shutdown',function() hide_thumb_overlay();if pending then pending:kill() end;if toast_timer then toast_timer:kill() end;if seek_timer then seek_timer:kill() end;overlay:remove() end)
+mp.register_event('shutdown',function() hide_thumb_overlay();if ui.sleep_timer then ui.sleep_timer:kill();ui.sleep_timer=nil end;if pending then pending:kill() end;if toast_timer then toast_timer:kill() end;if seek_timer then seek_timer:kill() end;overlay:remove() end)
 mp.add_timeout(1.05,request)
 request()
 `;

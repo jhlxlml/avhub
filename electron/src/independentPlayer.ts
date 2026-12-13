@@ -65,7 +65,7 @@ export class IndependentPlayer{
         this.toast(s,notice?`▶ ${s.title} · ${notice}`:`▶ ${s.title}`,notice?3.4:2.6),
         s.client.command(['set_property','ab-loop-a','no']).catch(()=>{}),
         s.client.command(['set_property','ab-loop-b','no']).catch(()=>{}),
-        s.client.command(['set_property','video-rotate',0]).catch(()=>{}),
+        s.client.command(['set_property','video-rotate',[90,180,270].includes(Number(memory.rotate))?Number(memory.rotate):0]).catch(()=>{}),
         s.client.command(['set_property','video-zoom',0]).catch(()=>{}),
         s.client.command(['set_property','video-pan-x',0]).catch(()=>{}),
         s.client.command(['set_property','video-pan-y',0]).catch(()=>{}),
@@ -172,7 +172,8 @@ export class IndependentPlayer{
         await client.command(['set_property','sub-delay',memory.delay]);
       };
       const audio=prefs.values?.audio||{volume:1,muted:false},style=subtitleStyle(prefs.values?.subtitleAppearance??defaultSubtitleAppearance);
-      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0?restore:undefined,input,controller,!paused);
+      const savedRotate=[90,180,270].includes(Number(memory.rotate))?Number(memory.rotate):0;
+      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,...(savedRotate?[`--video-rotate=${savedRotate}`]:[]),'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0?restore:undefined,input,controller,!paused);
       // OSD cannot render until the native output exists. Keep the source startup
       // budget while MPV is starting, then allow 2s for the actual controller.
       const uiStarted=performance.now(),uiDeadline=uiStarted+30000;let uiReady=false,outputReadyDeadline:number|undefined;
@@ -230,7 +231,9 @@ export class IndependentPlayer{
         const tracks=Array.isArray(p['track-list'])?p['track-list']:[],audio=rememberedTrack(tracks,'audio',p.aid as number);
         const external=tracks.find((t:any)=>t.type==='sub'&&t.id===p.sid&&t.external)?.['external-filename'];
         const subtitle=external&&s.externalSubtitles.includes(external)?external:rememberedTrack(tracks,'sub',p.sid===false?'no':p.sid as number|string);
-        const changes={...(audio!==undefined?{audio}:{}),...(subtitle!==undefined?{subtitle}:{}),...(typeof p['sub-delay']==='number'?{delay:p['sub-delay']}:{})};
+        const rawRot=typeof p['video-rotate']==='number'?((Math.round(p['video-rotate'])%360)+360)%360:undefined;
+        const rotate=rawRot!==undefined&&[0,90,180,270].includes(rawRot)?rawRot:undefined;
+        const changes={...(audio!==undefined?{audio}:{}),...(subtitle!==undefined?{subtitle}:{}),...(typeof p['sub-delay']==='number'?{delay:p['sub-delay']}:{}),...(rotate!==undefined?{rotate}:{})};
         const signature=JSON.stringify(changes);
         if(!s.memoryRetired&&signature!==s.lastMemory&&Object.keys(changes).length)writes.push(this.deps.api(`/api/media/${s.mediaId}/playback-state`,'PATCH',{source:s.memory.source,changes,updated_at:Date.now()}).then(()=>{s.lastMemory=signature;}).catch(error=>{if(error.status===409)s.memoryRetired=true;else throw error;}));
         if(typeof p.volume==='number'&&typeof p.mute==='boolean'&&typeof p.speed==='number'){

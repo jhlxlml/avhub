@@ -254,6 +254,8 @@ def bootstrap() -> None:
             db.execute("ALTER TABLE media ADD COLUMN video_color TEXT NOT NULL DEFAULT '{}'")
         if 'manual_watched' not in columns:
             db.execute('ALTER TABLE media ADD COLUMN manual_watched INTEGER')
+        if 'user_note' not in columns:
+            db.execute("ALTER TABLE media ADD COLUMN user_note TEXT NOT NULL DEFAULT ''")
         media_order.install(db)
         series_library.install(db)
         file_operations.install(db)
@@ -2248,8 +2250,8 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
     sql = "SELECT * FROM media WHERE missing=0"; args: list[Any] = []
     if q:
         literal_query = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        sql += " AND (title LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM main.media_catalog_meta c WHERE c.media_id=media.id AND (c.number LIKE ? ESCAPE '\\' OR c.normalized_number LIKE ? ESCAPE '\\' OR c.localized_title LIKE ? ESCAPE '\\')))"
-        args += [f"%{literal_query}%"] * 6
+        sql += " AND (title LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\' OR user_note LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM main.media_catalog_meta c WHERE c.media_id=media.id AND (c.number LIKE ? ESCAPE '\\' OR c.normalized_number LIKE ? ESCAPE '\\' OR c.localized_title LIKE ? ESCAPE '\\')))"
+        args += [f"%{literal_query}%"] * 7
     if view == "movies": sql += " AND kind='movie'"
     if view == "series": sql += " AND kind='episode'"
     if kind: sql += " AND kind=?"; args.append(kind)

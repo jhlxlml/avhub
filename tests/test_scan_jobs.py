@@ -247,6 +247,11 @@ class ScanJobsTests(unittest.TestCase):
         csv_res=m.export_library_csv()
         self.assertEqual(csv_res.headers.get('X-AVHub-Export-Count'),'1')
         self.assertIn('keep.mp4',csv_res.body.decode('utf-8-sig'))
+        mid=m.media(page=1,page_size=5)['items'][0]['id']
+        m.edit_media(mid,m.EditInput(user_note='经典名场面备忘'))
+        found_note=m.media(q='名场面',page=1,page_size=10)
+        self.assertEqual(found_note['total'],1)
+        self.assertEqual(found_note['items'][0]['user_note'],'经典名场面备忘')
 
 
 if __name__=='__main__':unittest.main()
