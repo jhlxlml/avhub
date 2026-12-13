@@ -2244,6 +2244,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           duration_band: Literal['short','medium','long'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
           has_subtitles: Literal['yes','no'] | None = None,
+          has_note: Literal['yes'] | None = None,
           root_id: int | None = None, folder: str = '', recursive: bool = True, limit: int = Query(300, ge=1, le=1000),
           page: int | None = Query(None, ge=1), page_size: int = Query(48, ge=1, le=120),
           sort: Literal['recent','recent_asc','added','added_asc','modified_desc','modified_asc','name','name_desc','duration_desc','duration_asc','resolution_desc','resolution_asc','size_desc','size_asc','number_asc','number_desc','release_date_asc','release_date_desc','maker_asc','maker_desc'] = 'recent'):
@@ -2313,6 +2314,8 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         sql += " AND rating IS NOT NULL AND rating>0"
     elif rating_filter == 'unrated':
         sql += " AND (rating IS NULL OR rating=0)"
+    if has_note == 'yes':
+        sql += " AND user_note IS NOT NULL AND TRIM(user_note) != ''"
     if resolution:
         if resolution not in media_order.RESOLUTION_BANDS: raise HTTPException(400,'不支持的分辨率筛选')
         low,high=media_order.RESOLUTION_BANDS[resolution]
@@ -2338,7 +2341,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         # For a whole-library search, counting in physical row order avoids
         # random heap lookups through that index. Selective matches then sort a
         # small result set; broad matches retain indexed order and bounded LIMIT.
-        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not exclude_genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution and not has_subtitles and not rating_filter
+        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not exclude_genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution and not has_subtitles and not rating_filter and not has_note
         count_sql = sql.replace('FROM media', 'FROM media NOT INDEXED', 1) if search_scan else sql
         matching_ids = None
         if search_scan:
@@ -3048,7 +3051,7 @@ def export_library_csv():
     with read_connection() as db:
         rows = db.execute('''
             SELECT m.id, m.title, m.name, m.path, m.ext, m.size, m.duration, m.width, m.height,
-                   m.video_codec, m.rating, m.watched, m.favorite, m.tags,
+                   m.video_codec, m.rating, m.watched, m.favorite, m.tags, m.user_note,
                    COALESCE(c.number, '') AS catalog_number,
                    COALESCE(c.media_type, m.kind, '') AS media_type,
                    COALESCE(c.localized_title, '') AS localized_title,
@@ -3061,7 +3064,7 @@ def export_library_csv():
     buf = io.StringIO()
     buf.write('\ufeff')
     writer = csv.writer(buf)
-    writer.writerow(['ID', '标题', '番号', '类型', '文件名', '所在路径', '体积(MB)', '时长(分)', '分辨率', '格式', '视频编码', '评分', '已看', '收藏', '演员', '标签'])
+    writer.writerow(['ID', '标题', '番号', '类型', '文件名', '所在路径', '体积(MB)', '时长(分)', '分辨率', '格式', '视频编码', '评分', '已看', '收藏', '演员', '标签', '观影笔记'])
     for r in rows:
         try:
             tags_str = ' / '.join(t for t in json.loads(r['tags'] or '[]') if isinstance(t, str) and t.strip())
@@ -3086,6 +3089,7 @@ def export_library_csv():
             '是' if r['favorite'] else '否',
             r['actor_names'] or '',
             tags_str,
+            r['user_note'] or '',
         ])
     return Response(
         content=buf.getvalue().encode('utf-8'),

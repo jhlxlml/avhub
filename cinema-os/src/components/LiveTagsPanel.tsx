@@ -49,16 +49,16 @@ export function LiveTagsPanel({active,revision,onReload,onExploreQuery,notify}:{
    </div>
   </SectionTitle>
   <Notice>支持全库重命名或合并同义标签（输入已有标签名即可合并去重）、批量删除冗余标签，以及按 4K/8K 与内嵌中文字幕自动补标；全程只更新元数据索引，不改动原视频文件。</Notice>
-  <article className="panel" style={{margin:'12px 0'}}>
+  <article className="panel tag-rule-card">
    <div className="section-heading">
     <div>
      <h3>自定义关键词自动打标（先预览后应用）</h3>
      <p>按文件名、路径或标题关键词批量补打标签，自动跳过已有该标签的作品，不修改原文件。</p>
     </div>
    </div>
-   <div className="actions" style={{flexWrap:'wrap',marginTop:'8px'}}>
-    <input aria-label="匹配关键词" placeholder="匹配关键词，如 HDR / 无码 / 中字..." value={ruleKeyword} maxLength={80} onChange={e=>{setRuleKeyword(e.target.value);setRulePreview(null);}} style={{minWidth:'180px',flex:1}}/>
-    <input aria-label="目标标签名" placeholder="要打上的标签名..." value={ruleTag} maxLength={60} onChange={e=>{setRuleTag(e.target.value);setRulePreview(null);}} style={{minWidth:'150px',flex:1}}/>
+   <div className="tag-rule-form">
+    <input aria-label="匹配关键词" placeholder="匹配关键词，如 HDR / 无码 / 中字..." value={ruleKeyword} maxLength={80} onChange={e=>{setRuleKeyword(e.target.value);setRulePreview(null);}}/>
+    <input aria-label="目标标签名" placeholder="要打上的标签名..." value={ruleTag} maxLength={60} onChange={e=>{setRuleTag(e.target.value);setRulePreview(null);}}/>
     <select aria-label="匹配范围" value={ruleScope} onChange={e=>{setRuleScope(e.target.value as 'all'|'filename'|'path'|'title');setRulePreview(null);}}>
      <option value="all">文件名 / 路径 / 标题</option>
      <option value="filename">仅文件名</option>
@@ -90,13 +90,13 @@ export function LiveTagsPanel({active,revision,onReload,onExploreQuery,notify}:{
      finally{setBusy(false);}
     }}>确认打标 ({rulePreview.matched} 部)</Button>}
    </div>
-   {rulePreview&&<div style={{marginTop:'10px',fontSize:'12px',color:'var(--muted)'}}>
+   {rulePreview&&<div className={`tag-rule-preview ${rulePreview.matched>0?'is-matched':''}`}>
     {rulePreview.matched===0?<span>未找到包含「{rulePreview.keyword}」且尚未打标「{rulePreview.tag}」的作品。</span>:<>
      <span>预计命中 <strong>{rulePreview.matched}</strong> 部作品{rulePreview.samples.length?`（样例：${rulePreview.samples.slice(0,4).map(s=>s.title||s.name).join('、')}${rulePreview.matched>4?' 等':''}）`:''}</span>
     </>}
    </div>}
   </article>
-  <div className="inline-search-box" style={{maxWidth:'360px'}}>
+  <div className="inline-search-box tags-search-bar">
    <Search size={14}/>
    <input aria-label="搜索标签" placeholder="搜索标签名称…" value={query} onChange={e=>setQuery(e.target.value)}/>
    {query&&<button type="button" className="search-clear-btn" aria-label="清空标签搜索" onClick={()=>setQuery('')}><X size={12}/></button>}

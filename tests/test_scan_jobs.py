@@ -252,6 +252,11 @@ class ScanJobsTests(unittest.TestCase):
         found_note=m.media(q='名场面',page=1,page_size=10)
         self.assertEqual(found_note['total'],1)
         self.assertEqual(found_note['items'][0]['user_note'],'经典名场面备忘')
+        has_note_res=m.media(has_note='yes',page=1,page_size=10)
+        self.assertEqual(has_note_res['total'],1)
+        csv_with_note=m.export_library_csv().body.decode('utf-8-sig')
+        self.assertIn('观影笔记',csv_with_note)
+        self.assertIn('经典名场面备忘',csv_with_note)
 
 
 if __name__=='__main__':unittest.main()

@@ -1,14 +1,138 @@
 /* ==========================================================================
-   Cinema OS Global Visual Unification (All Pages & Modals, Light & Dark)
-   Consistent borderless micro-elevation surfaces, 10/14/16px radii, 34/36px controls
+   Cinema OS Global Visual Unification — Scheme A (Borderless Tonal Surfaces)
+   Complete cross-page audit: zero gray strokes, pure tonal hierarchy & recessed inputs.
    ========================================================================== */
 
-/* A. Global Surfaces: Panels, Notices, Modals, Toasts, Playback Dock */
-.panel {
+/* A. Primary Surfaces & Cards: Pure Tonal Elevation (Zero Outer Borders) */
+.panel,
+.detail-about-card,
+.detail-bookmarks-card,
+.detail-note-card,
+.detail-file-layout > section,
+.detail-subtitles-section,
+.detail-disclosure,
+.source-disclosure,
+.episode-list article,
+.settings-card,
+.settings-about-hero,
+.root-card,
+.scan-status-panel,
+.mgmt-health-card,
+.insights-card,
+.insights-kpi,
+.dup-group-card,
+.actor-profile,
+.actor-profile.actor-profile-hero,
+.actor-tile,
+.actor-batch-progress,
+.scraper-search-card,
+.scraper-import-card,
+.scraper-record,
+.candidate-card,
+.table-wrap,
+.global-bookmark-card,
+.random-picker-card {
   border: 0;
   border-radius: 14px;
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+  box-shadow: none;
+}
+
+.detail-about-card,
+.detail-bookmarks-card,
+.detail-note-card,
+.detail-file-layout > section,
+.detail-subtitles-section,
+.settings-card,
+.settings-about-hero,
+.actor-profile.actor-profile-hero {
+  border-radius: 16px;
+}
+
+.detail-file-layout > section,
+.detail-subtitles-section {
+  padding: 18px 20px;
+}
+.detail-subtitles-section {
+  margin-top: 16px;
+}
+
+/* Light themes: ultra-soft diffuse elevation instead of gray strokes */
+html[data-color-scheme=light] .panel,
+html[data-color-scheme=light] .detail-about-card,
+html[data-color-scheme=light] .detail-bookmarks-card,
+html[data-color-scheme=light] .detail-note-card,
+html[data-color-scheme=light] .detail-file-layout > section,
+html[data-color-scheme=light] .detail-subtitles-section,
+html[data-color-scheme=light] .detail-disclosure,
+html[data-color-scheme=light] .source-disclosure,
+html[data-color-scheme=light] .episode-list article,
+html[data-color-scheme=light] .settings-card,
+html[data-color-scheme=light] .settings-about-hero,
+html[data-color-scheme=light] .root-card,
+html[data-color-scheme=light] .scan-status-panel,
+html[data-color-scheme=light] .mgmt-health-card,
+html[data-color-scheme=light] .insights-card,
+html[data-color-scheme=light] .insights-kpi,
+html[data-color-scheme=light] .dup-group-card,
+html[data-color-scheme=light] .actor-profile,
+html[data-color-scheme=light] .actor-profile.actor-profile-hero,
+html[data-color-scheme=light] .actor-tile,
+html[data-color-scheme=light] .scraper-search-card,
+html[data-color-scheme=light] .scraper-import-card,
+html[data-color-scheme=light] .table-wrap,
+html[data-color-scheme=light] .global-bookmark-card {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+
+/* Hover / active feedback on interactive cards without gray strokes */
+.mgmt-health-card:hover,
+.actor-tile:hover {
+  background: color-mix(in srgb, var(--surface-raised) 65%, var(--surface));
+  box-shadow: var(--shadow-sm);
+}
+.mgmt-health-card.is-active {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  box-shadow: none;
+}
+
+/* Empty states: transparent open canvas with borderless tonal icon badge */
+.empty {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.empty-icon {
+  border: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-color-scheme=light] .empty-icon {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+/* Lightweight secondary blocks & disclosures */
+.detail-cast-empty {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  box-shadow: none;
+}
+.detail-disclosure,
+.source-disclosure {
+  transition: background var(--motion-fast);
+}
+.detail-disclosure:hover,
+.source-disclosure:hover {
+  background: color-mix(in srgb, var(--surface-raised) 55%, var(--surface));
+}
+.detail-about-card .detail-disclosure {
+  background: color-mix(in srgb, var(--bg) 48%, var(--surface));
+  box-shadow: none;
+}
+html[data-color-scheme=light] .detail-about-card .detail-disclosure {
+  background: color-mix(in srgb, var(--bg) 74%, var(--surface));
+  box-shadow: none;
 }
 .notice {
   border: 0;
@@ -16,35 +140,184 @@
   padding: 12px 16px;
   font-size: 12.5px;
   line-height: 1.6;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  box-shadow: none;
 }
-.modal:not(.frameless) {
+
+/* Nested cards inside cards/modals (completeness KPIs, scan error rows, update & frame picker boxes) */
+.insights-card .insights-kpi,
+.scan-error-row,
+.update-download-card,
+.update-notes-box,
+.frame-picker-custom,
+.subtitle-cinema-stage {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 48%, var(--surface));
+  box-shadow: none;
+}
+html[data-color-scheme=light] .insights-card .insights-kpi,
+html[data-color-scheme=light] .scan-error-row,
+html[data-color-scheme=light] .update-download-card,
+html[data-color-scheme=light] .update-notes-box,
+html[data-color-scheme=light] .frame-picker-custom {
+  background: color-mix(in srgb, var(--bg) 74%, var(--surface));
+  box-shadow: none;
+}
+
+/* Floating Overlays: Clean Diffuse Shadow, Zero Stroke */
+.modal:not(.frameless),
+dialog.modal {
   border: 0;
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent), var(--shadow-lg);
+  box-shadow: var(--shadow-lg);
 }
+.toast,
+.playback-dock,
+.more-popover,
+.context-menu,
+.theme-popover,
+.cover-size-popover,
+.recycle-popover {
+  border: 0;
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+}
+
+/* B. Recessed Tonal Inputs (Zero Default Border, Accent Ring Only on Focus) */
+.panel input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.panel textarea,
+.panel select,
+.detail-about-card input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.detail-bookmarks-card input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.tag-add-form input,
+.bookmark-add-form input,
+.detail-note-input,
+.actor-bio-edit textarea,
 .modal:not(.frameless) input:not([type=checkbox]):not([type=radio]):not([type=range]),
 .modal:not(.frameless) select,
-.modal:not(.frameless) textarea {
+.modal:not(.frameless) textarea,
+.scraper-search-card input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.scraper-search-card select,
+.scraper-search-card textarea,
+.tag-rule-form input,
+.tag-rule-form select,
+.series-skip-controls input[type="number"],
+.filter-drawer select,
+.filter-drawer input[type="date"] {
   border: 0;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--field) 82%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+  color: var(--text);
+  box-shadow: none;
+  transition: background var(--motion-fast), box-shadow var(--motion-fast);
 }
+
+html[data-color-scheme=light] .panel input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html[data-color-scheme=light] .panel textarea,
+html[data-color-scheme=light] .panel select,
+html[data-color-scheme=light] .detail-about-card input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html[data-color-scheme=light] .detail-bookmarks-card input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html[data-color-scheme=light] .tag-add-form input,
+html[data-color-scheme=light] .bookmark-add-form input,
+html[data-color-scheme=light] .detail-note-input,
+html[data-color-scheme=light] .actor-bio-edit textarea,
+html[data-color-scheme=light] .modal:not(.frameless) input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html[data-color-scheme=light] .modal:not(.frameless) select,
+html[data-color-scheme=light] .modal:not(.frameless) textarea,
+html[data-color-scheme=light] .scraper-search-card input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html[data-color-scheme=light] .scraper-search-card select,
+html[data-color-scheme=light] .scraper-search-card textarea,
+html[data-color-scheme=light] .tag-rule-form input,
+html[data-color-scheme=light] .tag-rule-form select,
+html[data-color-scheme=light] .series-skip-controls input[type="number"],
+html[data-color-scheme=light] .filter-drawer select,
+html[data-color-scheme=light] .filter-drawer input[type="date"] {
+  background: color-mix(in srgb, var(--bg) 78%, var(--surface));
+  box-shadow: none;
+}
+
+.panel input:not([type=checkbox]):not([type=radio]):not([type=range]):hover,
+.panel textarea:hover,
+.panel select:hover,
+.detail-about-card input:not([type=checkbox]):not([type=radio]):not([type=range]):hover,
+.detail-bookmarks-card input:not([type=checkbox]):not([type=radio]):not([type=range]):hover,
+.tag-add-form input:hover,
+.bookmark-add-form input:hover,
+.detail-note-input:hover,
+.actor-bio-edit textarea:hover,
+.modal:not(.frameless) input:not([type=checkbox]):not([type=radio]):not([type=range]):hover,
+.modal:not(.frameless) select:hover,
+.modal:not(.frameless) textarea:hover,
+.tag-rule-form input:hover,
+.tag-rule-form select:hover {
+  background: color-mix(in srgb, var(--bg) 38%, var(--surface));
+}
+
+.panel input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
+.panel textarea:focus,
+.panel select:focus,
+.detail-about-card input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
+.detail-bookmarks-card input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
+.tag-add-form input:focus,
+.bookmark-add-form input:focus,
+.detail-note-input:focus,
+.actor-bio-edit textarea:focus,
+.modal:not(.frameless) input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
+.modal:not(.frameless) select:focus,
+.modal:not(.frameless) textarea:focus,
+.scraper-search-card input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
+.scraper-search-card textarea:focus,
+.tag-rule-form input:focus,
+.tag-rule-form select:focus,
+.series-skip-controls input[type="number"]:focus {
+  outline: none;
+  background: color-mix(in srgb, var(--bg) 34%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
 .modal:not(.frameless) input:not([type=checkbox]):not([type=radio]):not([type=range]),
 .modal:not(.frameless) select {
   min-height: 36px;
   font-size: 13px;
 }
-.toast,
-.playback-dock {
+
+.inline-search-box,
+.settings-filter-box {
   border: 0;
-  border-radius: 14px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent), var(--shadow-lg);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 48%, var(--surface));
+  box-shadow: none;
+}
+.inline-search-box:focus-within,
+.settings-filter-box:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
-/* B. Unified Tabs & Segmented Controls across Detail, Management, Scraper & Actors */
+/* C. Unified Borderless Toolbars, Pill Groups, Tabs & Secondary Buttons */
+.collection-actions.is-live-toolbar .live-tool-pill,
+.collection-actions.is-live-toolbar .sort-combo-pill,
+.collection-actions.is-live-toolbar .live-resolution-pill,
+.collection-actions.is-live-toolbar .live-view-switch,
+.collection-actions.is-live-toolbar .live-view-controls > .button,
+.collection-actions.is-live-toolbar .cover-size-control > .button,
+.topbar-theme-group,
+.settings-pill-nav {
+  border: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .live-tool-pill,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .sort-combo-pill,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .live-resolution-pill,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .live-view-switch,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .live-view-controls > .button,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .cover-size-control > .button,
+html[data-color-scheme=light] .settings-pill-nav {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+}
+
 .tabs .button,
 .collection-tabs .button {
   border: 0;
@@ -56,101 +329,144 @@
   font-weight: 500;
   background: transparent;
   color: var(--muted);
-  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+  box-shadow: none;
+  transition: background var(--motion-fast), color var(--motion-fast);
 }
 .tabs .button:hover,
 .collection-tabs .button:hover {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text);
 }
 .tabs .button[aria-pressed=true],
-.collection-tabs .button[aria-pressed=true] {
-  background: var(--surface);
+.collection-tabs .button[aria-pressed=true],
+.settings-pill-nav button.active {
+  background: var(--surface-raised);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent), var(--shadow-sm);
+  box-shadow: none;
+}
+html[data-color-scheme=light] .tabs .button[aria-pressed=true],
+html[data-color-scheme=light] .collection-tabs .button[aria-pressed=true],
+html[data-color-scheme=light] .settings-pill-nav button.active {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
-/* C. Detail Page Sub-tabs (Gallery, Technical/Subtitles, Sources, Episodes) */
-.detail-file-layout > section,
-.detail-subtitles-section {
-  padding: 18px 20px;
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+/* Soften card-internal buttons so they sit naturally without harsh borders */
+.detail-about-card .button:not(.primary):not(.danger),
+.detail-bookmarks-card .button:not(.primary):not(.danger),
+.detail-note-card .button:not(.primary):not(.danger),
+.tag-rule-card .button:not(.primary):not(.danger),
+.settings-card .button:not(.primary):not(.danger),
+.root-card .button:not(.primary):not(.danger) {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  box-shadow: none;
 }
-.detail-subtitles-section {
-  margin-top: 16px;
+.detail-about-card .button:not(.primary):not(.danger):hover:not(:disabled),
+.detail-bookmarks-card .button:not(.primary):not(.danger):hover:not(:disabled),
+.detail-note-card .button:not(.primary):not(.danger):hover:not(:disabled),
+.tag-rule-card .button:not(.primary):not(.danger):hover:not(:disabled),
+.settings-card .button:not(.primary):not(.danger):hover:not(:disabled),
+.root-card .button:not(.primary):not(.danger):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+/* D. Sub-Items, Chips & Pills: Tonal Contrast, Zero Hard Rings */
+.subtitle-track-btn,
+.dup-item-row,
+.work-row,
+.detail-cast-grid .actor-row,
+.actor-row.actor-card-chip,
+.bookmark-card,
+.storyboard-card,
+.home-actor-pill,
+.smart-preset-pill,
+.drawer-chip-group button,
+.scan-error-chip,
+.scan-ignore-chip,
+.scan-ignore-preset {
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--bg) 44%, var(--surface));
+  transition: background var(--motion-fast), transform var(--motion-fast);
+}
+.home-actor-pill,
+.smart-preset-pill {
+  background: var(--surface);
+}
+html[data-color-scheme=light] .subtitle-track-btn,
+html[data-color-scheme=light] .dup-item-row,
+html[data-color-scheme=light] .work-row,
+html[data-color-scheme=light] .detail-cast-grid .actor-row,
+html[data-color-scheme=light] .actor-row.actor-card-chip,
+html[data-color-scheme=light] .bookmark-card,
+html[data-color-scheme=light] .drawer-chip-group button,
+html[data-color-scheme=light] .scan-error-chip,
+html[data-color-scheme=light] .scan-ignore-chip,
+html[data-color-scheme=light] .scan-ignore-preset {
+  background: color-mix(in srgb, var(--bg) 68%, var(--surface));
 }
 .subtitle-track-btn {
-  border: 0;
-  border-radius: 11px;
+  border-radius: 12px;
   padding: 9px 13px;
-  background: color-mix(in srgb, var(--field) 72%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
-  transition: background var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
 }
-.subtitle-track-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--field) 96%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+.subtitle-track-btn:hover:not(:disabled),
+.work-row:hover,
+.detail-cast-grid .actor-row:hover,
+.actor-row.actor-card-chip:hover,
+.home-actor-pill:hover,
+.drawer-chip-group button:hover {
+  background: color-mix(in srgb, var(--surface-raised) 72%, var(--surface));
+  box-shadow: none;
 }
-.subtitle-track-btn.is-active {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent);
+.subtitle-track-btn.is-active,
+.dup-item-row.is-recommended,
+.drawer-chip-group button[aria-pressed=true],
+.scan-error-chip.is-active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--text);
+  box-shadow: none;
 }
 .detail-gallery .gallery-item {
   border: 0;
   border-radius: 14px;
   overflow: hidden;
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
+  box-shadow: none;
   transition: transform var(--motion-fast), box-shadow var(--motion-fast);
 }
 .detail-gallery .gallery-item:hover {
   transform: translateY(-2px);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent), var(--shadow-md);
-}
-.episode-list article {
-  border: 0;
-  border-radius: 14px;
-  padding: 14px 16px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), var(--shadow-sm);
-}
-
-/* D. Management Duplicates, Insights Chips & Scraper Cards */
-.dup-item-row {
-  border: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--field) 64%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
-}
-.dup-item-row.is-recommended {
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: var(--shadow-md);
 }
 .dup-spec-pill,
-.insights-chip {
+.insights-chip,
+.detail-spec-pill {
   border: 0;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: none;
+  background: color-mix(in srgb, var(--bg) 45%, var(--surface));
 }
 .insights-chip:hover {
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  box-shadow: none;
 }
 .scraper-record:hover,
 .candidate-card:hover {
   transform: translateY(-2px);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent), var(--shadow-md);
+  box-shadow: var(--shadow-md);
 }
 .work-row {
   border-radius: 12px;
   border-bottom: 0;
   padding: 12px 14px;
-  background: color-mix(in srgb, var(--field) 56%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
 }
-.work-row:hover {
-  background: color-mix(in srgb, var(--field) 86%, transparent);
+
+/* Soften internal hairlines inside cards */
+.settings-card > .setting-row {
+  border-bottom-color: color-mix(in srgb, var(--text) 4.5%, transparent);
+}
+.detail-about-meta .detail-overview {
+  border-bottom-color: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 /* E. Random Picker Modal & Search History Strip */
@@ -160,14 +476,13 @@
   gap: 18px;
   padding: 16px;
   border-radius: 16px;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 85%, transparent);
+  background: color-mix(in srgb, var(--bg) 45%, var(--surface));
 }
 .random-picker-thumb {
   aspect-ratio: 16 / 10;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--surface-3);
+  background: var(--bg);
 }
 .random-picker-thumb img {
   width: 100%;
@@ -207,4 +522,326 @@
   .random-picker-card {
     grid-template-columns: 1fr;
   }
+}
+
+/* F. Feature-Specific Layout & Polish */
+.detail-note-section {
+  margin-top: 20px;
+}
+.detail-note-card {
+  padding: 16px 18px;
+}
+.detail-note-input {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.detail-note-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.detail-note-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.detail-versions-strip {
+  align-items: center;
+}
+.detail-versions-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.detail-spec-pill.is-clickable {
+  cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.detail-spec-pill.is-clickable:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--text);
+}
+
+/* Bookmark 3-button spacing: del=6px, edit=34px, clip=62px */
+.bookmark-card-clip {
+  right: 62px;
+}
+.clip-time-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.clip-time-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Topbar detail prev/next: match borderless circular .detail-back ghost icon buttons */
+.detail-step-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.topbar .detail-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+}
+.topbar .detail-step-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.topbar .detail-step-btn:disabled {
+  opacity: 0.32;
+}
+
+/* Playback queue modal */
+.queue-modal-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.queue-table-scroll {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.is-current-queue-row {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Library folder strip & breadcrumbs */
+.library-workspace .folder-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  margin: 0 0 10px;
+  max-height: 108px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: none;
+}
+.folder-recursive-toggle {
+  font-size: 12px;
+  color: var(--muted);
+  padding-right: 8px;
+  margin-right: 2px;
+  border-right: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+}
+.folder-breadcrumbs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.folder-crumb-sep {
+  opacity: 0.45;
+  margin-right: 3px;
+}
+.folder-sub-count {
+  font-size: 11px;
+  opacity: 0.68;
+  margin-left: 2px;
+}
+.folder-play-btn {
+  margin-left: auto;
+}
+
+/* History quick filters pill group */
+.history-quick-filters {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  box-shadow: none;
+}
+.history-quick-filters .button {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+/* Filter drawer header row */
+.drawer-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Series detail banner & skip intro/outro controls (shared by Library & Detail) */
+.series-detail-banner {
+  margin-bottom: 16px;
+  padding: 16px 18px;
+}
+.series-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.series-detail-meta h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.series-detail-progress {
+  width: 100%;
+  max-width: 420px;
+}
+.series-detail-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 5%, transparent);
+}
+.series-skip-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.series-skip-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.series-skip-controls input[type="number"] {
+  width: 64px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  text-align: center;
+  border-radius: 8px;
+}
+
+/* Management: Tag auto-rule card & Insights KPI button pinning */
+.tag-rule-card {
+  margin: 14px 0;
+  padding: 16px 18px;
+}
+.tag-rule-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tag-rule-form input,
+.tag-rule-form select {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.tag-rule-form input {
+  flex: 1 1 170px;
+  min-width: 160px;
+}
+.tag-rule-preview {
+  margin-top: 12px;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--bg) 48%, var(--surface));
+  box-shadow: none;
+}
+.tag-rule-preview.is-matched {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+}
+.tags-search-bar {
+  max-width: 360px;
+  margin-bottom: 12px;
+}
+.insights-kpi {
+  display: flex;
+  flex-direction: column;
+}
+.insights-kpi .button {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+/* Scraper batch paste toolbar */
+.scraper-batch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 10px;
+}
+.scraper-batch-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* Settings: wide segmented-inline wrapping & borderless tonal surface */
+.settings-card > .setting-row {
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.segmented-inline {
+  border: 0;
+  border-radius: 10px;
+  flex-wrap: wrap;
+  background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+  box-shadow: none;
+}
+html[data-color-scheme=light] .segmented-inline {
+  background: color-mix(in srgb, var(--bg) 76%, var(--surface));
+}
+.segmented-inline button {
+  border-radius: 8px;
+}
+.segmented-inline button[aria-pressed="true"] {
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: none;
+}
+html[data-color-scheme=light] .segmented-inline button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }

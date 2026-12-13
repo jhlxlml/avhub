@@ -64,7 +64,7 @@ const mpvShortcuts:[string,string[]][]=[
  ['原分辨率截图',['C']],
  ['保存 / 跳转书签',['B','Shift + B','Ctrl + B']],
  ['切换内嵌章节 / 回片头',['Alt + ←','Alt + →','Home']],
- ['A-B 片段循环',['Shift + L']],
+ ['A-B 片段循环 / 原画参数',['Shift + L','I']],
  ['切换音轨 / 字幕轨',['A','Shift + V']],
  ['倍速调节 / 复位',['[',']','Backspace']],
  ['置顶 / 全屏 / 字幕 / 关闭',['T','F','V','Q']],
@@ -83,7 +83,7 @@ function KeyCombo({keys}:{keys:readonly string[]}){
  return <div className="kbd-combo">{keys.map((k,i)=><span key={k} className="kbd-part">{i>0&&<span className="kbd-sep">/</span>}<kbd>{k}</kbd></span>)}</div>;
 }
 
-export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckUpdates,availableUpdateVersion='',onOpenAvailableUpdate,autoScanOnStart=false,setAutoScanOnStart,autoCheckUpdates=false,setAutoCheckUpdates,playback,homePinned,onHomeUnpin,homeExcludeJav=false,setHomeExcludeJav,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;availableUpdateVersion?:string;onOpenAvailableUpdate?:()=>void;autoScanOnStart?:boolean;setAutoScanOnStart?:(b:boolean)=>void;autoCheckUpdates?:boolean;setAutoCheckUpdates?:(b:boolean)=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeExcludeJav?:boolean;setHomeExcludeJav?:(b:boolean)=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
+export function Settings({liveMode=false,defaultStartPage='home',setDefaultStartPage,onExportBackup,onRestoreBackup,onCheckUpdates,availableUpdateVersion='',onOpenAvailableUpdate,autoScanOnStart=false,setAutoScanOnStart,autoCheckUpdates=false,setAutoCheckUpdates,playback,homePinned,onHomeUnpin,homeExcludeJav=false,setHomeExcludeJav,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;defaultStartPage?:'home'|'last'|'all'|'jav'|'history';setDefaultStartPage?:(p:'home'|'last'|'all'|'jav'|'history')=>void;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;availableUpdateVersion?:string;onOpenAvailableUpdate?:()=>void;autoScanOnStart?:boolean;setAutoScanOnStart?:(b:boolean)=>void;autoCheckUpdates?:boolean;setAutoCheckUpdates?:(b:boolean)=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeExcludeJav?:boolean;setHomeExcludeJav?:(b:boolean)=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
  const liveIds=liveTabs.map(t=>t.id);
  const [group,setGroup]=useState<string>(liveMode?liveTabs[0].id:previewGroups[0]);
  const [groupFilter,setGroupFilter]=useState('');
@@ -221,6 +221,7 @@ export function Settings({liveMode=false,onExportBackup,onRestoreBackup,onCheckU
        <div className="setting-row"><div><h3>卡片悬停多帧预览</h3><p>悬停媒体卡片 0.4 秒后自动轮播关键帧预览，减弱动画或隐私模式下自动停用</p></div><input aria-label="卡片悬停多帧预览" type="checkbox" checked={hoverPreview} onChange={e=>{const next=e.target.checked;setHoverPreview(next);try{localStorage.setItem('cinema-os-hover-preview',next?'true':'false');}catch{}document.documentElement.dataset.hoverPreview=next?'true':'false';}}/></div>
        <div className="setting-row"><div><h3>JAV 隐私展示</h3><p>即时隐藏标题番号并模糊封面</p></div><input aria-label="JAV 隐私展示" type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/></div>
        {setAutoScanOnStart&&<div className="setting-row"><div><h3>启动时自动增量扫描</h3><p>打开应用时静默扫描已绑定目录，自动入库新增与变更文件</p></div><input aria-label="启动时自动增量扫描" type="checkbox" checked={autoScanOnStart} onChange={e=>setAutoScanOnStart(e.target.checked)}/></div>}
+       {setDefaultStartPage&&<div className="setting-row"><div><h3>默认启动页面</h3><p>下次打开应用时直接进入指定页面或恢复上次浏览位置</p></div><div className="segmented-inline" role="group" aria-label="默认启动页面">{([['home','首页'],['last','上次浏览页'],['all','全部媒体'],['jav','JAV 影像库'],['history','最近播放']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={defaultStartPage===val} onClick={()=>setDefaultStartPage(val)}>{label}</button>)}</div></div>}
       </div>
      </div>
 

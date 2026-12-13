@@ -304,6 +304,16 @@ render=function()
                     round(bx-2.5,sy-5,5,10,2.5,'6EE7B7',0)
                 end
             end
+            local abA,abB=tonumber(mp.get_property('ab-loop-a')),tonumber(mp.get_property('ab-loop-b'))
+            if abA and abA>=0 and abA<=duration then
+                local ax=margin+trackW*clamp(abA/duration,0,1)
+                if abB and abB>abA and abB<=duration then
+                    local bx=margin+trackW*clamp(abB/duration,0,1)
+                    round(ax,sy-trackH/2-1,math.max(3,bx-ax),trackH+2,2,'FBBF24',35)
+                    round(bx-1.5,sy-7,3,14,1.5,'FBBF24',0)
+                end
+                round(ax-1.5,sy-7,3,14,1.5,'FBBF24',0)
+            end
         end
         if activeSeek then round(margin+(W-2*margin)*ratio-thumbD/2-3,sy-thumbD/2-3,thumbD+6,thumbD+6,(thumbD+6)/2,accent,160) end
         round(margin+(W-2*margin)*ratio-thumbD/2,sy-thumbD/2,thumbD,thumbD,thumbD/2,white,0)
@@ -428,6 +438,25 @@ render=function()
         local label,used=fit(toast.text,W-72,13);local tw=math.min(W-36,used+34)
         round((W-tw)/2,66,tw,36,12,backdrop,24)
         text(W/2,84,label,13,toast.error and 'A5A5F4' or accent,5)
+    end
+    if ui.info_open and W>=360 and H>=220 then
+        local vp=mp.get_property_native('video-params',{}) or {}
+        local ap=mp.get_property_native('audio-params',{}) or {}
+        local iw,ih=tonumber(vp.w) or 0,tonumber(vp.h) or 0
+        local fps=num('container-fps',0)
+        local vcodec=mp.get_property('video-codec','') or ''
+        local hw=mp.get_property('hwdec-current','no') or 'no'
+        local acodec=mp.get_property('audio-codec-name','') or ''
+        local ch=tonumber(ap['channel-count']) or 0
+        local prim=tostring(vp.primaries or '')
+        local gam=tostring(vp.gamma or '')
+        local hdr=(gam=='pq' or gam=='hlg') and ('HDR · '..string.upper(gam)) or (prim~='' and string.upper(prim) or 'SDR')
+        local bx,by,bw,bh=18,52,math.min(390,W-36),116
+        round(bx,by,bw,bh,10,backdrop,32)
+        text(bx+14,by+18,'原画实时技术参数（按 I 关闭）',12,accent,4)
+        mono_text(bx+14,by+42,string.format('画面: %dx%d%s · %s',iw,ih,fps>0 and string.format(' @ %.2ffps',fps) or '',hdr),11,white,4)
+        mono_text(bx+14,by+64,string.format('视频: %s · 解码 %s',safe(vcodec,26),hw=='no' and '软件解码' or hw),11,white,4)
+        mono_text(bx+14,by+86,string.format('音频: %s%s · 倍速 %g× · 音量 %d%%',acodec~='' and string.upper(acodec) or '无',ch>0 and string.format(' %dch',ch) or '',num('speed',1),math.floor(num('volume',100)+0.5)),11,white,4)
     end
     local data=table.concat(parts,'\n')
     if overlay.data~=data or last_w~=W or last_h~=H then overlay.res_x=W;overlay.res_y=H;overlay.data=data;overlay:update() end
@@ -727,6 +756,7 @@ mp.add_forced_key_binding('Ctrl+0','avhub-reset-all',function()
     ui.aspect_idx=1;ui.preset_idx=1
     show_toast('画面缩放/旋转/镜像/比例/色彩已全部还原',false,2.0)
 end)
+mp.add_forced_key_binding('i','avhub-info-osd',function() ui.info_open=not ui.info_open;request() end)
 mp.add_forced_key_binding('Ctrl+t','avhub-sleep-timer',function()
     local modes={{label='15 分钟后关闭',sec=900},{label='30 分钟后关闭',sec=1800},{label='60 分钟后关闭',sec=3600},{label='播完本片后关闭',eof=true},{label='已关闭睡眠定时',off=true}}
     if ui.sleep_timer then ui.sleep_timer:kill();ui.sleep_timer=nil end
@@ -750,7 +780,7 @@ mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()
 end)
-for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','sub-visibility','sub-scale','video-rotate','video-zoom','video-pan-x','video-pan-y','brightness','contrast','saturation','chapter-list','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
+for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','sub-visibility','sub-scale','ab-loop-a','ab-loop-b','hwdec-current','video-rotate','video-zoom','video-pan-x','video-pan-y','brightness','contrast','saturation','chapter-list','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
 mp.register_script_message('title',function(value) title=safe(value,180);ui.up_next_shown=false;request() end)
 mp.register_script_message('up-next',function(value) ui.up_next=safe(value,140);ui.up_next_shown=false end)
 mp.observe_property('time-remaining','number',function(_,rem)

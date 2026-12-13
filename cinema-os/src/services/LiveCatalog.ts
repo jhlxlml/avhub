@@ -257,7 +257,7 @@ export function liveScanStatus(value:unknown):LiveScanStatus{
  const firstError=errorItems.length?errorItems[0].message:'';
  return {status:state,phase:text(row.phase)||state,scanned:number(row.processed??row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:errorCount,errorItems,errorSummary,message:text(row.message)||firstError,current_file:text(row.current??row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
 }
-export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;exclude_genre?:string;actor?:string;maker?:string;label?:string;series?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';rating_filter?:'5'|'4plus'|'rated'|'unrated';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';has_subtitles?:'yes'|'no';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
+export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;exclude_genre?:string;actor?:string;maker?:string;label?:string;series?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';rating_filter?:'5'|'4plus'|'rated'|'unrated';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';has_subtitles?:'yes'|'no';has_note?:'yes';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
 export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  const search=new URLSearchParams({page:String(params.page),page_size:String(params.page_size),sort:params.sort});
  if(params.q)search.set('q',params.q);
@@ -279,6 +279,7 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  if(params.duration_band)search.set('duration_band',params.duration_band);
  if(params.resolution)search.set('resolution',params.resolution);
  if(params.has_subtitles)search.set('has_subtitles',params.has_subtitles);
+ if(params.has_note)search.set('has_note',params.has_note);
  if(params.root_id!==undefined){
   search.set('root_id',String(params.root_id));
   if(params.folder)search.set('folder',params.folder);
