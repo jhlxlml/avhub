@@ -171,7 +171,7 @@ export class IndependentPlayer{
         await client.command(['set_property','sub-delay',memory.delay]);
       };
       const audio=prefs.values?.audio||{volume:1,muted:false},style=subtitleStyle(prefs.values?.subtitleAppearance??defaultSubtitleAppearance);
-      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0?restore:undefined,input,controller,!paused);
+      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0?restore:undefined,input,controller,!paused);
       // OSD cannot render until the native output exists. Keep the source startup
       // budget while MPV is starting, then allow 2s for the actual controller.
       const uiStarted=performance.now(),uiDeadline=uiStarted+30000;let uiReady=false,outputReadyDeadline:number|undefined;

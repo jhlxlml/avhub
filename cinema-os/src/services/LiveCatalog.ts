@@ -493,6 +493,9 @@ export async function deleteLiveLibraryTag(tag:string){
 export async function autoTagLiveLibrarySpecs(){
  return object(await mutateLive('POST','/api/library/tags/auto-specs'));
 }
+export async function applyLiveTagRule(keyword:string,tag:string,scope:'all'|'filename'|'path'|'title'='all',preview=true){
+ return object(await mutateLive('POST','/api/library/tags/apply-rule',{keyword,tag,scope,preview}));
+}
 export type LiveLargestItem={id:number;title:string;name:string;path:string;root_id:number|null;ext:string;size:number;duration:number;width:number;height:number;video_codec:string;watched:boolean;favorite:boolean;bitrate_mbps:number};
 export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number}};
 export async function reingestLiveSidecar(mediaId:number){

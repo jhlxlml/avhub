@@ -186,6 +186,9 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=JSON.stringify({tag:body.tag.trim()});
   }else if(method==='POST'&&url.pathname==='/api/library/tags/auto-specs'&&url.search===''&&body===undefined){
    payload=undefined;
+  }else if(method==='POST'&&url.pathname==='/api/library/tags/apply-rule'&&url.search===''){
+   if(!isObject(body)||typeof body.keyword!=='string'||!body.keyword.trim()||body.keyword.length>80||typeof body.tag!=='string'||!body.tag.trim()||body.tag.length>60||(body.scope!==undefined&&!['all','filename','path','title'].includes(String(body.scope)))||(body.preview!==undefined&&typeof body.preview!=='boolean'))throw new Error('自动打标规则参数无效');
+   payload=JSON.stringify({keyword:body.keyword.trim(),tag:body.tag.trim(),scope:body.scope??'all',preview:body.preview!==false});
   }else{
    throw new Error('此写入接口不在白名单中');
   }

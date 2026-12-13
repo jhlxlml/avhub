@@ -232,6 +232,12 @@ class ScanJobsTests(unittest.TestCase):
         reingested=m.reingest_root_sidecars(1)
         self.assertEqual(reingested['processed'],1)
         self.assertEqual(reingested['updated'],1)
+        prev_rule=m.apply_library_tag_rule(m.TagRuleInput(keyword='keep',tag='精选',scope='filename',preview=True))
+        self.assertEqual(prev_rule['matched'],1)
+        applied_rule=m.apply_library_tag_rule(m.TagRuleInput(keyword='keep',tag='精选',scope='filename',preview=False))
+        self.assertEqual(applied_rule['updated'],1)
+        again_rule=m.apply_library_tag_rule(m.TagRuleInput(keyword='keep',tag='精选',scope='filename',preview=True))
+        self.assertEqual(again_rule['matched'],0)
 
 
 if __name__=='__main__':unittest.main()

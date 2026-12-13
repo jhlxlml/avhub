@@ -98,7 +98,7 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
   },420);
  };
  const activePreviewSrc=previewFrames.length>0?previewFrames[previewIdx%previewFrames.length]:'';
- return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onContextMenu={e=>{
+ return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onMouseDown={e=>{if(e.button===1&&!selectMode&&(!readOnly||live))e.preventDefault();}} onAuxClick={e=>{if(e.button===1&&!selectMode&&(!readOnly||live)){e.preventDefault();onPlay();}}} onContextMenu={e=>{
   if(selectMode)return;
   const base=[
    ...(!readOnly||live?[{label:live||readOnly?'播放':'模拟播放',icon:Play,onSelect:onPlay}]:[]),

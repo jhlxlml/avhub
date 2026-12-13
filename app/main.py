@@ -3339,6 +3339,56 @@ def delete_library_tag(body: TagDeleteInput):
     return {'ok': True, 'updated': updated}
 
 
+class TagRuleInput(BaseModel):
+    keyword: str = Field(min_length=1, max_length=80)
+    tag: str = Field(min_length=1, max_length=60)
+    scope: Literal['all', 'filename', 'path', 'title'] = 'all'
+    preview: bool = True
+
+
+@app.post('/api/library/tags/apply-rule')
+def apply_library_tag_rule(body: TagRuleInput):
+    kw = body.keyword.strip()
+    tag = body.tag.strip()
+    if not kw or not tag:
+        raise HTTPException(400, '关键词与目标标签不能为空')
+    needle = kw.lower()
+    matched_rows: list[tuple[int, str, str, list[str]]] = []
+    with read_connection() as db:
+        rows = db.execute('SELECT id, title, name, path, tags FROM media WHERE missing=0').fetchall()
+    for r in rows:
+        haystack = (
+            f"{r['name'] or ''} {r['path'] or ''} {r['title'] or ''}" if body.scope == 'all'
+            else str(r['name'] or '') if body.scope == 'filename'
+            else str(r['path'] or '') if body.scope == 'path'
+            else str(r['title'] or '')
+        ).lower()
+        if needle not in haystack:
+            continue
+        try:
+            existing = [t.strip() for t in json.loads(r['tags'] or '[]') if isinstance(t, str) and t.strip()]
+        except Exception:
+            existing = []
+        if tag in existing:
+            continue
+        matched_rows.append((int(r['id']), str(r['title'] or r['name'] or ''), str(r['name'] or ''), existing))
+    if body.preview:
+        return {
+            'ok': True,
+            'preview': True,
+            'matched': len(matched_rows),
+            'samples': [{'id': mid, 'title': title, 'name': name} for mid, title, name, _ in matched_rows[:8]],
+        }
+    now = time.time()
+    with connection() as db:
+        for mid, _, _, existing in matched_rows:
+            db.execute(
+                'UPDATE media SET tags=?, updated_at=? WHERE id=?',
+                (json.dumps([*existing, tag], ensure_ascii=False), now, mid),
+            )
+    return {'ok': True, 'preview': False, 'updated': len(matched_rows)}
+
+
 @app.post('/api/library/tags/auto-specs')
 def auto_tag_library_specs():
     zh_re = re.compile(r'(zh|chi|chs|cht|zho|中文|简|繁|汉|國語|国语)', re.IGNORECASE)

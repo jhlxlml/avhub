@@ -259,7 +259,7 @@ render=function()
     button('mute',x,y,size,'静音 · M',flag('mute') and 'muted' or 'volume');x=x+size+gap
     if W>800 then
         box('volume',x,y,90,size,'音量')
-        if visible then round(x,y+size/2-2,90,4,2,'F4F2F2',130);round(x,y+size/2-2,clamp(num('volume')/100,0,1)*90,4,2,accent,0);round(x+clamp(num('volume')/100,0,1)*90-4,y+size/2-4,8,8,4,white,0) end
+        if visible then round(x,y+size/2-2,90,4,2,'F4F2F2',130);round(x+60,y+size/2-4,1,8,0,'F4F2F2',150);round(x,y+size/2-2,clamp(num('volume')/150,0,1)*90,4,2,accent,0);round(x+clamp(num('volume')/150,0,1)*90-4,y+size/2-4,8,8,4,white,0) end
         x=x+105
     end
     button('screenshot',x,y,size,capturing and '正在保存截图…' or '保存截图 · C','camera',capturing)
@@ -621,7 +621,7 @@ end
 local function update_drag()
     if not drag then return end
     if drag.id=='timeline' then drag.target=num('duration')*clamp((mx-18)/(W-36),0,1)
-    elseif drag.id=='volume' then mp.set_property_number('volume',100*clamp((mx-drag.x)/drag.w,0,1))
+    elseif drag.id=='volume' then mp.set_property_number('volume',150*clamp((mx-drag.x)/drag.w,0,1))
     elseif drag.id=='pan' then
         local z=num('video-zoom',0)
         if z>1e-4 then
@@ -701,12 +701,29 @@ mp.add_forced_key_binding('S','avhub-speed-cycle',function()
     mp.set_property_number('speed',values[index])
     show_toast(string.format('播放倍速 %g×',values[index]),false,1.4)
 end)
+mp.add_forced_key_binding('Ctrl+z','avhub-audio-delay-down',function()
+    local d=math.floor((clamp(num('audio-delay')-0.1,-5,5))*100+0.5)/100
+    mp.set_property_number('audio-delay',d)
+    show_toast(math.abs(d)<0.005 and '音频延迟已复位' or string.format('音频延迟 %+.1fs',d),false,1.5)
+end,{repeatable=true})
+mp.add_forced_key_binding('Ctrl+x','avhub-audio-delay-up',function()
+    local d=math.floor((clamp(num('audio-delay')+0.1,-5,5))*100+0.5)/100
+    mp.set_property_number('audio-delay',d)
+    show_toast(math.abs(d)<0.005 and '音频延迟已复位' or string.format('音频延迟 %+.1fs',d),false,1.5)
+end,{repeatable=true})
 mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()
 end)
 for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','sub-visibility','sub-scale','video-rotate','video-zoom','video-pan-x','video-pan-y','brightness','contrast','saturation','chapter-list','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
-mp.register_script_message('title',function(value) title=safe(value,180);request() end)
+mp.register_script_message('title',function(value) title=safe(value,180);ui.up_next_shown=false;request() end)
+mp.register_script_message('up-next',function(value) ui.up_next=safe(value,140);ui.up_next_shown=false end)
+mp.observe_property('time-remaining','number',function(_,rem)
+    if type(rem)=='number' and rem<=15 and rem>1 and ui.up_next and ui.up_next~='' and not ui.up_next_shown and num('duration')>30 then
+        ui.up_next_shown=true
+        show_toast('即将播放下一部 · '..ui.up_next,false,4.5)
+    end
+end)
 mp.register_script_message('bookmarks',function(value)
     if type(value)~='string' or #value>32768 then return end
     local parsed=utils.parse_json(value)
