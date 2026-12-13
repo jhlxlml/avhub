@@ -23,7 +23,7 @@ class MediaPlaybackMemoryTests(unittest.TestCase):
     def test_choices_are_engine_neutral_portable_and_not_global(self):
         self.save({'audio':3,'subtitle':'embedded:2','delay':.6})
         state=m.get_media_playback_state(1)
-        self.assertEqual({key:value for key,value in state.items() if key not in {'source','external_subtitles'}}, {'audio':3,'subtitle':'embedded:2','delay':.6})
+        self.assertEqual({key:value for key,value in state.items() if key not in {'source','external_subtitles'}}, {'audio':3,'subtitle':'embedded:2','delay':.6,'rotate':0})
         self.assertEqual([item['name'] for item in state['external_subtitles']],['sample.srt'])
         self.assertNotIn('playback.1',m.get_preferences()['values'])
         with m.connection() as db:value=json.loads(db.execute("SELECT value FROM preferences WHERE key='playback.1'").fetchone()[0])
@@ -43,10 +43,11 @@ class MediaPlaybackMemoryTests(unittest.TestCase):
         self.assertEqual(m.get_media_playback_state(1)['audio'],3)
 
     def test_tracks_external_paths_and_nonfinite_delay_are_validated(self):
-        for changes in ({'audio':True},{'audio':99},{'subtitle':'embedded:99'},{'subtitle':'C:/not-authorized.srt'},{'delay':float('nan')},{'delay':11},{'unexpected':1}):
+        for changes in ({'audio':True},{'audio':99},{'subtitle':'embedded:99'},{'subtitle':'C:/not-authorized.srt'},{'delay':float('nan')},{'delay':11},{'rotate':45},{'unexpected':1}):
             with self.subTest(changes=changes),self.assertRaises(HTTPException):self.save(changes)
-        self.save({'subtitle':str(self.subtitle),'delay':-.4})
+        self.save({'subtitle':str(self.subtitle),'delay':-.4,'rotate':90})
         self.assertEqual(m.get_media_playback_state(1)['subtitle'],str(self.subtitle))
+        self.assertEqual(m.get_media_playback_state(1)['rotate'],90)
         self.subtitle.write_text('changed owned subtitle')
         self.assertIsNone(m.get_media_playback_state(1)['subtitle'])
 

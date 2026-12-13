@@ -1038,3 +1038,288 @@ html[data-color-scheme=light] .app:not(.immersive-shell) .topbar .top-search {
     transform: none;
   }
 }
+
+/* ==========================================================================
+   J. Immersive Cinema Upgrade — Pillar 1: Home & Detail Ambient Stage
+   ========================================================================== */
+.feature-hero {
+  position: relative;
+  overflow: hidden;
+}
+.feature-hero .hero-copy h1 {
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.45);
+}
+.feature-hero .hero-meta,
+.detail-summary-meta {
+  font-variant-numeric: tabular-nums;
+}
+.feature-hero .hero-copy .button.primary,
+.detail-main-actions .button.primary {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 22px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--accent) 58%, transparent);
+  transition: transform var(--motion-fast), box-shadow var(--motion-fast), filter var(--motion-fast);
+}
+.feature-hero .hero-copy .button.primary:hover,
+.detail-main-actions .button.primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px -8px color-mix(in srgb, var(--accent) 72%, transparent);
+  filter: brightness(1.04);
+}
+.feature-hero .hero-detail,
+.feature-hero .hero-fav-btn {
+  height: 42px;
+  min-height: 42px;
+  border-radius: 12px;
+}
+.feature-thumbnails .feature-thumbnail {
+  border-radius: 8px;
+  transition: transform var(--motion-fast), opacity var(--motion-fast), box-shadow var(--motion-fast);
+}
+.feature-thumbnails .feature-thumbnail[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent), 0 6px 16px rgba(0, 0, 0, 0.36);
+}
+
+/* Detail Hero ambient dissolve & star rating capsule */
+.detail-hero:not(.without-artwork)::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 96px;
+  pointer-events: none;
+  background: linear-gradient(0deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 55%, transparent) 52%, transparent 100%);
+  z-index: -1;
+}
+.detail-intro h1 {
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+.detail-main-actions {
+  gap: 10px;
+}
+.detail-main-actions > .button:not(.primary),
+.detail-main-actions > .more-trigger.is-compact,
+.star-rating-bar {
+  height: 40px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.11);
+  color: var(--screen-text);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: none;
+}
+.detail-main-actions > .more-trigger.is-compact {
+  width: 40px;
+}
+.detail-main-actions > .button:not(.primary):hover,
+.detail-main-actions > .more-trigger.is-compact:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+html[data-color-scheme=light] .detail-hero .detail-main-actions > .button:not(.primary),
+html[data-color-scheme=light] .detail-hero .detail-main-actions > .more-trigger.is-compact,
+html[data-color-scheme=light] .detail-hero .star-rating-bar {
+  background: rgba(255, 255, 255, 0.82);
+  color: #1f2d27;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+}
+html[data-color-scheme=light] .detail-hero .detail-main-actions > .button:not(.primary):hover,
+html[data-color-scheme=light] .detail-hero .detail-main-actions > .more-trigger.is-compact:hover {
+  background: rgba(255, 255, 255, 0.96);
+  color: #101915;
+}
+.star-rating-bar {
+  padding: 0 8px;
+  gap: 2px;
+}
+.star-rating-bar .star-btn {
+  color: rgba(237, 241, 238, 0.42);
+}
+html[data-color-scheme=light] .detail-hero .star-rating-bar .star-btn {
+  color: rgba(31, 45, 39, 0.26);
+}
+html[data-color-scheme=light] .detail-hero .star-rating-bar .star-btn:hover {
+  background: rgba(31, 45, 39, 0.08);
+  color: #d97706;
+}
+.star-rating-bar .star-btn.is-active {
+  color: var(--rating);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--rating) 45%, transparent));
+}
+html[data-color-scheme=light] .detail-hero .star-rating-bar .star-btn.is-active {
+  color: #d97706;
+  filter: none;
+}
+
+/* ==========================================================================
+   K. Immersive Cinema Upgrade — Pillar 2: Floating Glass Chrome & Breathing Room
+   ========================================================================== */
+.playback-dock,
+.bulk-selection-bar.is-floating,
+.pagination.live-pagination.is-hover-floating,
+.toast {
+  border: 0;
+  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 44px rgba(0, 0, 0, 0.44);
+}
+html[data-color-scheme=light] .playback-dock,
+html[data-color-scheme=light] .bulk-selection-bar.is-floating,
+html[data-color-scheme=light] .pagination.live-pagination.is-hover-floating,
+html[data-color-scheme=light] .toast {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 12px 36px rgba(15, 23, 42, 0.14);
+}
+
+.pagination.live-pagination {
+  border: 0;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.pagination.live-pagination input,
+.pagination.live-pagination select {
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 48%, var(--surface));
+  box-shadow: none;
+}
+
+/* Library toolbar de-noising & poster grid breathing room */
+.collection-actions.is-live-toolbar .live-icon-btn {
+  color: var(--muted);
+}
+.collection-actions.is-live-toolbar .live-icon-btn:hover {
+  color: var(--text);
+}
+.collection-actions.is-live-toolbar .live-icon-btn[aria-pressed="true"],
+.collection-actions.is-live-toolbar .live-resolution-pill .button[aria-pressed="true"],
+.collection-actions.is-live-toolbar .live-view-switch .button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  box-shadow: none;
+}
+.poster-grid {
+  gap: 20px 18px;
+}
+.media-card .card-title {
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.result-count-text,
+.pagination-position,
+.pagination-summary,
+.insights-kpi strong,
+.pl-summary-heading small {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   L. Immersive Cinema Upgrade — Pillar 3: Actors, Playlists & Scraper Editorial
+   ========================================================================== */
+/* Actor Profile Ambient Hero */
+.actor-profile.actor-profile-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.actor-hero-ambient {
+  position: absolute;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  object-fit: cover;
+  filter: blur(48px) saturate(1.35) brightness(0.45);
+  opacity: 0.34;
+  pointer-events: none;
+  z-index: -1;
+}
+html[data-color-scheme=light] .actor-hero-ambient {
+  filter: blur(48px) saturate(1.2) brightness(1.1);
+  opacity: 0.16;
+}
+.actor-tile {
+  transition: transform 200ms var(--ease-spring), background var(--motion-fast), box-shadow var(--motion-fast);
+}
+.actor-tile:hover {
+  transform: translateY(-2px);
+}
+.actor-tile img {
+  transition: transform 320ms var(--ease-spring);
+}
+.actor-tile:hover img {
+  transform: scale(1.04);
+}
+[data-reduced="true"] .actor-tile:hover,
+[data-reduced="true"] .actor-tile:hover img {
+  transform: none;
+}
+
+/* Playlists: borderless editorial cards & recessed controls */
+.pl-summary-card,
+.pl-videos-panel {
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-color-scheme=light] .pl-summary-card,
+html[data-color-scheme=light] .pl-videos-panel {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+.pl-tab-strip button {
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: none;
+}
+.pl-tab-strip button.selected {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--text);
+  box-shadow: none;
+}
+.pl-create-form input,
+.pl-search-wrap,
+.pl-videos-toolbar select,
+.pl-inline-rename input {
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+  box-shadow: none;
+}
+.pl-search-wrap:focus-within,
+.pl-create-form input:focus,
+.pl-inline-rename input:focus {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.pl-video-row {
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  transition: background var(--motion-fast);
+}
+.pl-video-row:hover {
+  background: color-mix(in srgb, var(--bg) 40%, var(--surface));
+}
+.pl-item-cover {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* Scraper workspace: clean editorial cards */
+.scraper-search-card textarea {
+  padding: 11px 14px;
+  line-height: 1.65;
+}
+.candidate-card,
+.scraper-record {
+  transition: transform 200ms var(--ease-spring), background var(--motion-fast), box-shadow var(--motion-fast);
+}
