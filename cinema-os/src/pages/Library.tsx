@@ -432,7 +432,9 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  </div>}
  {folders&&<div className="folder-strip" id={`folders-${category}-${readOnly?'snapshot':'preview'}`}><label className="checkbox-line"><input type="checkbox" aria-label="包含子目录" checked={recursive} onChange={event=>update({recursive:event.target.checked})}/>包含子目录</label><Button aria-pressed={rootId===undefined&&!folder} onClick={()=>update({rootId:undefined,folder:''})}>全部目录</Button>{liveRoots?<>
   {liveRoots.map(r=><Button key={r.id} aria-pressed={rootId===r.id&&!folder} onClick={()=>update({rootId:r.id,folder:''})}><Folder size={16}/>{r.path}</Button>)}
+  {rootId!==undefined&&folder&&(()=>{const segs=folder.split('/').filter(Boolean);return segs.map((seg,i)=>{const prefix=segs.slice(0,i+1).join('/');return <Button key={prefix} aria-pressed={prefix===folder} onClick={()=>update({folder:prefix})}>/ {seg}</Button>;});})()}
   {rootId!==undefined&&liveSubFolders.map(sub=><Button key={sub.folder} aria-pressed={folder===sub.folder} onClick={()=>update({folder:sub.folder})}><Folder size={16}/>{sub.name} ({sub.count})</Button>)}
+  {rootId!==undefined&&onPlayQueue&&visible.length>0&&<Button className="primary" onClick={()=>onPlayQueue(visible,false)}><Play size={14} fill="currentColor"/>连播此目录 ({visible.length})</Button>}
  </>:Array.from(new Set(items.flatMap(media=>{const parts=media.folder.split('/');return parts.slice(1).map((_,index)=>parts.slice(0,index+2).join('/'));}))).map(f=><Button key={f} aria-pressed={folder===f} onClick={()=>update({folder:f})}><Folder size={16}/>{f}</Button>)}</div>}
  {seriesMode&&category==='series'?(selectedSeries?(()=>{
   const eps=selectedSeries.items;

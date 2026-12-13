@@ -325,6 +325,24 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath,count};
  });
+ ipcMain.handle('cinema:export-csv',async event=>{
+  trusted(event);
+  const stamp=new Date().toISOString().slice(0,10).replace(/-/g,'');
+  const save=await dialog.showSaveDialog(window,{
+   title:'导出媒体库清单 (CSV)',
+   defaultPath:`avhub-library-${stamp}.csv`,
+   filters:[{name:'CSV 表格 (Excel 兼容)',extensions:['csv']}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const response=await fetch(new URL('/api/export/csv',origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(60000)});
+  if(!response.ok)throw new Error(`导出 CSV 失败（${response.status}）`);
+  const count=Number(response.headers.get('x-avhub-export-count')??0)||0;
+  const bytes=Buffer.from(await response.arrayBuffer());
+  const temp=`${save.filePath}.tmp-${Date.now()}`;
+  await writeFile(temp,bytes);
+  await rename(temp,save.filePath);
+  return {ok:true,path:save.filePath,count};
+ });
  ipcMain.handle('cinema:export-playlist',async(event,input:unknown)=>{
   trusted(event);
   if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('片单参数无效');
@@ -751,7 +769,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   else if(cmd==='browser-forward')window.webContents.send('avhub:nav','forward');
  });
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
+ window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-csv');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
  void window.loadURL(entry);
  return window;
 }

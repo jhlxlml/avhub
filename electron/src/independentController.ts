@@ -711,6 +711,22 @@ mp.add_forced_key_binding('Ctrl+x','avhub-audio-delay-up',function()
     mp.set_property_number('audio-delay',d)
     show_toast(math.abs(d)<0.005 and '音频延迟已复位' or string.format('音频延迟 %+.1fs',d),false,1.5)
 end,{repeatable=true})
+mp.add_forced_key_binding('A','avhub-aspect-cycle',function()
+    local modes={{name='原比例',ar='-1',pan=0},{name='16:9',ar='16:9',pan=0},{name='4:3',ar='4:3',pan=0},{name='2.35:1 宽银幕',ar='2.35',pan=0},{name='铺满去黑边',ar='-1',pan=1}}
+    ui.aspect_idx=((ui.aspect_idx or 0)%#modes)+1
+    local m=modes[ui.aspect_idx]
+    mp.set_property('video-aspect-override',m.ar)
+    mp.set_property_number('panscan',m.pan)
+    show_toast('画面比例 · '..m.name,false,1.6)
+end)
+mp.add_forced_key_binding('Ctrl+0','avhub-reset-all',function()
+    mp.set_property_number('video-zoom',0);mp.set_property_number('video-pan-x',0);mp.set_property_number('video-pan-y',0)
+    mp.set_property_number('video-rotate',0);mp.set_property('video-aspect-override','-1');mp.set_property_number('panscan',0)
+    mp.set_property_number('brightness',0);mp.set_property_number('contrast',0);mp.set_property_number('saturation',0)
+    if ui.mirrored then mp.commandv('vf','toggle','hflip');ui.mirrored=false end
+    ui.aspect_idx=1;ui.preset_idx=1
+    show_toast('画面缩放/旋转/镜像/比例/色彩已全部还原',false,2.0)
+end)
 mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()

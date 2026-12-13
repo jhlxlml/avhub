@@ -3040,6 +3040,58 @@ def merge_actor(actor_id: int, body: ActorMergeInput):
     return {'id': actor_id, 'merged_source_id': body.source_id, 'aliases': merged_aliases}
 
 
+@app.get('/api/export/csv')
+def export_library_csv():
+    import csv, io
+    with read_connection() as db:
+        rows = db.execute('''
+            SELECT m.id, m.title, m.name, m.path, m.ext, m.size, m.duration, m.width, m.height,
+                   m.video_codec, m.rating, m.watched, m.favorite, m.tags,
+                   COALESCE(c.number, '') AS catalog_number,
+                   COALESCE(c.media_type, m.kind, '') AS media_type,
+                   COALESCE(c.localized_title, '') AS localized_title,
+                   (SELECT GROUP_CONCAT(a.name, ' / ') FROM media_actors ma JOIN actors a ON a.id = ma.actor_id WHERE ma.media_id = m.id) AS actor_names
+            FROM media m
+            LEFT JOIN media_catalog_meta c ON c.media_id = m.id
+            WHERE m.missing = 0
+            ORDER BY m.id ASC
+        ''').fetchall()
+    buf = io.StringIO()
+    buf.write('\ufeff')
+    writer = csv.writer(buf)
+    writer.writerow(['ID', '标题', '番号', '类型', '文件名', '所在路径', '体积(MB)', '时长(分)', '分辨率', '格式', '视频编码', '评分', '已看', '收藏', '演员', '标签'])
+    for r in rows:
+        try:
+            tags_str = ' / '.join(t for t in json.loads(r['tags'] or '[]') if isinstance(t, str) and t.strip())
+        except Exception:
+            tags_str = ''
+        w, h = int(r['width'] or 0), int(r['height'] or 0)
+        res = f'{w}x{h}' if w > 0 and h > 0 else ''
+        writer.writerow([
+            r['id'],
+            r['localized_title'] or r['title'] or r['name'] or '',
+            r['catalog_number'] or '',
+            r['media_type'] or '',
+            r['name'] or '',
+            r['path'] or '',
+            round(float(r['size'] or 0) / (1024 * 1024), 1),
+            round(float(r['duration'] or 0) / 60.0, 1),
+            res,
+            str(r['ext'] or '').lstrip('.').upper(),
+            r['video_codec'] or '',
+            r['rating'] if r['rating'] is not None else '',
+            '是' if r['watched'] else '否',
+            '是' if r['favorite'] else '否',
+            r['actor_names'] or '',
+            tags_str,
+        ])
+    return Response(
+        content=buf.getvalue().encode('utf-8'),
+        media_type='text/csv; charset=utf-8',
+        headers={'X-AVHub-Export-Count': str(len(rows))},
+    )
+
+
 @app.get('/api/library/stats')
 def library_stats():
     with read_connection() as db:

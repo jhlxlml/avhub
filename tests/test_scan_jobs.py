@@ -244,6 +244,9 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(unrated['total'],1)
         five_star=m.media(rating_filter='5',page=1,page_size=20)
         self.assertEqual(five_star['total'],0)
+        csv_res=m.export_library_csv()
+        self.assertEqual(csv_res.headers.get('X-AVHub-Export-Count'),'1')
+        self.assertIn('keep.mp4',csv_res.body.decode('utf-8-sig'))
 
 
 if __name__=='__main__':unittest.main()

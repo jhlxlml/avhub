@@ -13,6 +13,7 @@ declare global {
  setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
    exportNfo?:(options?:boolean|{onlyMatched?:boolean;mediaIds?:number[]})=>Promise<unknown>;
+   exportCsv?:()=>Promise<unknown>;
    exportPlaylist?:(id:number,name:string,format?:'m3u8'|'json')=>Promise<unknown>;
    exportClip?:(mediaId:number,start:number,end:number,defaultName?:string,ext?:string)=>Promise<unknown>;
    importPlaylist?:()=>Promise<unknown>;
@@ -657,6 +658,11 @@ export async function exportLiveNfo(options:boolean|{onlyMatched?:boolean;mediaI
  const bridge=window.cinemaReadOnly;
  if(!bridge?.exportNfo)throw new Error('NFO 导出桥接尚未就绪');
  return object(await bridge.exportNfo(options));
+}
+export async function exportLiveCsv(){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.exportCsv)throw new Error('CSV 导出桥接尚未就绪');
+ return object(await bridge.exportCsv());
 }
 export async function exportLivePlaylist(playlistId:number,name:string,format:'m3u8'|'json'='m3u8'){
  const bridge=window.cinemaReadOnly;
