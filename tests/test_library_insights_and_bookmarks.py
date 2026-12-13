@@ -40,7 +40,8 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         self.assertEqual(stats['matched_count'], 2)
         self.assertEqual({r['key']: r['count'] for r in stats['resolutions']}, {'4K': 1, 'FHD': 1})
         self.assertEqual(stats['top_actors'][0]['name'], 'Actor One')
-        self.assertEqual(len(stats['monthly_activity']), 6)
+        self.assertEqual(len(stats['monthly_activity']), 12)
+        self.assertEqual(len(stats['daily_activity']), 30)
 
     def test_library_duplicates_groups_by_catalog_number_and_recommends_highest_quality(self):
         report = m.library_duplicates()

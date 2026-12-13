@@ -170,6 +170,7 @@ function App(){
   {label:'播放',icon:Play,onSelect:()=>actions.play(m)},
   {label:m.favorite?'取消收藏':'收藏',icon:Heart,onSelect:()=>actions.favorite(m)},
   {label:m.watched?'标为未看':'标为已看',icon:Eye,onSelect:()=>void live.toggleWatched(m).catch(err=>notify(err instanceof Error?err.message:'操作失败'))},
+  ...(m.progress>0&&!m.watched&&m.nativeData?.mediaId?[{label:'移出继续观看',icon:History,onSelect:()=>{const id=m.nativeData?.mediaId;if(!id)return;void live.clearHistory(id).then(()=>notify('已移出继续观看。')).catch(err=>notify(err instanceof Error?err.message:'操作失败'));}}]:[]),
   {label:'加入片单',icon:Plus,onSelect:()=>actions.playlist(m)},
   {label:'去刮削中心',icon:RefreshCw,onSelect:()=>openLiveScrape(m)},
   {label:'在资源管理器中显示',icon:FolderOpen,onSelect:()=>revealFile(m)},
@@ -267,7 +268,7 @@ function App(){
  const homeFeatures=selectedFeatures.length?selectedFeatures:selectHomeFeatures(featurePool,featureDay,'',effectiveExcludeJav);
  const hero=homeFeatures.find(media=>media.id===featureId)||homeFeatures[0];
  const currentList=playlists.find(p=>p.id===listId)||playlists[0];
- const moduleItems=(name:string)=>name==='继续观看'?(liveMode?live.homeContinue:items.filter(m=>m.progress>0&&!m.watched)):name==='电影推荐'?items.filter(m=>m.mediaType==='movie'):name==='电视剧推荐'?items.filter(m=>m.mediaType==='series'):name==='JAV 分类入口'?items.filter(m=>m.mediaType==='jav'):name==='动漫与纪录片'?items.filter(m=>['anime','documentary'].includes(m.mediaType)):name==='收藏影片'?(liveMode?live.homeFavorites:items.filter(m=>m.favorite)):name==='最近播放'?(liveMode?live.homeHistory:items.filter(m=>m.lastPlayed>0)):items;
+ const moduleItems=(name:string)=>name==='继续观看'?(liveMode?live.homeContinue:items.filter(m=>m.progress>0&&!m.watched)):name==='4K 未看精选'?(liveMode?live.home4kUnwatched:items.filter(m=>!m.watched&&['4K','8K'].includes(m.technical.resolution))):name==='电影推荐'?items.filter(m=>m.mediaType==='movie'):name==='电视剧推荐'?items.filter(m=>m.mediaType==='series'):name==='JAV 分类入口'?items.filter(m=>m.mediaType==='jav'):name==='动漫与纪录片'?items.filter(m=>['anime','documentary'].includes(m.mediaType)):name==='收藏影片'?(liveMode?live.homeFavorites:items.filter(m=>m.favorite)):name==='最近播放'?(liveMode?live.homeHistory:items.filter(m=>m.lastPlayed>0)):items;
  const shownOnHome=new Set(hero?[hero.id]:[]);
  const homeSections=modules.filter(name=>!hiddenModules.includes(name)).map(name=>{const mediaItems=['最近扫描任务','智能快捷入口'].includes(name)?[]:moduleItems(name).filter(m=>!shownOnHome.has(m.id)).slice(0,name==='继续观看'?4:6);mediaItems.forEach(m=>shownOnHome.add(m.id));return {name,mediaItems};});
  const lookupBatchTarget=useCallback((taskQuery:string):Media|undefined=>{

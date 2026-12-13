@@ -13,6 +13,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const [homeContinue,setHomeContinue]=useState<Media[]>([]);
  const [homeFavorites,setHomeFavorites]=useState<Media[]>([]);
  const [homeHistory,setHomeHistory]=useState<Media[]>([]);
+ const [home4kUnwatched,setHome4kUnwatched]=useState<Media[]>([]);
  const [actors,setActors]=useState<LiveActor[]>([]);
  const [facets,setFacets]=useState<LiveFacets>({formats:[],genres:[],makers:[],labels:[],series:[],actors:[]});
  const [roots,setRoots]=useState<LiveRoot[]>([]);
@@ -285,13 +286,14 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   setError('');
   void (async()=>{
    try{
-    const [,rootsRaw,mediaPage1,continueRaw,favRaw,historyRaw,scanRaw]=await Promise.all([
+    const [,rootsRaw,mediaPage1,continueRaw,favRaw,historyRaw,uhdRaw,scanRaw]=await Promise.all([
      readLive('/api/health',controller.signal),
      readLive('/api/roots',controller.signal),
      readLive('/api/media?page=1&page_size=48&sort=added',controller.signal),
      readLive('/api/media?page=1&page_size=12&view=continue&sort=recent',controller.signal).catch(()=>null),
      readLive('/api/media?page=1&page_size=12&favorite=true&sort=added',controller.signal).catch(()=>null),
      readLive('/api/media?page=1&page_size=12&view=history&sort=recent',controller.signal).catch(()=>null),
+     readLive('/api/media?page=1&page_size=12&resolution=4K&watch_status=unwatched&sort=added',controller.signal).catch(()=>null),
      readLive('/api/scan',controller.signal).catch(()=>null),
     ]);
     if(controller.signal.aborted)return;
@@ -302,6 +304,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     setHomeContinue(continueRaw?livePage(continueRaw).items.map(adaptLiveMedia):[]);
     setHomeFavorites(favRaw?livePage(favRaw).items.map(adaptLiveMedia):[]);
     setHomeHistory(historyRaw?livePage(historyRaw).items.map(adaptLiveMedia):[]);
+    setHome4kUnwatched(uhdRaw?livePage(uhdRaw).items.map(adaptLiveMedia):[]);
     if(scanRaw)setScan(liveScanStatus(scanRaw));
     setReady(true);
     await new Promise<void>(resolve=>setTimeout(resolve,0));
@@ -356,6 +359,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   setHomeContinue(prev=>updated.watched?prev.filter(item=>item.id!==updated.id):replace(prev));
   setHomeFavorites(prev=>updated.favorite?(prev.some(item=>item.id===updated.id)?prev.map(item=>item.id===updated.id?updated:item):[updated,...prev].slice(0,12)):prev.filter(item=>item.id!==updated.id));
   setHomeHistory(prev=>replace(prev));
+  setHome4kUnwatched(prev=>updated.watched?prev.filter(item=>item.id!==updated.id):replace(prev));
  },[]);
 
  const loadDetail=useCallback(async(mediaId:number,signal:AbortSignal)=>{
@@ -642,5 +646,5 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   await navigatePlayback(direction,active.mediaId,false);
  },[navigatePlayback]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,autoScanNotice,clearAutoScanNotice:()=>setAutoScanNotice(null),playback,activeQueue,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,jumpPlayQueue,removeFromPlayQueue,shuffleRemainingQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,clearScanErrors,retryScanErrors,queryMedia,listFolders};
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,home4kUnwatched,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,autoScanNotice,clearAutoScanNotice:()=>setAutoScanNotice(null),playback,activeQueue,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,jumpPlayQueue,removeFromPlayQueue,shuffleRemainingQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,clearScanErrors,retryScanErrors,queryMedia,listFolders};
 }
