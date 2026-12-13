@@ -351,6 +351,19 @@ export async function loadLiveGalleryImage(path:string,signal:AbortSignal){
 export async function addLiveActorAlias(actorId:number,alias:string){
  return object(await mutateLive('POST',`/api/catalog/actors/${actorId}/aliases`,{alias}));
 }
+export type LiveActorCostar={id:number;name:string;category:'jav'|'general';portrait:string;sharedCount:number};
+export async function fetchLiveActorCostars(actorId:number,limit=12,signal?:AbortSignal):Promise<LiveActorCostar[]>{
+ const raw=object(await readLive(`/api/catalog/actors/${actorId}/costars?limit=${limit}`,signal??new AbortController().signal));
+ const items=Array.isArray(raw.items)?raw.items:[];
+ return items.flatMap(entry=>{
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+  const o=entry as Record<string,unknown>;
+  const id=number(o.id);
+  const name=text(o.name);
+  if(!id||!name)return [];
+  return [{id,name,category:o.category==='jav'?'jav':'general',portrait:text(o.portrait),sharedCount:number(o.shared_count)}];
+ });
+}
 export async function updateLiveActor(actorId:number,payload:{biography?:string;category?:'jav'|'general';aliases?:string[]}){
  return object(await mutateLive('PATCH',`/api/catalog/actors/${actorId}`,payload));
 }
@@ -555,8 +568,11 @@ export async function fetchLiveHoverPreview(mediaId:number,signal:AbortSignal):P
  return frames;
 }
 export type LiveCoverCandidate={seconds:number;label:string;dataUrl:string};
-export async function fetchLiveCoverCandidates(mediaId:number,at?:number,signal?:AbortSignal):Promise<{duration:number;frames:LiveCoverCandidate[]}>{
- const qs=typeof at==='number'&&Number.isFinite(at)&&at>=0?`?at=${encodeURIComponent(String(Number(at.toFixed(2))))}`:'';
+export async function fetchLiveCoverCandidates(mediaId:number,at?:number,signal?:AbortSignal,count?:number):Promise<{duration:number;frames:LiveCoverCandidate[]}>{
+ const params=new URLSearchParams();
+ if(typeof at==='number'&&Number.isFinite(at)&&at>=0)params.set('at',String(Number(at.toFixed(2))));
+ if(typeof count==='number'&&Number.isInteger(count)&&count>=4&&count<=16)params.set('count',String(count));
+ const qs=params.toString()?`?${params.toString()}`:'';
  const raw=object(await readLive(`/api/media/${mediaId}/cover-candidates${qs}`,signal??new AbortController().signal));
  const frames=Array.isArray(raw.frames)?raw.frames.flatMap(item=>{
   if(!item||typeof item!=='object'||Array.isArray(item))return [];

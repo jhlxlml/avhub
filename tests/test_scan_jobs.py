@@ -211,6 +211,14 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(len(stats['monthly_activity']),12)
         self.assertIn('watched_hours',stats)
         self.assertIn('watched_actors',stats)
+        with m.connection() as db:
+            db.execute("INSERT INTO actors(id,name,category,updated_at) VALUES(1,'Alice','jav',1),(2,'Bob','jav',1)")
+            mid=db.execute('SELECT id FROM media LIMIT 1').fetchone()[0]
+            db.execute('INSERT INTO media_actors(media_id,actor_id) VALUES(?,1),(?,2)',(mid,mid))
+        costars=m.actor_costars(1,limit=10)
+        self.assertEqual(len(costars['items']),1)
+        self.assertEqual(costars['items'][0]['name'],'Bob')
+        self.assertEqual(costars['items'][0]['shared_count'],1)
 
 
 if __name__=='__main__':unittest.main()

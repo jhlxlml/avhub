@@ -2955,6 +2955,32 @@ class ActorMergeInput(BaseModel):
     source_id: int = Field(ge=1)
 
 
+@app.get('/api/catalog/actors/{actor_id}/costars')
+def actor_costars(actor_id: int, limit: int = Query(12, ge=1, le=30)):
+    with read_connection() as db:
+        rows = db.execute('''
+            SELECT a.id, a.name, a.category, a.portrait, a.updated_at, COUNT(DISTINCT ma2.media_id) AS shared_count
+            FROM media_actors ma1
+            JOIN media_actors ma2 ON ma2.media_id = ma1.media_id AND ma2.actor_id != ma1.actor_id
+            JOIN media m ON m.id = ma1.media_id AND m.missing = 0
+            JOIN actors a ON a.id = ma2.actor_id
+            WHERE ma1.actor_id = ?
+            GROUP BY a.id
+            ORDER BY shared_count DESC, a.name ASC
+            LIMIT ?
+        ''', (actor_id, limit)).fetchall()
+    return {'items': [
+        {
+            'id': int(r['id']),
+            'name': str(r['name']),
+            'category': str(r['category'] or 'general'),
+            'portrait': f"/actor-portraits/{r['id']}?v={int(r['updated_at'] or 0)}" if r['portrait'] else '',
+            'shared_count': int(r['shared_count']),
+        }
+        for r in rows
+    ]}
+
+
 @app.post('/api/catalog/actors/{actor_id}/merge')
 def merge_actor(actor_id: int, body: ActorMergeInput):
     if body.source_id == actor_id:
@@ -3712,27 +3738,44 @@ def bookmark_thumbnail(media_id: int, bookmark_id: int):
 
 
 @app.get('/api/media/{media_id}/cover-candidates')
-def cover_candidates(media_id: int, at: float | None = None):
+def cover_candidates(media_id: int, at: float | None = None, count: int = Query(8, ge=4, le=16)):
     import base64
     from concurrent.futures import ThreadPoolExecutor
     with read_connection() as db:
         row = db.execute('SELECT path, duration, missing FROM media WHERE id=?', (media_id,)).fetchone()
     if not row:
         raise HTTPException(404, '视频不存在')
-    if row['missing'] or not row['path'] or not Path(row['path']).is_file():
+    source_path = Path(row['path']) if row['path'] else None
+    if row['missing'] or not source_path or not source_path.is_file():
         raise HTTPException(404, '原视频文件不可用，无法截取封面帧')
     duration = max(0.0, float(row['duration'] or 0.0))
+    cache_file = None
+    if at is None:
+        st = source_path.stat()
+        digest = hashlib.sha1(f'{media_id}:{st.st_size}:{st.st_mtime_ns}:{count}'.encode('utf-8')).hexdigest()[:16]
+        cache_dir = DATA / 'storyboards'
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache_file = cache_dir / f'sb_{media_id}_{count}_{digest}.json'
+        if cache_file.is_file():
+            try:
+                cached = json.loads(cache_file.read_text(encoding='utf-8'))
+                if isinstance(cached, dict) and isinstance(cached.get('frames'), list) and cached['frames']:
+                    return {'duration': cached.get('duration', round(duration, 2)), 'frames': cached['frames'], 'cached': True}
+            except Exception:
+                cache_file.unlink(missing_ok=True)
     if at is not None:
         if not math.isfinite(at) or at < 0:
             raise HTTPException(400, '时间点参数无效')
         points = [min(at, max(0.0, duration - 0.1)) if duration > 0.2 else at]
     elif duration > 1.0:
-        ratios = (0.06, 0.16, 0.28, 0.40, 0.52, 0.64, 0.76, 0.88)
-        points = [round(min(duration * r, max(0.0, duration - 0.1)), 2) for r in ratios]
+        span = 0.88
+        start_r = 0.05
+        step = span / max(1, count - 1)
+        points = [round(min(duration * (start_r + step * i), max(0.0, duration - 0.1)), 2) for i in range(count)]
     else:
         points = [0.0]
     ffmpeg = executable('ffmpeg')
-    source = str(row['path'])
+    source = str(source_path)
     def grab(sec: float):
         cmd = [ffmpeg, '-v', 'error', '-nostdin', '-ss', f'{sec:.2f}', '-i', source,
                '-frames:v', '1', '-vf', "scale='min(960,iw)':-2", '-q:v', '3',
@@ -3747,7 +3790,16 @@ def cover_candidates(media_id: int, at: float | None = None):
         return {'seconds': round(sec, 2), 'label': label, 'dataUrl': 'data:image/jpeg;base64,' + base64.b64encode(out).decode('ascii')}
     with ThreadPoolExecutor(max_workers=min(4, len(points))) as pool:
         frames = [item for item in pool.map(grab, points) if item]
-    return {'duration': round(duration, 2), 'frames': frames}
+    result = {'duration': round(duration, 2), 'frames': frames}
+    if cache_file and frames:
+        try:
+            cache_file.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+            siblings = sorted((DATA / 'storyboards').glob('sb_*.json'), key=lambda p: p.stat().st_mtime, reverse=True)
+            for stale in siblings[60:]:
+                stale.unlink(missing_ok=True)
+        except Exception:
+            pass
+    return result
 
 
 @app.get('/api/media/{media_id}/hover-preview')
