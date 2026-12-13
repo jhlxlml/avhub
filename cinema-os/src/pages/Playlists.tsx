@@ -4,7 +4,7 @@ import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
 import {FloatingPagination} from '../components/FloatingPagination';
 import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
-import {formatClock as formatDurationClock} from '../services/LiveCatalog';
+import {formatBytes,formatClock as formatDurationClock} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {MediaActions} from './Library';
 
@@ -91,10 +91,10 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
 export type Playlist={id:string;name:string;ids:string[]};
 export type LivePlaylistOps={create:(name:string)=>Promise<void>;rename:(id:number,name:string)=>Promise<void>;remove:(id:number)=>Promise<void>;removeItems:(id:number,mediaIds:number[])=>Promise<void>;reorder:(id:number,mediaIds:number[])=>Promise<void>;playQueue?:(items:Media[])=>void;exportList?:(id:number,name:string,format:'m3u8'|'json')=>Promise<void>;importList?:()=>Promise<void>;openBookmarks?:()=>void;onError?:(message:string)=>void};
 export function Playlists({lists,setLists,selectedId,onSelect,items,actions,privacy,liveOps}:{lists:Playlist[];setLists:Dispatch<SetStateAction<Playlist[]>>;selectedId:string;onSelect:(id:string)=>void;items:readonly Media[];actions:MediaActions;privacy:boolean;liveOps?:LivePlaylistOps}){
- const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null),[dragId,setDragId]=useState<string|null>(null),[dragOverId,setDragOverId]=useState<string|null>(null);
+ const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[watchFilter,setWatchFilter]=useState<'all'|'unwatched'|'watched'>('all'),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null),[dragId,setDragId]=useState<string|null>(null),[dragOverId,setDragOverId]=useState<string|null>(null);
  const selected=lists.find(list=>list.id===selectedId)??lists[0];
  const allSelectedMedia=selected?.ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?[m]:[];})??[];
- const filtered=allSelectedMedia.filter(media=>!query||[media.title,media.filename].some(value=>value.toLowerCase().includes(query.toLowerCase())));
+ const filtered=allSelectedMedia.filter(media=>(watchFilter==='unwatched'?!media.watched:watchFilter==='watched'?media.watched:true)&&(!query||[media.title,media.filename].some(value=>value.toLowerCase().includes(query.toLowerCase()))));
  const pages=Math.max(1,Math.ceil(filtered.length/48)),current=Math.min(page,pages),visible=filtered.slice((current-1)*48,current*48);
  const toMediaIds=(ids:string[])=>ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?.nativeData?.mediaId?[m.nativeData.mediaId]:[];});
  const update=(ids:string[])=>{if(!selected)return;if(liveOps){const removed=selected.ids.filter(id=>!ids.includes(id));const task=removed.length?liveOps.removeItems(Number(selected.id),toMediaIds(removed)):liveOps.reorder(Number(selected.id),toMediaIds(ids));void task.then(()=>setSelection([])).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'片单更新失败'));return;}setUndo({list:structuredClone(selected),index:lists.indexOf(selected)});setLists(lists.map(list=>list.id===selected.id?{...list,ids}:list));setSelection([]);};
@@ -102,8 +102,10 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
  if(liveOps){
   const playable=allSelectedMedia.filter(m=>m.fileState==='online');
   const unwatchedPlayable=playable.filter(m=>!m.watched);
-  const watchedCount=allSelectedMedia.filter(m=>m.watched).length;
+  const watchedMedia=allSelectedMedia.filter(m=>m.watched);
+  const watchedCount=watchedMedia.length;
   const totalSeconds=allSelectedMedia.reduce((sum,m)=>sum+(m.nativeData?.durationSeconds??0),0);
+  const totalBytes=allSelectedMedia.reduce((sum,m)=>sum+(m.fileSizeBytes??0),0);
   const coverMedia=allSelectedMedia[0];
   const playQueueItems=(list:Media[],shuffle:boolean)=>{
    if(!list.length)return;
@@ -131,7 +133,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
       {editingName?<form className="pl-inline-rename" onSubmit={e=>{e.preventDefault();const n=name.trim();if(!n)return;void liveOps.rename(Number(selected.id),n).then(()=>setEditingName(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'重命名失败'));}}>
        <input aria-label="片单名称" maxLength={80} autoFocus value={name} onChange={e=>setName(e.target.value)}/>
        <div className="actions"><Button className="primary" type="submit" disabled={!name.trim()}>保存</Button><Button type="button" onClick={()=>setEditingName(false)}>取消</Button></div>
-       </form>:<><h3>{selected.name}</h3><small>{selected.ids.length} 个视频{allSelectedMedia.length>0?` · 已看 ${watchedCount}/${allSelectedMedia.length}`:''}{playable.length<selected.ids.length?` · ${playable.length} 个可播放`:''}{totalSeconds>0?` · ${formatClock(totalSeconds)}`:''}</small></>}
+       </form>:<><h3>{selected.name}</h3><small>{selected.ids.length} 个视频{allSelectedMedia.length>0?` · 已看 ${watchedCount}/${allSelectedMedia.length}`:''}{playable.length<selected.ids.length?` · ${playable.length} 个可播放`:''}{totalSeconds>0?` · ${formatClock(totalSeconds)}`:''}{totalBytes>0?` · ${formatBytes(totalBytes)}`:''}</small></>}
       </div>
       <div className="pl-start-actions">
        <Button className="primary" disabled={!playable.length} onClick={()=>playAll(false)}><Play size={15}/>播放全部</Button>
@@ -153,9 +155,13 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
     <section className="pl-videos-panel" aria-label="片单视频">
      <div className="pl-videos-toolbar">
       <div className="pl-toolbar-left">
-       <span className="pl-order-label"><List size={15}/>{query?`${filtered.length} 个搜索结果`:'片单顺序'}</span>
+       <span className="pl-order-label"><List size={15}/>{query||watchFilter!=='all'?`${filtered.length} 个筛选结果`:'片单顺序'}</span>
+       <div className="tabs" role="group" aria-label="按观看状态筛选片单">
+        {([['all','全部'],['unwatched','未看'],['watched','已看']] as const).map(([v,lbl])=><Button key={v} aria-pressed={watchFilter===v} onClick={()=>{setWatchFilter(v);setPage(1);setSelection([]);}}>{lbl}</Button>)}
+       </div>
+       {watchedCount>0&&<Button onClick={()=>{const remain=selected.ids.filter(id=>!watchedMedia.some(w=>w.id===id));update(remain);}}><Trash2 size={14}/>移出已看 ({watchedCount})</Button>}
        <Button className="pl-select-toggle" aria-pressed={selecting} disabled={!visible.length} onClick={()=>{setSelecting(v=>!v);setSelection([]);}}><Check size={14}/>{selecting?'结束多选':'多选视频'}</Button>
-       {allSelectedMedia.length>1&&!query&&<select aria-label="片单智能重排" defaultValue="" onChange={e=>{const mode=e.target.value;e.target.value='';if(!mode)return;const resRank=(m:Media)=>{const p=m.technical.resolution.split(/[×x]/i).map(Number);return p.length===2&&p.every(Number.isFinite)?Math.min(p[0],p[1]):0;};const sorted=[...allSelectedMedia];if(mode==='unwatched')sorted.sort((a,b)=>Number(a.watched)-Number(b.watched)||b.added-a.added);else if(mode==='resolution')sorted.sort((a,b)=>resRank(b)-resRank(a)||(b.fileSizeBytes??0)-(a.fileSizeBytes??0));else if(mode==='duration')sorted.sort((a,b)=>(b.nativeData?.durationSeconds??0)-(a.nativeData?.durationSeconds??0));else if(mode==='name')sorted.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN'));else if(mode==='shuffle')sorted.sort(()=>Math.random()-0.5);update(sorted.map(m=>m.id));}}><option value="">智能重排…</option><option value="unwatched">未看优先</option><option value="resolution">按分辨率降序</option><option value="duration">按时长降序</option><option value="name">按名称 A→Z</option><option value="shuffle">随机打乱</option></select>}
+       {allSelectedMedia.length>1&&!query&&watchFilter==='all'&&<select aria-label="片单智能重排" defaultValue="" onChange={e=>{const mode=e.target.value;e.target.value='';if(!mode)return;const resRank=(m:Media)=>{const p=m.technical.resolution.split(/[×x]/i).map(Number);return p.length===2&&p.every(Number.isFinite)?Math.min(p[0],p[1]):0;};const sorted=[...allSelectedMedia];if(mode==='unwatched')sorted.sort((a,b)=>Number(a.watched)-Number(b.watched)||b.added-a.added);else if(mode==='resolution')sorted.sort((a,b)=>resRank(b)-resRank(a)||(b.fileSizeBytes??0)-(a.fileSizeBytes??0));else if(mode==='duration')sorted.sort((a,b)=>(b.nativeData?.durationSeconds??0)-(a.nativeData?.durationSeconds??0));else if(mode==='name')sorted.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN'));else if(mode==='shuffle')sorted.sort(()=>Math.random()-0.5);update(sorted.map(m=>m.id));}}><option value="">智能重排…</option><option value="unwatched">未看优先</option><option value="resolution">按分辨率降序</option><option value="duration">按时长降序</option><option value="name">按名称 A→Z</option><option value="shuffle">随机打乱</option></select>}
       </div>
       <div className="pl-search-wrap"><Search size={15}/><input aria-label="片单搜索" placeholder="搜索此片单" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);setSelection([]);}}/>{query&&<button type="button" className="search-clear-btn" aria-label="清空片单搜索" onClick={()=>{setQuery('');setPage(1);setSelection([]);}}><X size={12}/></button>}</div>
      </div>

@@ -1,13 +1,16 @@
 import {useEffect,useState} from 'react';
 import {ArrowUpRight,FolderOpen,RefreshCw,Trash2} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice,SectionTitle} from './ui';
-import {fetchLiveLargestMedia,fileOpLive,formatBytes,runLiveMediaAction,type LiveLargestItem} from '../services/LiveCatalog';
+import {clearLivePreviewCache,fetchLiveLargestMedia,fetchLivePreviewCache,fileOpLive,formatBytes,runLiveMediaAction,type LiveLargestItem,type LivePreviewCacheStats} from '../services/LiveCatalog';
 
 export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedia,notify}:{active:boolean;roots:readonly {id:number;path:string}[];revision:number;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;notify:(msg:string)=>void}){
+ const [mode,setMode]=useState<'largest'|'short'>('largest');
  const [watchStatus,setWatchStatus]=useState<'all'|'watched'|'unwatched'>('all');
  const [rootId,setRootId]=useState<number|undefined>(undefined);
  const [items,setItems]=useState<LiveLargestItem[]>([]);
  const [totalBytes,setTotalBytes]=useState(0);
+ const [cacheStats,setCacheStats]=useState<LivePreviewCacheStats|null>(null);
+ const [clearingCache,setClearingCache]=useState(false);
  const [loading,setLoading]=useState(false);
  const [busy,setBusy]=useState(false);
  const [tick,setTick]=useState(0);
@@ -17,19 +20,56 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
   if(!active)return;
   const controller=new AbortController();
   setLoading(true);
-  void fetchLiveLargestMedia(watchStatus,rootId,50,controller.signal).then(res=>{
-   if(!controller.signal.aborted){setItems(res.items);setTotalBytes(res.total_bytes);}
-  }).catch(()=>{}).finally(()=>{
+  void Promise.all([
+   fetchLiveLargestMedia(watchStatus,rootId,50,controller.signal,mode).then(res=>{
+    if(!controller.signal.aborted){setItems(res.items);setTotalBytes(res.total_bytes);}
+   }).catch(()=>{}),
+   fetchLivePreviewCache(controller.signal).then(res=>{
+    if(!controller.signal.aborted)setCacheStats(res);
+   }).catch(()=>{}),
+  ]).finally(()=>{
    if(!controller.signal.aborted)setLoading(false);
   });
   return ()=>controller.abort();
- },[active,watchStatus,rootId,revision,tick]);
+ },[active,mode,watchStatus,rootId,revision,tick]);
 
  const resLabel=(w:number,h:number)=>{const s=Math.min(w,h);return s>=4320?'8K':s>=2160?'4K':s>=1440?'2K':s>=1080?'1080P':s>=720?'720P':s>0?'SD':'-';};
 
+ const clearableBytes=(cacheStats?.hover_previews.bytes??0)+(cacheStats?.storyboards.bytes??0);
+ const clearableFiles=(cacheStats?.hover_previews.files??0)+(cacheStats?.storyboards.files??0);
+ const fmtDur=(sec:number)=>{const s=Math.max(0,Math.round(sec));const m=Math.floor(s/60);return m?`${m}:${String(s%60).padStart(2,'0')}`:`${s} 秒`;};
+
  return <>
-  <SectionTitle title={`空间占用排行 Top ${items.length || 50}`}>
+  {cacheStats&&<article className="panel" style={{marginBottom:'14px'}}>
+   <div className="section-heading">
+    <div>
+     <h3>应用私有预览缓存</h3>
+     <p>
+      悬停预览 {cacheStats.hover_previews.files} 份（{formatBytes(cacheStats.hover_previews.bytes)||'0 B'}） ·
+      时间轴预览 {cacheStats.storyboards.files} 份（{formatBytes(cacheStats.storyboards.bytes)||'0 B'}） ·
+      缩略图索引 {cacheStats.thumbs.files} 张（{formatBytes(cacheStats.thumbs.bytes)||'0 B'}）
+     </p>
+    </div>
+    <div className="actions">
+     <Button disabled={clearingCache||clearableFiles===0} onClick={async()=>{
+      setClearingCache(true);
+      try{
+       const res=await clearLivePreviewCache();
+       const removed=Number(res.removed??0),freed=Number(res.freed_bytes??0);
+       setTick(v=>v+1);
+       notify(removed>0?`已清理 ${removed} 份预览缓存，释放 ${formatBytes(freed)||'0 B'}（原片与封面未受影响）。`:'当前没有可清理的预览缓存。');
+      }catch(err){notify(err instanceof Error?err.message:'清理预览缓存失败');}
+      finally{setClearingCache(false);}
+     }}><Trash2 size={14}/>{clearingCache?'清理中…':`清理预览缓存 (${formatBytes(clearableBytes)||'0 B'})`}</Button>
+    </div>
+   </div>
+  </article>}
+  <SectionTitle title={mode==='short'?`疑似样本 / 极短片 ≤60s (${items.length})`:`空间占用排行 Top ${items.length || 50}`}>
    <div className="actions">
+    <div className="tabs" role="group" aria-label="空间筛查模式">
+     <Button aria-pressed={mode==='largest'} onClick={()=>setMode('largest')}>大文件排行</Button>
+     <Button aria-pressed={mode==='short'} onClick={()=>setMode('short')}>疑似样本 (&le;60s)</Button>
+    </div>
     <div className="tabs" role="group" aria-label="按观看状态筛选大文件">
      {([['all','全部'],['watched','已看完'],['unwatched','未看']] as const).map(([v,lbl])=><Button key={v} aria-pressed={watchStatus===v} onClick={()=>setWatchStatus(v)}>{lbl}</Button>)}
     </div>
@@ -37,15 +77,15 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
     <Button disabled={loading} onClick={()=>setTick(v=>v+1)}><RefreshCw size={14}/>刷新</Button>
    </div>
   </SectionTitle>
-  {items.length>0&&<Notice>当前榜单前 {items.length} 部影片共占用 <strong>{formatBytes(totalBytes)}</strong> 磁盘空间；移入回收站严格遵循各目录写权限授权，不会静默永久删除。</Notice>}
-  {loading&&!items.length?<div className="skeleton"/>:!items.length?<Empty title="暂无匹配的大文件">切换上方筛选条件或扫描媒体目录后查看。</Empty>:<div className="table-wrap">
+  {items.length>0&&<Notice>{mode==='short'?`共筛选出 ${items.length} 个时长不超过 60 秒的极短视频（合计 ${formatBytes(totalBytes)}），常见于下载残留样本或片头；移入回收站严格遵循目录权限授权。`:`当前榜单前 ${items.length} 部影片共占用 ${formatBytes(totalBytes)} 磁盘空间；移入回收站严格遵循各目录写权限授权，不会静默永久删除。`}</Notice>}
+  {loading&&!items.length?<div className="skeleton"/>:!items.length?<Empty title={mode==='short'?'未发现 ≤60 秒的极短片':'暂无匹配的大文件'}>切换上方筛选条件或扫描媒体目录后查看。</Empty>:<div className="table-wrap">
    <table>
-    <thead><tr><th>#</th><th>作品</th><th>体积</th><th>规格 / 码率</th><th>状态</th><th>操作</th></tr></thead>
+    <thead><tr><th>#</th><th>作品</th><th>{mode==='short'?'时长 / 体积':'体积'}</th><th>规格 / 码率</th><th>状态</th><th>操作</th></tr></thead>
     <tbody>
      {items.map((item,idx)=><tr key={item.id}>
       <td><small>{idx+1}</small></td>
       <td><div className="stack" style={{gap:'2px'}}><strong title={item.path}>{item.title}</strong><small style={{color:'var(--muted)'}}>{item.name}</small></div></td>
-      <td><strong>{formatBytes(item.size)}</strong></td>
+      <td><strong>{mode==='short'?`${fmtDur(item.duration)} · ${formatBytes(item.size)}`:formatBytes(item.size)}</strong></td>
       <td><span>{resLabel(item.width,item.height)}{item.ext?` · ${item.ext}`:''}{item.bitrate_mbps>0?` · ${item.bitrate_mbps} Mbps`:''}</span></td>
       <td><div className="actions">{item.watched&&<Badge tone="green">已看</Badge>}{item.favorite&&<Badge tone="amber">收藏</Badge>}{!item.watched&&!item.favorite&&<Badge>未看</Badge>}</div></td>
       <td><div className="actions">

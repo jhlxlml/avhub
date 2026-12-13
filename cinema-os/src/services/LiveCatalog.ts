@@ -491,8 +491,17 @@ export async function autoTagLiveLibrarySpecs(){
  return object(await mutateLive('POST','/api/library/tags/auto-specs'));
 }
 export type LiveLargestItem={id:number;title:string;name:string;path:string;root_id:number|null;ext:string;size:number;duration:number;width:number;height:number;video_codec:string;watched:boolean;favorite:boolean;bitrate_mbps:number};
-export async function fetchLiveLargestMedia(watchStatus:'all'|'watched'|'unwatched'='all',rootId?:number,limit=50,signal:AbortSignal=new AbortController().signal):Promise<{items:LiveLargestItem[];total_bytes:number}>{
- const qs=new URLSearchParams({watch_status:watchStatus,limit:String(Math.max(1,Math.min(100,limit)))});
+export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number}};
+export async function fetchLivePreviewCache(signal?:AbortSignal):Promise<LivePreviewCacheStats>{
+ const raw=object(await readLive('/api/storage/preview-cache',signal??new AbortController().signal));
+ const bucket=(v:unknown)=>{const o=v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};return {files:number(o.files),bytes:number(o.bytes)};};
+ return {hover_previews:bucket(raw.hover_previews),storyboards:bucket(raw.storyboards),thumbs:bucket(raw.thumbs)};
+}
+export async function clearLivePreviewCache(){
+ return object(await mutateLive('POST','/api/storage/preview-cache/clear'));
+}
+export async function fetchLiveLargestMedia(watchStatus:'all'|'watched'|'unwatched'='all',rootId?:number,limit=50,signal:AbortSignal=new AbortController().signal,mode:'largest'|'short'='largest'):Promise<{items:LiveLargestItem[];total_bytes:number}>{
+ const qs=new URLSearchParams({watch_status:watchStatus,limit:String(Math.max(1,Math.min(100,limit))),mode});
  if(rootId!==undefined)qs.set('root_id',String(rootId));
  const raw=object(await readLive(`/api/library/largest?${qs.toString()}`,signal));
  const items=array(raw.items??[]).flatMap(item=>{

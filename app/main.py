@@ -3366,14 +3366,58 @@ def auto_tag_library_specs():
     return {'ok': True, 'updated': updated}
 
 
+@app.get('/api/storage/preview-cache')
+def preview_cache_status():
+    def measure(folder: Path):
+        if not folder.is_dir():
+            return {'files': 0, 'bytes': 0}
+        count, total = 0, 0
+        for p in folder.iterdir():
+            try:
+                if p.is_file() and not p.is_symlink():
+                    count += 1
+                    total += p.stat().st_size
+            except OSError:
+                continue
+        return {'files': count, 'bytes': total}
+    return {
+        'hover_previews': measure(DATA / 'hover-previews'),
+        'storyboards': measure(DATA / 'storyboards'),
+        'thumbs': measure(DATA / 'thumbs'),
+    }
+
+
+@app.post('/api/storage/preview-cache/clear')
+def clear_preview_cache():
+    removed, freed = 0, 0
+    for name in ('hover-previews', 'storyboards'):
+        folder = (DATA / name).resolve()
+        if not folder.is_dir():
+            continue
+        for p in list(folder.iterdir()):
+            try:
+                resolved = p.resolve()
+                if resolved.parent == folder and resolved.is_file() and not p.is_symlink():
+                    sz = resolved.stat().st_size
+                    resolved.unlink(missing_ok=True)
+                    removed += 1
+                    freed += sz
+            except OSError:
+                continue
+    return {'ok': True, 'removed': removed, 'freed_bytes': freed}
+
+
 @app.get('/api/library/largest')
 def library_largest(
     watch_status: Literal['all', 'watched', 'unwatched'] = 'all',
     root_id: int | None = None,
+    mode: Literal['largest', 'short'] = 'largest',
     limit: int = Query(default=50, ge=1, le=100),
 ):
     clauses = ['missing=0', 'COALESCE(size,0)>0']
     args: list[Any] = []
+    if mode == 'short':
+        clauses.append('COALESCE(duration,0)>0 AND duration<=60')
     if watch_status == 'watched':
         clauses.append('watched=1')
     elif watch_status == 'unwatched':
@@ -3382,10 +3426,11 @@ def library_largest(
         clauses.append('root_id=?')
         args.append(root_id)
     where = ' AND '.join(clauses)
+    order = 'duration ASC, size DESC, id ASC' if mode == 'short' else 'size DESC, id ASC'
     with read_connection() as db:
         rows = db.execute(
             f'SELECT id, title, name, path, root_id, ext, size, duration, width, height, video_codec, watched, favorite '
-            f'FROM media WHERE {where} ORDER BY size DESC, id ASC LIMIT ?',
+            f'FROM media WHERE {where} ORDER BY {order} LIMIT ?',
             [*args, limit],
         ).fetchall()
     items = []

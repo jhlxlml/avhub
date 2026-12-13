@@ -219,6 +219,15 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(len(costars['items']),1)
         self.assertEqual(costars['items'][0]['name'],'Bob')
         self.assertEqual(costars['items'][0]['shared_count'],1)
+        sb_dir=self.folder/'storyboards';sb_dir.mkdir(exist_ok=True)
+        (sb_dir/'sb_1.json').write_text('{}',encoding='utf-8')
+        before=m.preview_cache_status()
+        self.assertEqual(before['storyboards']['files'],1)
+        cleared_cache=m.clear_preview_cache()
+        self.assertEqual(cleared_cache['removed'],1)
+        self.assertEqual(m.preview_cache_status()['storyboards']['files'],0)
+        short_list=m.library_largest(mode='short',limit=20)
+        self.assertEqual(len(short_list['items']),0)
 
 
 if __name__=='__main__':unittest.main()

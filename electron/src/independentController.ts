@@ -586,6 +586,7 @@ local function action(id)
         local values={.5,.75,1,1.25,1.5,2};local index=1
         for i,v in ipairs(values) do if math.abs(v-num('speed',1))<.01 then index=i%#values+1 end end
         mp.set_property_number('speed',values[index])
+        show_toast(string.format('播放倍速 %g×',values[index]),false,1.4)
     elseif id=='audio' then cycle_track('audio')
     elseif id=='subtitle' then cycle_track('sub')
     elseif id=='delay-down' or id=='delay-up' then mp.set_property_number('sub-delay',clamp(num('sub-delay')+(id=='delay-up' and .25 or -.25),-10,10))
@@ -681,6 +682,25 @@ mp.add_forced_key_binding('G','avhub-sub-scale-down',function()
     mp.set_property_number('sub-scale',s)
     show_toast(string.format('字幕缩放 %.1fx',s),false,1.5)
 end,{repeatable=true})
+mp.add_forced_key_binding('.','avhub-frame-next',function()
+    mp.commandv('frame-step')
+    mp.add_timeout(0.06,function() show_toast(string.format('步进下一帧 · %.2fs',num('time-pos')),false,1.4) end)
+end,{repeatable=true})
+mp.add_forced_key_binding(',','avhub-frame-prev',function()
+    mp.commandv('frame-back-step')
+    mp.add_timeout(0.06,function() show_toast(string.format('回退上一帧 · %.2fs',num('time-pos')),false,1.4) end)
+end,{repeatable=true})
+mp.add_forced_key_binding('h','avhub-hflip',function()
+    ui.mirrored=not ui.mirrored
+    mp.commandv('vf','toggle','hflip')
+    show_toast(ui.mirrored and '画面水平镜像：已开启（无损）' or '画面水平镜像：已还原',false,1.6)
+end)
+mp.add_forced_key_binding('S','avhub-speed-cycle',function()
+    local values={1,1.25,1.5,2};local index=1
+    for i,v in ipairs(values) do if math.abs(v-num('speed',1))<.01 then index=i%#values+1 end end
+    mp.set_property_number('speed',values[index])
+    show_toast(string.format('播放倍速 %g×',values[index]),false,1.4)
+end)
 mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()
