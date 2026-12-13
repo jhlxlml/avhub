@@ -415,6 +415,255 @@ html[data-color-scheme=light] .detail-hero.without-artwork .star-btn.is-active {
   color: var(--muted);
 }
 
+/* Scan Status & Error Inspection Drawer */
+.scan-status-panel.has-errors {
+  border-color: color-mix(in srgb, var(--rating) 45%, var(--border));
+}
+.scan-status-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.scan-error-count {
+  color: var(--rating);
+  font-weight: 600;
+}
+.scan-error-drawer {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scan-error-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.scan-error-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+.scan-error-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.scan-error-chip.is-active {
+  background: color-mix(in srgb, var(--rating) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--rating) 55%, var(--border));
+  color: var(--text);
+  font-weight: 600;
+}
+.scan-error-chip span {
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+.scan-error-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.scan-error-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.scan-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+}
+.scan-error-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.scan-error-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.scan-error-head strong {
+  font-size: 13px;
+  color: var(--text);
+  word-break: break-all;
+}
+.scan-error-info small {
+  font-size: 12px;
+  color: var(--dim);
+  word-break: break-all;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+}
+.scan-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.scan-error-empty {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.scan-error-footnote {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* Scan Exclusion Rules & Auto Incremental Scan */
+.scan-rules-panel {
+  margin-top: 14px;
+}
+.scan-rules-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 10px;
+}
+@media (max-width: 820px) {
+  .scan-rules-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.scan-rules-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scan-rules-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.scan-ignore-input-row {
+  display: flex;
+  gap: 8px;
+}
+.scan-ignore-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+.scan-ignore-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.scan-ignore-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  font-size: 12px;
+  color: var(--text);
+}
+.scan-ignore-chip button {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+}
+.scan-ignore-chip button:hover {
+  color: var(--text);
+}
+.scan-ignore-preset {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.scan-ignore-preset:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.scan-auto-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scan-interval-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.scan-interval-row select {
+  min-width: 140px;
+}
+
+/* Viewing Habits Dashboard */
+.viewing-chart-wrap {
+  width: 100%;
+  margin-top: 8px;
+}
+.viewing-chart-svg {
+  width: 100%;
+  height: auto;
+  max-height: 156px;
+  display: block;
+}
+.viewing-bar {
+  fill: var(--accent);
+  opacity: 0.9;
+  transition: opacity var(--motion-fast);
+}
+.viewing-bar:hover {
+  opacity: 1;
+}
+.viewing-bar.is-empty {
+  fill: var(--border);
+  opacity: 0.45;
+}
+.viewing-axis-label {
+  fill: var(--dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.insights-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 960px) {
+  .insights-three-col {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Spotlight Command Icon */
 .search-cmd-icon {
   display: inline-grid;

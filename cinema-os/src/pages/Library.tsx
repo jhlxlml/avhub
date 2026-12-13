@@ -7,10 +7,10 @@ import {usePreference} from '../hooks/usePreference';
 import {collectionSorts,orderCollection,resolutionOptions} from '../services/collectionOrder';
 import {liveSort,type LiveFacets,type LiveMediaQuery} from '../services/LiveCatalog';
 import {mediaLabels,type Media} from '../types/catalog';
-type SmartFilterPreset={id:string;name:string;category:string;query:string;mediaKind:string;resolution:string;genre:string;watch:string;status:string;actor:string;maker:string;label:string;series:string;date:string;format:string;durationBand:string;sort:string;direction:string;rootId?:number;folder?:string;recursive?:boolean};
+type SmartFilterPreset={id:string;name:string;category:string;query:string;mediaKind:string;resolution:string;genre:string;watch:string;status:string;actor:string;maker:string;label:string;series:string;date:string;format:string;durationBand:string;subtitles?:string;sort:string;direction:string;rootId?:number;folder?:string;recursive?:boolean};
 export type MediaActions={open:(m:Media)=>void;play:(m:Media)=>void;playEpisode?:(m:Media,id:string)=>void;favorite:(m:Media)=>void;playlist:(m:Media)=>void};
 export function Library({items,category,query,privacy,actions,onBatch,onCategory,onQueryChange,readOnly=false,cardOrientation='portrait',onCardOrientationChange,liveQuery,liveRevision=0,liveFacets,liveRoots,liveListFolders,liveListSeries,liveLoadSeriesDetail,onQuickScanRoot,scanBusy=false,onOpenRecycleRecords,onOpenRecentRecycle,onCardOpenExternal,onCardRevealFile,onCardToggleWatched,onCardFileAction,onCardScrape,onCardClearHistory,onClearAllHistory,onPlayQueue}:{items:readonly Media[];category:string;query:string;privacy:boolean;actions:MediaActions;onBatch:(ids:string[],action:string,selectedMedia?:Media[])=>void;onCategory:(category:string)=>void;onQueryChange:(query:string)=>void;readOnly?:boolean;embedded?:boolean;cardOrientation?:'portrait'|'landscape';onCardOrientationChange?:(next:'portrait'|'landscape')=>void;liveQuery?:(params:LiveMediaQuery,signal:AbortSignal)=>Promise<{items:Media[];total:number;page:number;pages:number}>;liveRevision?:number;liveFacets?:LiveFacets;liveRoots?:readonly {id:number;path:string;available:boolean|null}[];liveListFolders?:(rootId:number,folder:string,signal:AbortSignal)=>Promise<{name:string;folder:string;count:number}[]>;liveListSeries?:(q:string,page:number,signal:AbortSignal)=>Promise<{items:{id:number;title:string;count:number;availableCount:number}[];total:number;page:number;pages:number}>;liveLoadSeriesDetail?:(seriesId:number,season:string|null,page:number,signal:AbortSignal)=>Promise<{id:number;title:string;items:Media[];seasons:{season:number|null;count:number}[];total:number;page:number;pages:number}>;onQuickScanRoot?:(rootId:number)=>void;scanBusy?:boolean;onOpenRecycleRecords?:()=>void;onOpenRecentRecycle?:()=>void;onCardOpenExternal?:(m:Media)=>void;onCardRevealFile?:(m:Media)=>void;onCardToggleWatched?:(m:Media)=>void;onCardFileAction?:(m:Media)=>void;onCardScrape?:(m:Media)=>void;onCardClearHistory?:(m:Media)=>void;onClearAllHistory?:()=>void;onPlayQueue?:(items:Media[],shuffle?:boolean)=>void}){
- const initial={layout:'poster',sort:'added',direction:'desc',mediaKind:'',resolution:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',rootId:undefined as number|undefined,folder:'',format:'',durationBand:'',recursive:true,page:1,size:185,filters:false,folders:false,selection:[] as string[],art:false};
+ const initial={layout:'poster',sort:'added',direction:'desc',mediaKind:'',resolution:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',rootId:undefined as number|undefined,folder:'',format:'',durationBand:'',subtitles:'',recursive:true,page:1,size:185,filters:false,folders:false,selection:[] as string[],art:false};
  type LibraryViewState=typeof initial;
  type PersistedViewPrefs=Pick<LibraryViewState,'layout'|'sort'|'direction'|'size'|'art'|'recursive'>;
  const viewPrefsStorageKey='cinema-os-v2:library-view-prefs';
@@ -92,7 +92,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const coverSizePresets=[{label:'紧凑',value:160},{label:'标准',value:200},{label:'舒适',value:240},{label:'大图',value:300}] as const;
  const liveResOptions=[['8K','8K'],['4K','4K'],['QHD','2K'],['FHD','FHD'],['HD','HD'],['SD','SD']] as const;
  const view=views[category]??(category==='history'?{...initial,sort:'recent'}:initial);
- const {layout,sort,direction,mediaKind,resolution,genre,watch,status,actor,maker,label,series,date,rootId,folder,format,durationBand,recursive,page,size,filters,folders,art}=view;
+ const {layout,sort,direction,mediaKind,resolution,genre,watch,status,actor,maker,label,series,date,rootId,folder,format,durationBand,subtitles,recursive,page,size,filters,folders,art}=view;
  selectionRef.current=view.selection;
  useEffect(()=>{
   if(!liveQuery||!selectMode||layout==='list')return;
@@ -171,7 +171,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   window.addEventListener('mousedown',onDown);
   return ()=>window.removeEventListener('mousedown',onDown);
  },[liveQuery,selectMode,layout,category]);
- const update=(patch:Partial<typeof initial>)=>setViews(previous=>{const base=previous[category]??(category==='history'?{...initial,sort:'recent'}:initial);const nextView={...base,...patch,...(Object.keys(patch).some(key=>['sort','direction','mediaKind','resolution','genre','watch','status','actor','maker','label','series','date','rootId','folder','format','durationBand','recursive'].includes(key))?{page:1,selection:[]}: {})};const next={...previous,[category]:nextView};if(Object.keys(patch).some(key=>['layout','sort','direction','size','art','recursive'].includes(key)))persistViews(next);return next;});
+ const update=(patch:Partial<typeof initial>)=>setViews(previous=>{const base=previous[category]??(category==='history'?{...initial,sort:'recent'}:initial);const nextView={...base,...patch,...(Object.keys(patch).some(key=>['sort','direction','mediaKind','resolution','genre','watch','status','actor','maker','label','series','date','rootId','folder','format','durationBand','subtitles','recursive'].includes(key))?{page:1,selection:[]}: {})};const next={...previous,[category]:nextView};if(Object.keys(patch).some(key=>['layout','sort','direction','size','art','recursive'].includes(key)))persistViews(next);return next;});
  const previousQuery=useRef({category,query});
  useEffect(()=>{const previous=previousQuery.current;previousQuery.current={category,query};if(previous.category===category&&previous.query!==query)update({page:1,selection:[]});},[category,query]);
  const collection=['favorites','continue','history','recent','unmatched'].includes(category);
@@ -217,6 +217,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   const viewValue=category==='continue'?'continue':category==='history'?'history':undefined;
   const resValue=(['8K','4K','QHD','FHD','HD','SD'] as const).find(r=>r===resolution);
   const durValue=(['short','medium','long'] as const).find(d=>d===durationBand);
+  const subValue=(['yes','no'] as const).find(s=>s===subtitles);
   const watchValue=(['watched','unwatched'] as const).find(w=>w===watch);
   return {
    page:targetPage,page_size:pageSize,sort:mappedSort,
@@ -236,6 +237,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    ...(format?{format_ext:format}:{}),
    ...(durValue?{duration_band:durValue}:{}),
    ...(resValue?{resolution:resValue}:{}),
+   ...(subValue?{has_subtitles:subValue}:{}),
    ...(rootId!==undefined?{root_id:rootId,folder,recursive}:{}),
   };
  };
@@ -245,7 +247,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   setLiveLoading(true);
   void liveQuery(buildLiveQueryParams(page),controller.signal).then(res=>setLiveResult(res)).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setLiveLoading(false);});
   return ()=>controller.abort();
- },[liveQuery,liveRevision,category,debouncedQuery,mediaKind,status,genre,actor,maker,label,series,date,resolution,watch,format,durationBand,sort,direction,page,pageSize,rootId,folder,recursive]);
+ },[liveQuery,liveRevision,category,debouncedQuery,mediaKind,status,genre,actor,maker,label,series,date,resolution,watch,format,durationBand,subtitles,sort,direction,page,pageSize,rootId,folder,recursive]);
  const filtered=useMemo(()=>liveQuery?[]:orderCollection(items.filter(m=>(category==='all'||category==='recent'||category==='unmatched'&&m.metadataStatus!=='matched'||category==='favorites'&&m.favorite||category==='continue'&&m.progress>0&&!m.watched||category==='history'&&m.lastPlayed>0||m.mediaType===category)&&(!collection||!mediaKind||m.mediaType===mediaKind)&&(!query||[m.title,m.originalTitle,m.mediaType==='jav'?`${m.number} ${m.maker} ${m.seriesName}`:'',...m.cast.map(a=>a.name)].some(s=>s.toLowerCase().includes(query.toLowerCase())))&&(!genre||m.genres.includes(genre))&&(!watch||(watch==='watched'?m.watched:!m.watched))&&(!status||m.metadataStatus===status)&&(!folder||m.folder===folder||recursive&&m.folder.startsWith(folder+'/'))&&(!format||m.technical.container.toLowerCase()===format)&&(!durationBand||(durationBand==='short'?m.duration>0&&m.duration<=30:durationBand==='medium'?m.duration>30&&m.duration<=90:m.duration>90))&&(!actor||m.cast.some(a=>a.name===actor))&&(!maker||m.mediaType==='jav'&&m.maker===maker)&&(!label||m.mediaType==='jav'&&m.label===label)&&(!series||m.mediaType==='jav'&&m.seriesName===series)&&(!date||m.mediaType==='jav'&&m.releaseDate>=date)),sort,direction,resolution),[liveQuery,items,category,mediaKind,query,genre,watch,status,actor,maker,label,series,date,sort,direction,resolution,folder,format,durationBand,recursive]);
  const liveSyncedItems=useMemo(()=>{
   if(!liveQuery||!liveResult)return [];
@@ -258,7 +260,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const selection=view.selection.filter(id=>visible.some(m=>m.id===id));
 
  const rootLabel=rootId!==undefined?(liveRoots?.find(r=>r.id===rootId)?.path.split(/[\\/]/).filter(Boolean).pop()||`目录 #${rootId}`):'';
- const conditions=[['mediaKind','媒体类型',mediaLabels[mediaKind as keyof typeof mediaLabels]??''],['resolution','分辨率',resolutionOptions.find(([value])=>value===resolution)?.[1]??resolution],['genre','类型标签',genre],['watch','观看状态',watch==='watched'?'已看':watch?'未看':''],['status','元数据',({matched:'已匹配',unmatched:'未刮削',conflict:'多来源冲突',failed:'匹配失败'} as Record<string,string>)[status]??status],['actor','演员',actor],['maker','片商',maker],['label','厂牌',label],['series','系列',series],['date','发行日期起',date],['rootId','根目录',rootLabel],['folder','目录',folder],['format','格式',format.toUpperCase()],['durationBand','时长',({short:'30 分钟以内',medium:'30–90 分钟',long:'90 分钟以上'} as Record<string,string>)[durationBand]??''],['recursive','目录范围',folder&&!recursive?'仅当前目录':'']] as const;
+ const conditions=[['mediaKind','媒体类型',mediaLabels[mediaKind as keyof typeof mediaLabels]??''],['resolution','分辨率',resolutionOptions.find(([value])=>value===resolution)?.[1]??resolution],['genre','类型标签',genre],['watch','观看状态',watch==='watched'?'已看':watch?'未看':''],['status','元数据',({matched:'已匹配',unmatched:'未刮削',conflict:'多来源冲突',failed:'匹配失败'} as Record<string,string>)[status]??status],['actor','演员',actor],['maker','片商',maker],['label','厂牌',label],['series','系列',series],['date','发行日期起',date],['rootId','根目录',rootLabel],['folder','目录',folder],['format','格式',format.toUpperCase()],['durationBand','时长',({short:'30 分钟以内',medium:'30–90 分钟',long:'90 分钟以上'} as Record<string,string>)[durationBand]??''],['subtitles','字幕',subtitles==='yes'?'有内封字幕':subtitles==='no'?'无内封字幕':''],['recursive','目录范围',folder&&!recursive?'仅当前目录':'']] as const;
  const selectedConditions=conditions.filter(([, ,value])=>value);
  const hasAdvancedConditions=selectedConditions.some(([key])=>key!=='resolution'&&key!=='rootId');
  const showConditionsBar=Boolean(query)||selectedConditions.length>0;
@@ -266,13 +268,13 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
  const applySmartPreset=(preset:SmartFilterPreset)=>{
   if(preset.category!==category)onCategory(preset.category);
   onQueryChange(preset.query);
-  setViews(prev=>{const next={...prev,[preset.category]:{...(prev[preset.category]??(preset.category==='history'?{...initial,sort:'recent'}:initial)),mediaKind:preset.mediaKind,resolution:preset.resolution,genre:preset.genre,watch:preset.watch,status:preset.status,actor:preset.actor,maker:preset.maker,label:preset.label,series:preset.series,date:preset.date,format:preset.format,durationBand:preset.durationBand,rootId:preset.rootId,folder:preset.folder??'',recursive:preset.recursive??true,sort:preset.sort,direction:preset.direction,page:1,selection:[]}};persistViews(next);return next;});
+  setViews(prev=>{const next={...prev,[preset.category]:{...(prev[preset.category]??(preset.category==='history'?{...initial,sort:'recent'}:initial)),mediaKind:preset.mediaKind,resolution:preset.resolution,genre:preset.genre,watch:preset.watch,status:preset.status,actor:preset.actor,maker:preset.maker,label:preset.label,series:preset.series,date:preset.date,format:preset.format,durationBand:preset.durationBand,subtitles:preset.subtitles??'',rootId:preset.rootId,folder:preset.folder??'',recursive:preset.recursive??true,sort:preset.sort,direction:preset.direction,page:1,selection:[]}};persistViews(next);return next;});
  };
  const clearSmartPreset=()=>{
   onQueryChange('');
-  update({mediaKind:'',resolution:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',rootId:undefined,folder:'',format:'',durationBand:'',recursive:true,page:1,selection:[]});
+  update({mediaKind:'',resolution:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',rootId:undefined,folder:'',format:'',durationBand:'',subtitles:'',recursive:true,page:1,selection:[]});
  };
- const isPresetActive=(p:SmartFilterPreset)=>p.category===category&&p.query===query&&p.mediaKind===mediaKind&&p.resolution===resolution&&p.genre===genre&&p.watch===watch&&p.status===status&&p.actor===actor&&p.maker===maker&&p.label===label&&p.series===series&&p.date===date&&p.format===format&&p.durationBand===durationBand&&(p.rootId===undefined?rootId===undefined:p.rootId===rootId)&&(p.folder??'')===folder;
+ const isPresetActive=(p:SmartFilterPreset)=>p.category===category&&p.query===query&&p.mediaKind===mediaKind&&p.resolution===resolution&&p.genre===genre&&p.watch===watch&&p.status===status&&p.actor===actor&&p.maker===maker&&p.label===label&&p.series===series&&p.date===date&&p.format===format&&p.durationBand===durationBand&&(p.subtitles??'')===subtitles&&(p.rootId===undefined?rootId===undefined:p.rootId===rootId)&&(p.folder??'')===folder;
  const cardMoreItems=(m:Media)=>liveQuery?[
   {label:'播放',icon:Play,onSelect:()=>actions.play(m)},
   {label:m.favorite?'取消收藏':'收藏',icon:Heart,onSelect:()=>actions.favorite(m)},
@@ -341,7 +343,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
    <div className="filter-drawer-header">
     <h3>筛选条件</h3>
     <div className="actions">
-     {hasAdvancedConditions&&<Button onClick={()=>{onQueryChange('');update({mediaKind:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'',page:1,selection:[]});}}>重置</Button>}
+     {hasAdvancedConditions&&<Button onClick={()=>{onQueryChange('');update({mediaKind:'',genre:'',watch:'',status:'',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'',subtitles:'',page:1,selection:[]});}}>重置</Button>}
      <Button aria-label="关闭筛选" onClick={()=>update({filters:false})}><X size={16}/></Button>
     </div>
    </div>
@@ -370,6 +372,12 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
      <span className="drawer-field-label">时长</span>
      <div className="drawer-chip-group" role="group" aria-label="时长筛选">
       {([['','全部'],['short','≤30 分'],['medium','30–90 分'],['long','≥90 分']] as const).map(([v,t])=><button key={v} type="button" aria-pressed={durationBand===v} onClick={()=>update({durationBand:v})}>{t}</button>)}
+     </div>
+    </div>
+    <div className="drawer-field-group">
+     <span className="drawer-field-label">内封字幕</span>
+     <div className="drawer-chip-group" role="group" aria-label="字幕筛选">
+      {([['','全部'],['yes','有内封字幕'],['no','无内封字幕']] as const).map(([v,t])=><button key={v} type="button" aria-pressed={subtitles===v} onClick={()=>update({subtitles:v})}>{t}</button>)}
      </div>
     </div>
     <div className="drawer-field-group">

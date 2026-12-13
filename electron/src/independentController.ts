@@ -656,11 +656,36 @@ mp.add_forced_key_binding('MBTN_LEFT_DBL','double',function()
     elseif not b then mp.commandv('cycle','fullscreen') end
 end)
 mp.add_forced_key_binding('ESC','escape',function() if panel then panel=false else mp.set_property_bool('fullscreen',false) end;request() end)
+mp.add_forced_key_binding('v','avhub-sub-vis',function()
+    local vis=not flag('sub-visibility')
+    mp.set_property_bool('sub-visibility',vis)
+    show_toast(vis and '字幕：已显示' or '字幕：已隐藏',false,1.5)
+end)
+mp.add_forced_key_binding('z','avhub-sub-delay-down',function()
+    local d=math.floor((clamp(num('sub-delay')-0.2,-10,10))*100+0.5)/100
+    mp.set_property_number('sub-delay',d)
+    show_toast(math.abs(d)<0.005 and '字幕延迟已复位' or string.format('字幕延迟 %+.1fs',d),false,1.5)
+end,{repeatable=true})
+mp.add_forced_key_binding('x','avhub-sub-delay-up',function()
+    local d=math.floor((clamp(num('sub-delay')+0.2,-10,10))*100+0.5)/100
+    mp.set_property_number('sub-delay',d)
+    show_toast(math.abs(d)<0.005 and '字幕延迟已复位' or string.format('字幕延迟 %+.1fs',d),false,1.5)
+end,{repeatable=true})
+mp.add_forced_key_binding('g','avhub-sub-scale-up',function()
+    local s=math.floor((clamp(num('sub-scale',1)+0.1,0.4,2.5))*10+0.5)/10
+    mp.set_property_number('sub-scale',s)
+    show_toast(string.format('字幕缩放 %.1fx',s),false,1.5)
+end,{repeatable=true})
+mp.add_forced_key_binding('G','avhub-sub-scale-down',function()
+    local s=math.floor((clamp(num('sub-scale',1)-0.1,0.4,2.5))*10+0.5)/10
+    mp.set_property_number('sub-scale',s)
+    show_toast(string.format('字幕缩放 %.1fx',s),false,1.5)
+end,{repeatable=true})
 mp.observe_property('mouse-pos','native',function(_,pos)
     if not pos or not pos.hover then drag=nil;pressed=nil end
     layout();update_drag();request()
 end)
-for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','video-rotate','video-zoom','video-pan-x','video-pan-y','brightness','contrast','saturation','chapter-list','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
+for _,name in ipairs({'time-pos','duration','pause','mute','volume','fullscreen','window-maximized','ontop','speed','aid','sid','sub-delay','sub-visibility','sub-scale','video-rotate','video-zoom','video-pan-x','video-pan-y','brightness','contrast','saturation','chapter-list','video-params','osd-dimensions'}) do mp.observe_property(name,'native',request) end
 mp.register_script_message('title',function(value) title=safe(value,180);request() end)
 mp.register_script_message('bookmarks',function(value)
     if type(value)~='string' or #value>32768 then return end

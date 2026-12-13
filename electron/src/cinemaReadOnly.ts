@@ -135,7 +135,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    const rootId=url.searchParams.get('root_id');
    if(rootId!==null&&!/^[1-9]\d*$/.test(rootId))throw new Error('扫描目录参数无效');
    payload=undefined;
-  }else if(method==='POST'&&/^\/api\/scan\/(resume|pause|cancel)$/.test(url.pathname)&&url.search===''&&body===undefined){
+  }else if(method==='POST'&&/^\/api\/scan\/(resume|pause|cancel|clear-errors|retry-errors)$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
   }else if(method==='POST'&&/^\/api\/catalog\/actors\/[1-9]\d*\/aliases$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.alias!=='string'||!body.alias.trim()||body.alias.trim().length>60||Object.keys(body).length!==1)throw new Error('演员别名参数无效');
@@ -195,6 +195,32 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  ipcMain.handle('cinema:file-op',async(event,input:unknown)=>{
   trusted(event);
+  if(input&&typeof input==='object'&&!Array.isArray(input)&&(input as {action?:unknown}).action==='reveal-scan-error'){
+   const req=input as {path?:unknown};
+   const target=typeof req.path==='string'?req.path.trim():'';
+   if(!target)throw new Error('扫描错误路径无效');
+   const scanRes=await fetch(new URL('/api/scan',origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(8000)});
+   if(!scanRes.ok)throw new Error('无法读取扫描错误状态');
+   const snap=await scanRes.json() as {errors?:{path?:string}[]}|null;
+   const allowed=Array.isArray(snap?.errors)&&snap.errors.some(e=>e&&typeof e.path==='string'&&e.path===target);
+   if(!allowed)throw new Error('仅支持定位当前扫描错误列表中的路径');
+   try{
+    await stat(target);
+    shell.showItemInFolder(target);
+    return {ok:true};
+   }catch{
+    const parent=path.dirname(target);
+    try{
+     const info=await stat(parent);
+     if(info.isDirectory()){
+      const openErr=await shell.openPath(parent);
+      if(openErr)throw new Error('无法打开所在目录');
+      return {ok:true,parentOpened:true};
+     }
+    }catch{}
+    throw new Error('该文件或目录当前不存在或磁盘已离线');
+   }
+  }
   if(!fileOp)throw new Error('文件操作桥接尚未就绪');
   return fileOp(input);
  });
@@ -361,6 +387,73 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    else skipped++;
   }
   return {ok:true,matched,skipped,totalFiles:fileMap.size};
+ });
+ ipcMain.handle('cinema:import-subtitles',async event=>{
+  trusted(event);
+  const picked=await dialog.showOpenDialog(window,{
+   title:'选择包含外挂字幕 (.srt / .ass / .ssa / .vtt) 的本地文件夹（按文件名或番号自动匹配）',
+   properties:['openDirectory'],
+  });
+  if(picked.canceled||!picked.filePaths.length)return {cancelled:true};
+  const folderPath=picked.filePaths[0];
+  const {readdir}=await import('node:fs/promises');
+  const subFiles:{name:string;full:string;stem:string;norm:string}[]=[];
+  const langSuffix=/\.(?:zh(?:-[a-z]+)?|chs|cht|sc|tc|cn|en|eng|ja|jp|jpn|ko|kor|default|forced)$/i;
+  const scanDir=async(dir:string,depth:number)=>{
+   const entries=await readdir(dir,{withFileTypes:true}).catch(()=>[]);
+   for(const ent of entries){
+    if(subFiles.length>=500)break;
+    const full=path.join(dir,ent.name);
+    if(ent.isDirectory()&&depth<1){await scanDir(full,depth+1);continue;}
+    if(!ent.isFile())continue;
+    const ext=path.extname(ent.name).toLowerCase();
+    if(!['.srt','.ass','.ssa','.vtt'].includes(ext))continue;
+    let stem=path.basename(ent.name,ext).trim();
+    while(langSuffix.test(stem))stem=stem.replace(langSuffix,'').trim();
+    const norm=stem.toLowerCase().replace(/[^a-z0-9]+/g,'');
+    if(stem)subFiles.push({name:ent.name,full,stem:stem.toLowerCase(),norm});
+   }
+  };
+  await scanDir(folderPath,0);
+  if(!subFiles.length)return {ok:true,matched:0,skipped:0,totalFiles:0};
+  const byStem=new Map<string,number>();
+  const byNum=new Map<string,number>();
+  for(let page=1;page<=20;page++){
+   const res=await fetch(new URL(`/api/media?page=${page}&page_size=120&sort=added`,origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(15000)});
+   if(!res.ok)break;
+   const data=await res.json() as {items?:{id?:number;name?:string;catalog_normalized_number?:string}[];pages?:number};
+   const list=Array.isArray(data.items)?data.items:[];
+   for(const item of list){
+    if(typeof item.id!=='number'||item.id<=0)continue;
+    if(typeof item.name==='string'&&item.name){
+     const s=path.basename(item.name,path.extname(item.name)).trim().toLowerCase();
+     if(s&&!byStem.has(s))byStem.set(s,item.id);
+    }
+    if(typeof item.catalog_normalized_number==='string'&&item.catalog_normalized_number){
+     const n=item.catalog_normalized_number.toLowerCase().replace(/[^a-z0-9]+/g,'');
+     if(n&&!byNum.has(n))byNum.set(n,item.id);
+    }
+   }
+   if(page>=(data.pages??1))break;
+  }
+  let matched=0,skipped=0;
+  for(const sub of subFiles){
+   const mediaId=byStem.get(sub.stem)??(sub.norm.length>=5?byNum.get(sub.norm):undefined);
+   if(!mediaId){skipped++;continue;}
+   try{
+    const bytes=await readFile(sub.full);
+    if(!bytes.length||bytes.length>16*1024*1024){skipped++;continue;}
+    const up=await fetch(new URL(`/api/media/${mediaId}/subtitles/attach`,origin),{
+     method:'POST',
+     headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},
+     body:JSON.stringify({name:sub.name,content_base64:bytes.toString('base64')}),
+     redirect:'error',
+     signal:AbortSignal.timeout(15000),
+    });
+    if(up.ok)matched++;else skipped++;
+   }catch{skipped++;}
+  }
+  return {ok:true,matched,skipped,totalFiles:subFiles.length};
  });
  ipcMain.handle('cinema:attach-subtitle',async(event,mediaId:unknown)=>{
   trusted(event);
@@ -594,7 +687,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
+ window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
  void window.loadURL(entry);
  return window;
 }

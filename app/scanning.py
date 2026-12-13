@@ -7,6 +7,9 @@ from queue import Queue, Full
 from fastapi import HTTPException
 
 
+MAX_SCAN_ERRORS = 200
+
+
 class ScanManager:
     def __init__(self, checkpoint=None,on_timeout=None):
         self.lock = threading.RLock()
@@ -29,7 +32,7 @@ class ScanManager:
         with self.lock:
             self.job = {'id': uuid.uuid4().hex, 'root_id': root_id, 'state': 'interrupted',
                         'total': 0, 'processed': 0, 'updated': 0, 'current': '', 'error_count': 0,
-                        'errors': [], 'started_at': time.time(), 'finished_at': time.time()}
+                        'errors': [], 'error_summary': {}, 'started_at': time.time(), 'finished_at': time.time()}
 
     def busy(self):
         return self.thread is not None and self.thread.is_alive()
@@ -40,7 +43,16 @@ class ScanManager:
 
     def snapshot(self):
         with self.lock:
-            return copy.deepcopy(self.job)
+            if not self.job:
+                return None
+            snap = copy.deepcopy(self.job)
+            summary = snap.get('error_summary')
+            if isinstance(summary, dict):
+                snap['error_summary'] = [
+                    {'message': msg, 'count': count}
+                    for msg, count in sorted(summary.items(), key=lambda kv: (-kv[1], kv[0]))
+                ]
+            return snap
 
     def update(self, **values):
         with self.lock:
@@ -61,9 +73,21 @@ class ScanManager:
 
     def error(self, path, message):
         with self.lock:
+            text = str(message).strip() or '未知扫描错误'
             self.job['error_count'] += 1
-            if len(self.job['errors']) < 20:
-                self.job['errors'].append({'path': str(path), 'message': str(message)})
+            summary = self.job.setdefault('error_summary', {})
+            summary[text] = summary.get(text, 0) + 1
+            if len(self.job['errors']) < MAX_SCAN_ERRORS:
+                self.job['errors'].append({'path': str(path), 'message': text})
+
+    def clear_errors(self):
+        with self.lock:
+            self.require_idle()
+            if self.job:
+                self.job['error_count'] = 0
+                self.job['errors'] = []
+                self.job['error_summary'] = {}
+            return self.snapshot()
 
     def start(self, root_id, runner):
         with self.lock:
@@ -72,7 +96,7 @@ class ScanManager:
             self.preserve_checkpoint = False
             self.job = {'id': uuid.uuid4().hex, 'root_id': root_id, 'state': 'discovering',
                         'total': 0, 'processed': 0, 'updated': 0, 'current': '', 'error_count': 0,
-                        'errors': [], 'started_at': time.time(), 'finished_at': None,
+                        'errors': [], 'error_summary': {}, 'started_at': time.time(), 'finished_at': None,
                         'discovery_done': False, 'thumbnails_pending': 0}
             self._save_checkpoint(root_id, 'active')
 

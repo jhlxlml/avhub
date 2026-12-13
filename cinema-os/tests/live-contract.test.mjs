@@ -29,6 +29,8 @@ test('adaptLiveMedia consumes catalog enrichment fields',()=>{
  assert.equal(media.year,2024);assert.equal(media.localizedTitle,'中文片名');
 });
 test('liveScanStatus accepts ScanManager snapshot shape with errors array',()=>{
- const parsed=liveScanStatus({id:'abc',root_id:1,state:'completed',total:12,processed:12,updated:2,current:'',error_count:1,errors:[{path:'a.mp4',message:'无法读取'}]});
- assert.equal(parsed.status,'completed');assert.equal(parsed.scanned,12);assert.equal(parsed.total,12);assert.equal(parsed.errors,1);assert.equal(parsed.message,'无法读取');assert.equal(parsed.root_id,1);
+ const parsed=liveScanStatus({id:'abc',root_id:1,state:'completed',total:12,processed:12,updated:2,current:'',error_count:3,errors:[{path:'a.mp4',message:'无法读取'},{path:'b.mp4',message:'无法读取'}],error_summary:[{message:'无法读取',count:2},{message:'权限不足',count:1}]});
+ assert.equal(parsed.status,'completed');assert.equal(parsed.scanned,12);assert.equal(parsed.total,12);assert.equal(parsed.errors,3);assert.equal(parsed.message,'无法读取');assert.equal(parsed.root_id,1);
+ assert.equal(parsed.errorItems.length,2);assert.equal(parsed.errorItems[0].path,'a.mp4');
+ assert.equal(parsed.errorSummary.length,2);assert.equal(parsed.errorSummary[0].count,2);
 });

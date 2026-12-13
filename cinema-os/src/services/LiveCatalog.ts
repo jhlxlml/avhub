@@ -16,6 +16,7 @@ declare global {
    exportPlaylist?:(id:number,name:string,format?:'m3u8'|'json')=>Promise<unknown>;
    importPlaylist?:()=>Promise<unknown>;
    importActorPortraits?:()=>Promise<unknown>;
+   importSubtitles?:()=>Promise<unknown>;
    attachSubtitle?:(mediaId:number)=>Promise<unknown>;
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
@@ -220,16 +221,38 @@ export async function startLiveScan(rootId?:number){return object(await mutateLi
 export async function pauseLiveScan(){return object(await mutateLive('POST','/api/scan/pause'));}
 export async function resumeLiveScan(){return object(await mutateLive('POST','/api/scan/resume'));}
 export async function cancelLiveScan(){return object(await mutateLive('POST','/api/scan/cancel'));}
-export type LiveScanStatus={status:string;phase:string;scanned:number;total:number;added:number;updated:number;errors:number;message:string;current_file:string;root_id:number|null};
+export async function clearLiveScanErrors(){return object(await mutateLive('POST','/api/scan/clear-errors'));}
+export async function retryLiveScanErrors(){return object(await mutateLive('POST','/api/scan/retry-errors'));}
+export type LiveScanErrorItem={path:string;message:string};
+export type LiveScanErrorSummary={message:string;count:number};
+export type LiveScanStatus={status:string;phase:string;scanned:number;total:number;added:number;updated:number;errors:number;errorItems:LiveScanErrorItem[];errorSummary:LiveScanErrorSummary[];message:string;current_file:string;root_id:number|null};
 export function liveScanStatus(value:unknown):LiveScanStatus{
  const row=object(value);
  const state=text(row.state)||text(row.status)||'idle';
  const errorList=Array.isArray(row.errors)?row.errors:[];
- const errorCount=row.error_count!==undefined?number(row.error_count):typeof row.errors==='number'?row.errors:errorList.length;
- const firstError=errorList.length&&errorList[0]&&typeof errorList[0]==='object'&&!Array.isArray(errorList[0])?text((errorList[0] as Record<string,unknown>).message):'';
- return {status:state,phase:text(row.phase)||state,scanned:number(row.processed??row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:errorCount,message:text(row.message)||firstError,current_file:text(row.current??row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
+ const errorItems:LiveScanErrorItem[]=errorList.flatMap(entry=>{
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+  const item=entry as Record<string,unknown>;
+  const msg=text(item.message);
+  const p=text(item.path);
+  return msg||p?[{path:p,message:msg||'未知扫描错误'}]:[];
+ });
+ const rawSummary=Array.isArray(row.error_summary)?row.error_summary:[];
+ const parsedSummary:LiveScanErrorSummary[]=rawSummary.flatMap(entry=>{
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+  const item=entry as Record<string,unknown>;
+  const msg=text(item.message);
+  const cnt=number(item.count);
+  return msg&&cnt>0?[{message:msg,count:cnt}]:[];
+ });
+ const errorSummary=parsedSummary.length?parsedSummary:Array.from(
+  errorItems.reduce((map,item)=>{map.set(item.message,(map.get(item.message)??0)+1);return map;},new Map<string,number>()).entries()
+ ).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([message,count])=>({message,count}));
+ const errorCount=row.error_count!==undefined?number(row.error_count):typeof row.errors==='number'?row.errors:errorItems.length;
+ const firstError=errorItems.length?errorItems[0].message:'';
+ return {status:state,phase:text(row.phase)||state,scanned:number(row.processed??row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:errorCount,errorItems,errorSummary,message:text(row.message)||firstError,current_file:text(row.current??row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
 }
-export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;actor?:string;maker?:string;label?:string;series?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
+export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;actor?:string;maker?:string;label?:string;series?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';has_subtitles?:'yes'|'no';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
 export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  const search=new URLSearchParams({page:String(params.page),page_size:String(params.page_size),sort:params.sort});
  if(params.q)search.set('q',params.q);
@@ -248,6 +271,7 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  if(params.format_ext)search.set('format_ext',params.format_ext);
  if(params.duration_band)search.set('duration_band',params.duration_band);
  if(params.resolution)search.set('resolution',params.resolution);
+ if(params.has_subtitles)search.set('has_subtitles',params.has_subtitles);
  if(params.root_id!==undefined){
   search.set('root_id',String(params.root_id));
   if(params.folder)search.set('folder',params.folder);
@@ -402,7 +426,7 @@ export async function loadLiveBookmarkThumb(path:string,signal:AbortSignal):Prom
  }
  return '';
 }
-export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[];monthly_activity:{month:string;count:number;hours:number}[];completeness:{unmatched:number;missing_cover:number;missing_overview:number;missing_actors:number}};
+export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;watched_hours:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[];monthly_activity:{month:string;count:number;hours:number}[];daily_activity:{date:string;count:number;hours:number}[];watched_actors:{id:number;name:string;count:number;hours:number}[];watched_tags:{tag:string;count:number}[];watched_makers:{maker:string;count:number}[];completeness:{unmatched:number;missing_cover:number;missing_overview:number;missing_actors:number}};
 export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLibraryStats>{
  const raw=object(await readLive('/api/library/stats',signal??new AbortController().signal));
  const list=<T,>(v:unknown,map:(o:Record<string,unknown>)=>T|null)=>Array.isArray(v)?v.flatMap(it=>{if(!it||typeof it!=='object'||Array.isArray(it))return [];const mapped=map(it as Record<string,unknown>);return mapped?[mapped]:[];}):[];
@@ -414,12 +438,17 @@ export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLib
   favorite_count:number(raw.favorite_count),
   in_progress_count:number(raw.in_progress_count),
   matched_count:number(raw.matched_count),
+  watched_hours:number(raw.watched_hours),
   resolutions:list(raw.resolutions,o=>({key:text(o.key),label:text(o.label),count:number(o.count)})),
   formats:list(raw.formats,o=>({ext:text(o.ext),count:number(o.count)})),
   top_tags:list(raw.top_tags,o=>({tag:text(o.tag),count:number(o.count)})),
   top_actors:list(raw.top_actors,o=>typeof o.id==='number'?{id:o.id,name:text(o.name),count:number(o.count)}:null),
   media_types:list(raw.media_types,o=>({type:text(o.type),count:number(o.count)})),
   monthly_activity:list(raw.monthly_activity,o=>({month:text(o.month),count:number(o.count),hours:number(o.hours)})),
+  daily_activity:list(raw.daily_activity,o=>({date:text(o.date),count:number(o.count),hours:number(o.hours)})),
+  watched_actors:list(raw.watched_actors,o=>typeof o.id==='number'?{id:o.id,name:text(o.name),count:number(o.count),hours:number(o.hours)}:null),
+  watched_tags:list(raw.watched_tags,o=>({tag:text(o.tag),count:number(o.count)})),
+  watched_makers:list(raw.watched_makers,o=>({maker:text(o.maker),count:number(o.count)})),
   completeness:(()=>{const c=raw.completeness&&typeof raw.completeness==='object'&&!Array.isArray(raw.completeness)?raw.completeness as Record<string,unknown>:{};return {unmatched:number(c.unmatched),missing_cover:number(c.missing_cover),missing_overview:number(c.missing_overview),missing_actors:number(c.missing_actors)};})(),
  };
 }
@@ -604,6 +633,11 @@ export async function importLiveActorPortraits(){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.importActorPortraits)throw new Error('演员头像导入桥接尚未就绪');
  return object(await bridge.importActorPortraits());
+}
+export async function importLiveSubtitles(){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.importSubtitles)throw new Error('外挂字幕批量匹配桥接尚未就绪');
+ return object(await bridge.importSubtitles());
 }
 export async function attachLiveSubtitle(mediaId:number){
  const bridge=window.cinemaReadOnly;

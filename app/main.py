@@ -756,7 +756,29 @@ def scan_index_batch(paths):
             ','.join('?' for _ in paths)+')',paths)}
 
 
+IGNORED_SCAN_DIRS = frozenset({
+    '$recycle.bin', 'system volume information', '$winreagent',
+    'config.msi', 'recovery', 'msocache', 'found.000',
+    '.trashes', '.spotlight-v100', '.fseventsd',
+})
+
+
+def load_scan_ignore_dirs() -> frozenset[str]:
+    extra: set[str] = set()
+    try:
+        with read_connection() as db:
+            row = db.execute("SELECT value FROM preferences WHERE key='scanIgnoreDirs'").fetchone()
+        if row:
+            parsed = json.loads(row['value'])
+            if isinstance(parsed, list):
+                extra = {str(v).strip().lower() for v in parsed if isinstance(v, str) and v.strip()}
+    except Exception:
+        pass
+    return IGNORED_SCAN_DIRS | extra
+
+
 def run_scan(entries: list[dict], manager: ScanManager):
+    ignored_dirs = load_scan_ignore_dirs()
     with read_connection() as db:
         # Registration/relocation already stores canonical absolute paths. Do
         # not re-resolve every offline root before processing the first video.
@@ -780,7 +802,8 @@ def run_scan(entries: list[dict], manager: ScanManager):
             def walk_error(error):
                 nonlocal walk_failed
                 walk_failed = True
-                manager.error(error.filename or root, '部分目录无法读取；本次不会标记缺失视频')
+                reason = '目录无访问权限；本次不会标记缺失视频' if isinstance(error, PermissionError) else '部分目录无法读取；本次不会标记缺失视频'
+                manager.error(error.filename or root, reason)
 
             def plain_path(path):
                 try:return not path.is_symlink() and not (getattr(path.lstat(),'st_file_attributes',0)&0x400)
@@ -806,7 +829,8 @@ def run_scan(entries: list[dict], manager: ScanManager):
                     if manager.cancelled.is_set(): break
                     # A separately registered subtree is scanned by its own root.
                     # Prune it here instead of traversing it repeatedly for every ancestor.
-                    dirs[:] = [name for name in dirs if plain_path(Path(directory)/name)
+                    dirs[:] = [name for name in dirs if name.lower() not in ignored_dirs
+                        and plain_path(Path(directory)/name)
                         and index.owner((Path(directory) / name).resolve()) in (None, entry['id'])]
                     for offset in range(0,len(files),128):
                         if manager.cancelled.is_set():break
@@ -835,6 +859,64 @@ def run_scan(entries: list[dict], manager: ScanManager):
             if not walk_failed and root.is_dir():
                 reconcile_scan_presence(entry['id'],found)
         manager.update(discovery_done=True)
+
+
+def retry_scan_errors(failed_paths: list[str], manager: ScanManager):
+    with read_connection() as db:
+        all_roots = [(row['id'], Path(row['path'])) for row in db.execute("SELECT id,path FROM roots")]
+    index = RootPathIndex(all_roots)
+    manager.update(state='running')
+    file_candidates: list[tuple[int, Path, str]] = []
+    seen: set[str] = set()
+    for raw in failed_paths:
+        if manager.cancelled.is_set():
+            return
+        if not raw:
+            continue
+        path = Path(raw)
+        try:
+            if not path.exists():
+                continue
+            resolved = path.resolve()
+        except OSError as exc:
+            manager.error(path, str(exc))
+            continue
+        key = str(resolved)
+        if key in seen:
+            continue
+        seen.add(key)
+        owner = index.owner(resolved)
+        if owner is None:
+            continue
+        if path.is_file() and path.suffix.lower() in VIDEO_EXTENSIONS:
+            file_candidates.append((owner, path, key))
+        elif path.is_dir():
+            try:
+                next(os.scandir(path), None)
+            except OSError as exc:
+                reason = '目录无访问权限' if isinstance(exc, PermissionError) else str(exc)
+                manager.error(path, reason)
+    for owner_id, _, _ in file_candidates:
+        thumbnail_service.activate(owner_id)
+    for offset in range(0, len(file_candidates), 128):
+        if manager.cancelled.is_set():
+            return
+        chunk = file_candidates[offset:offset + 128]
+        existing = scan_index_batch([resolved for _, _, resolved in chunk])
+        for owner_id, path, resolved in chunk:
+            if manager.cancelled.is_set():
+                return
+            manager.discovered()
+            manager.update(current=str(path))
+            try:
+                updated = scan_file(owner_id, path, manager.cancelled, existing, resolved, thumbnails=thumbnail_service)
+            except ScanCancelled:
+                return
+            except Exception as exc:
+                manager.error(path, str(exc))
+                updated = False
+            manager.advance(updated)
+    manager.update(discovery_done=True)
 
 
 def row_dict(row: sqlite3.Row) -> dict[str, Any]:
@@ -2032,6 +2114,25 @@ def cancel_scan():
 def pause_scan():
     return scanner.pause_for_shutdown()
 
+@app.post("/api/scan/clear-errors")
+def clear_scan_errors():
+    return scanner.clear_errors()
+
+@app.post("/api/scan/retry-errors", status_code=202)
+def retry_scan_error_items():
+    with scanner.lock:
+        file_service.require_idle()
+        scanner.require_idle()
+        job = scanner.snapshot()
+        if not job or not job.get('errors'):
+            raise HTTPException(400, "当前没有可重试的扫描错误")
+        failed_paths = list(dict.fromkeys(
+            item['path'] for item in job['errors'] if isinstance(item, dict) and item.get('path')
+        ))
+        if not failed_paths:
+            raise HTTPException(400, "当前没有可重试的文件路径")
+        return scanner.start(job.get('root_id'), lambda manager: retry_scan_errors(failed_paths, manager))
+
 @app.get('/api/thumbnails')
 def thumbnail_status():
     return thumbnail_service.snapshot()
@@ -2130,6 +2231,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           format_ext: str = "", watch_status: Literal['all','watched','unwatched'] = 'all',
           duration_band: Literal['short','medium','long'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
+          has_subtitles: Literal['yes','no'] | None = None,
           root_id: int | None = None, folder: str = '', recursive: bool = True, limit: int = Query(300, ge=1, le=1000),
           page: int | None = Query(None, ge=1), page_size: int = Query(48, ge=1, le=120),
           sort: Literal['recent','recent_asc','added','added_asc','modified_desc','modified_asc','name','name_desc','duration_desc','duration_asc','resolution_desc','resolution_asc','size_desc','size_asc','number_asc','number_desc','release_date_asc','release_date_desc','maker_asc','maker_desc'] = 'recent'):
@@ -2185,6 +2287,10 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
     if duration_band == 'short': sql += " AND duration>0 AND duration<=1800"
     elif duration_band == 'medium': sql += " AND duration>1800 AND duration<=5400"
     elif duration_band == 'long': sql += " AND duration>5400"
+    if has_subtitles == 'yes':
+        sql += " AND subtitles IS NOT NULL AND subtitles != '' AND subtitles != '[]'"
+    elif has_subtitles == 'no':
+        sql += " AND (subtitles IS NULL OR subtitles = '' OR subtitles = '[]')"
     if resolution:
         if resolution not in media_order.RESOLUTION_BANDS: raise HTTPException(400,'不支持的分辨率筛选')
         low,high=media_order.RESOLUTION_BANDS[resolution]
@@ -2210,7 +2316,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         # For a whole-library search, counting in physical row order avoids
         # random heap lookups through that index. Selective matches then sort a
         # small result set; broad matches retain indexed order and bounded LIMIT.
-        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution
+        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution and not has_subtitles
         count_sql = sql.replace('FROM media', 'FROM media NOT INDEXED', 1) if search_scan else sql
         matching_ids = None
         if search_scan:
@@ -2895,7 +3001,7 @@ def library_stats():
             SELECT m.size, m.duration, m.width, m.height, m.ext, m.watched, m.favorite, m.progress, m.last_played,
                    m.kind, m.thumbnail, m.custom_cover, COALESCE(c.media_type, '') AS catalog_media_type,
                    COALESCE(c.metadata_status, '') AS catalog_metadata_status,
-                   COALESCE(c.overview, '') AS catalog_overview, m.tags
+                   COALESCE(c.overview, '') AS catalog_overview, COALESCE(c.maker, '') AS catalog_maker, m.tags
             FROM media m
             LEFT JOIN media_catalog_meta c ON c.media_id = m.id
             WHERE m.missing = 0
@@ -2913,6 +3019,15 @@ def library_stats():
             ORDER BY cnt DESC, a.name ASC
             LIMIT 10
         ''').fetchall()
+        watched_actor_rows = db.execute('''
+            SELECT a.id, a.name, COUNT(ma.media_id) AS cnt, SUM(COALESCE(m.duration, 0)) AS dur
+            FROM actors a
+            JOIN media_actors ma ON ma.actor_id = a.id
+            JOIN media m ON m.id = ma.media_id AND m.missing = 0 AND (m.watched = 1 OR m.last_played > 0)
+            GROUP BY a.id
+            ORDER BY cnt DESC, dur DESC, a.name ASC
+            LIMIT 10
+        ''').fetchall()
     total_items = len(rows)
     total_bytes = 0
     total_duration = 0.0
@@ -2926,13 +3041,17 @@ def library_stats():
     res_counts = {'8K': 0, '4K': 0, 'QHD': 0, 'FHD': 0, 'HD': 0, 'SD': 0, 'OTHER': 0}
     fmt_counts: dict[str, int] = {}
     tag_counts: dict[str, int] = {}
+    watched_tag_counts: dict[str, int] = {}
+    watched_maker_counts: dict[str, int] = {}
+    watched_duration = 0.0
     type_counts: dict[str, int] = {}
     monthly_counts: dict[str, list[float]] = {}
+    daily_counts: dict[str, list[float]] = {}
     import datetime as _dt
     now_dt = _dt.datetime.now()
     recent_months: list[str] = []
     y, mo = now_dt.year, now_dt.month
-    for _ in range(6):
+    for _ in range(12):
         recent_months.append(f'{y:04d}-{mo:02d}')
         mo -= 1
         if mo == 0:
@@ -2940,21 +3059,39 @@ def library_stats():
             y -= 1
     recent_months.reverse()
     recent_set = set(recent_months)
+    today_date = now_dt.date()
+    recent_days = [(today_date - _dt.timedelta(days=offset)).strftime('%Y-%m-%d') for offset in range(29, -1, -1)]
+    recent_day_set = set(recent_days)
     for r in rows:
         lp = r['last_played']
+        has_watched_activity = bool(r['watched']) or bool(lp)
         if lp:
             try:
                 ts = float(lp)
                 if ts > 1e11:
                     ts /= 1000.0
                 if ts > 0:
-                    mk = _dt.datetime.fromtimestamp(ts).strftime('%Y-%m')
+                    dt_item = _dt.datetime.fromtimestamp(ts)
+                    mk = dt_item.strftime('%Y-%m')
                     if mk in recent_set:
                         bucket = monthly_counts.setdefault(mk, [0.0, 0.0])
                         bucket[0] += 1.0
                         bucket[1] += float(r['duration'] or 0) / 3600.0
+                    dk = dt_item.strftime('%Y-%m-%d')
+                    if dk in recent_day_set:
+                        dbucket = daily_counts.setdefault(dk, [0.0, 0.0])
+                        dbucket[0] += 1.0
+                        dbucket[1] += float(r['duration'] or 0) / 3600.0
             except (ValueError, OSError, OverflowError):
                 pass
+        if r['watched']:
+            watched_duration += float(r['duration'] or 0)
+        elif float(r['progress'] or 0) > 0:
+            watched_duration += min(float(r['duration'] or 0), float(r['progress'] or 0))
+        if has_watched_activity:
+            maker = str(r['catalog_maker'] or '').strip()
+            if maker:
+                watched_maker_counts[maker] = watched_maker_counts.get(maker, 0) + 1
         total_bytes += int(r['size'] or 0)
         total_duration += float(r['duration'] or 0)
         if r['watched']:
@@ -3001,6 +3138,8 @@ def library_stats():
                         if isinstance(t, str) and t.strip():
                             key = t.strip()
                             tag_counts[key] = tag_counts.get(key, 0) + 1
+                            if has_watched_activity:
+                                watched_tag_counts[key] = watched_tag_counts.get(key, 0) + 1
             except (ValueError, TypeError):
                 pass
     res_labels = [('8K', '8K'), ('4K', '4K'), ('QHD', '2K'), ('FHD', '1080P'), ('HD', '720P'), ('SD', 'SD'), ('OTHER', '未知')]
@@ -3018,6 +3157,11 @@ def library_stats():
         'top_actors': [{'id': int(a['id']), 'name': str(a['name']), 'count': int(a['cnt'])} for a in actor_rows],
         'media_types': [{'type': k, 'count': v} for k, v in sorted(type_counts.items(), key=lambda x: (-x[1], x[0]))],
         'monthly_activity': [{'month': mk, 'count': int(monthly_counts.get(mk, [0.0, 0.0])[0]), 'hours': round(monthly_counts.get(mk, [0.0, 0.0])[1], 1)} for mk in recent_months],
+        'daily_activity': [{'date': dk, 'count': int(daily_counts.get(dk, [0.0, 0.0])[0]), 'hours': round(daily_counts.get(dk, [0.0, 0.0])[1], 1)} for dk in recent_days],
+        'watched_hours': round(watched_duration / 3600.0, 1),
+        'watched_actors': [{'id': int(a['id']), 'name': str(a['name']), 'count': int(a['cnt']), 'hours': round(float(a['dur'] or 0) / 3600.0, 1)} for a in watched_actor_rows],
+        'watched_tags': [{'tag': k, 'count': v} for k, v in sorted(watched_tag_counts.items(), key=lambda x: (-x[1], x[0]))[:10]],
+        'watched_makers': [{'maker': k, 'count': v} for k, v in sorted(watched_maker_counts.items(), key=lambda x: (-x[1], x[0]))[:8]],
         'completeness': {
             'unmatched': unmatched_count,
             'missing_cover': missing_cover_count,

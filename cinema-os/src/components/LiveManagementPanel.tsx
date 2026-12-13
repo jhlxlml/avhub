@@ -1,14 +1,15 @@
 import {useEffect,useState} from 'react';
-import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle} from 'lucide-react';
+import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle,ChevronDown,ChevronUp,Copy,RotateCcw} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
-import {exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
+import {exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
-type ScanState={status:string;phase:string;message:string;scanned:number;total:number;updated:number;errors:number;current_file:string}|null;
+type ScanState=LiveScanStatus|null;
+const scanStatusLabels:Record<string,string>={idle:'空闲',discovering:'发现文件中',scanning:'扫描中',running:'扫描中',cancelling:'正在取消',paused:'已暂停',interrupted:'已中断',cancelled:'已取消',completed:'已完成',failed:'扫描失败'};
 type RecycleItem={id:string;name:string;title:string;source:string;size:number;created_at:number;status:string;error:string;can_recheck:boolean};
 type FileStateItem={id:number;title:string;path:string;status:string;source_change_id?:string|null;recycle_id?:string|null};
 type SourceChangeItem={id:string;media_id:number;kind:string;source:string;title:string;signature:string;size:number};
@@ -19,8 +20,17 @@ const fileStateLabels:Record<string,string>={missing:'文件缺失',recycled:'�
 const opActionLabels:Record<string,string>={rename:'重命名','external-rename':'外部改名识别',forget:'仅移除记录',recycle:'系统回收'};
 const opStateLabels:Record<string,string>={prepared:'操作未完成',completed:'已完成',failed:'未执行或失败',review:'需要核对',undone:'已撤销'};
 
-export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,onBatchScrape,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;onBatchScrape?:(items:Media[])=>void;notify:(msg:string)=>void}){
+export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onClearScanErrors,onRetryScanErrors,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,onBatchScrape,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onClearScanErrors?:()=>Promise<unknown>;onRetryScanErrors?:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;onBatchScrape?:(items:Media[])=>void;notify:(msg:string)=>void}){
  const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'stats'|'space'|'tags'|'recycle'|'ops'>('roots');
+ const [scanErrorsOpen,setScanErrorsOpen]=useState(false);
+ const [scanErrorFilter,setScanErrorFilter]=useState('');
+ const [scanErrorQuery,setScanErrorQuery]=useState('');
+ const [scanErrorBusy,setScanErrorBusy]=useState(false);
+ const [scanIgnoreDirs,setScanIgnoreDirs]=useState<string[]>([]);
+ const [scanIgnoreInput,setScanIgnoreInput]=useState('');
+ const [autoScanOnStartup,setAutoScanOnStartup]=useState(false);
+ const [autoScanInterval,setAutoScanInterval]=useState<number>(0);
+ const [scanPrefsBusy,setScanPrefsBusy]=useState(false);
  const [dupReport,setDupReport]=useState<LiveDuplicatesReport|null>(null);
  const [dupLoading,setDupLoading]=useState(false);
  const [dupTick,setDupTick]=useState(0);
@@ -31,6 +41,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [statsData,setStatsData]=useState<LiveLibraryStats|null>(null);
  const [statsLoading,setStatsLoading]=useState(false);
  const [statsTick,setStatsTick]=useState(0);
+ const [activityRange,setActivityRange]=useState<'30d'|'12m'>('30d');
  const [rootStatuses,setRootStatuses]=useState<Record<number,boolean>>({});
  const [localRev,setLocalRev]=useState(0);
  const [recycleQuery,setRecycleQuery]=useState('');
@@ -55,6 +66,32 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const scanBusy=Boolean(scan&&['discovering','scanning','cancelling','running'].includes(scan.status));
  const refreshAll=()=>{setRecycleRefresh(true);setLocalRev(v=>v+1);setStateRev(v=>v+1);setDupTick(v=>v+1);setStatsTick(v=>v+1);};
  const refreshStates=()=>setStateRev(v=>v+1);
+
+ useEffect(()=>{
+  if(!active||tab!=='roots')return;
+  const controller=new AbortController();
+  void getLivePreferences(controller.signal).then(res=>{
+   if(controller.signal.aborted)return;
+   const vals=(res.values&&typeof res.values==='object'&&!Array.isArray(res.values)?res.values:{}) as Record<string,unknown>;
+   setScanIgnoreDirs(Array.isArray(vals.scanIgnoreDirs)?vals.scanIgnoreDirs.filter((v):v is string=>typeof v==='string'):[]);
+   setAutoScanOnStartup(vals.autoScanOnStartup===true);
+   setAutoScanInterval(typeof vals.autoScanIntervalMinutes==='number'?vals.autoScanIntervalMinutes:0);
+  }).catch(()=>{});
+  return ()=>controller.abort();
+ },[active,tab,revision]);
+
+ const updateScanPrefs=async(patch:Record<string,unknown>,msg:string)=>{
+  setScanPrefsBusy(true);
+  try{
+   await saveLivePreferences(patch);
+   if('scanIgnoreDirs' in patch&&Array.isArray(patch.scanIgnoreDirs))setScanIgnoreDirs(patch.scanIgnoreDirs as string[]);
+   if('autoScanOnStartup' in patch)setAutoScanOnStartup(Boolean(patch.autoScanOnStartup));
+   if('autoScanIntervalMinutes' in patch)setAutoScanInterval(Number(patch.autoScanIntervalMinutes)||0);
+   onReload();
+   notify(msg);
+  }catch(err){notify(err instanceof Error?err.message:'保存扫描规则失败');}
+  finally{setScanPrefsBusy(false);}
+ };
 
  useEffect(()=>{
   if(!active||tab!=='stats')return;
@@ -279,20 +316,92 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   </div>
   {tab==='roots'&&<>
   <SectionTitle title="媒体目录整理权限（默认只读）">
+   <Button onClick={()=>void importLiveSubtitles().then(res=>{if(res.cancelled)return;const m=Number(res.matched??0),s=Number(res.skipped??0),t=Number(res.totalFiles??0);notify(t===0?'所选目录未找到 .srt/.ass/.ssa/.vtt 字幕文件。':`外挂字幕批量匹配完成：成功关联 ${m} 个，跳过 ${s} 个。`);if(m>0)onReload();}).catch(err=>notify(err instanceof Error?err.message:'批量匹配字幕失败'))}><FolderOpen size={15}/>批量匹配字幕</Button>
    <Button onClick={()=>void onAddRoot().then(added=>{if(added)notify('已添加媒体目录，可开始扫描。');}).catch(err=>notify(err instanceof Error?err.message:'添加目录失败'))}><FolderPlus size={15}/>添加媒体目录</Button>
    {roots.length>0&&<Button className="primary" disabled={scanBusy} onClick={()=>void onStartScan().catch(err=>notify(err instanceof Error?err.message:'启动扫描失败'))}>扫描全部目录</Button>}
   </SectionTitle>
-  {scan&&scan.status!=='idle'&&<article className="panel">
-   <div className="section-heading">
-    <div><h3>扫描状态：{scan.status}</h3><p>{scan.phase||scan.message||'等待中'} · 已扫 {scan.scanned}/{scan.total} · 更新 {scan.updated} · 错误 {scan.errors}</p>{scan.current_file&&<small>{scan.current_file}</small>}</div>
-    <div className="actions">
-     {['discovering','scanning','running'].includes(scan.status)&&<Button onClick={()=>void onPauseScan().catch(err=>notify(err instanceof Error?err.message:'暂停失败'))}>暂停</Button>}
-     {(scan.status==='paused'||scan.status==='interrupted')&&<Button className="primary" onClick={()=>void onResumeScan().catch(err=>notify(err instanceof Error?err.message:'继续失败'))}>继续</Button>}
-     {['discovering','scanning','cancelling','running','paused'].includes(scan.status)&&<Button onClick={()=>void onCancelScan().catch(err=>notify(err instanceof Error?err.message:'取消失败'))}>取消</Button>}
+  {scan&&scan.status!=='idle'&&(()=>{
+   const statusLabel=scanStatusLabels[scan.status]||scan.status;
+   const errorItems=scan.errorItems??[];
+   const errorSummary=scan.errorSummary??[];
+   const needle=scanErrorQuery.trim().toLowerCase();
+   const visibleErrors=errorItems.filter(item=>(!scanErrorFilter||item.message===scanErrorFilter)&&(!needle||item.path.toLowerCase().includes(needle)||item.message.toLowerCase().includes(needle)));
+   const copyText=async(content:string,doneMsg:string)=>{
+    try{await navigator.clipboard.writeText(content);notify(doneMsg);}
+    catch{notify('复制失败，请检查系统剪贴板权限');}
+   };
+   const revealErrorPath=async(targetPath:string)=>{
+    try{
+     const res=await fileOpLive({action:'reveal-scan-error',path:targetPath});
+     if(res&&res.parentOpened)notify('原文件已不在磁盘上，已为您打开所在目录。');
+    }catch(err){notify(err instanceof Error?err.message:'无法定位该路径');}
+   };
+   return <article className={`panel scan-status-panel ${scan.errors>0?'has-errors':''}`}>
+    <div className="section-heading">
+     <div>
+      <div className="scan-status-title-row">
+       <h3>扫描状态：{statusLabel}</h3>
+       <Badge tone={scan.status==='failed'?'red':scan.errors>0?'amber':scan.status==='completed'?'green':undefined}>{scan.errors>0?`${scan.errors} 项错误`:statusLabel}</Badge>
+      </div>
+      <p>
+       已扫 {scan.scanned}/{scan.total} · 更新 {scan.updated} · <span className={scan.errors>0?'scan-error-count':undefined}>错误 {scan.errors}</span>
+       {scan.errors>0&&scan.message&&!scanErrorsOpen?` · ${scan.message}`:''}
+      </p>
+      {scan.current_file&&<small>{scan.current_file}</small>}
+     </div>
+     <div className="actions">
+      {['discovering','scanning','running'].includes(scan.status)&&<Button onClick={()=>void onPauseScan().catch(err=>notify(err instanceof Error?err.message:'暂停失败'))}>暂停</Button>}
+      {(scan.status==='paused'||scan.status==='interrupted')&&<Button className="primary" onClick={()=>void onResumeScan().catch(err=>notify(err instanceof Error?err.message:'继续失败'))}>继续</Button>}
+      {['discovering','scanning','cancelling','running','paused'].includes(scan.status)&&<Button onClick={()=>void onCancelScan().catch(err=>notify(err instanceof Error?err.message:'取消失败'))}>取消</Button>}
+      {scan.errors>0&&<>
+       <Button onClick={()=>setScanErrorsOpen(v=>!v)}>
+        {scanErrorsOpen?<ChevronUp size={15}/>:<ChevronDown size={15}/>}
+        {scanErrorsOpen?'收起错误详情':`查看错误详情 (${scan.errors})`}
+       </Button>
+       {!scanBusy&&onRetryScanErrors&&errorItems.length>0&&<Button className="primary" disabled={scanErrorBusy} onClick={async()=>{setScanErrorBusy(true);try{await onRetryScanErrors();notify('已开始重试失败项扫描。');}catch(err){notify(err instanceof Error?err.message:'重试失败');}finally{setScanErrorBusy(false);}}}><RotateCcw size={14}/>重试失败项</Button>}
+       {!scanBusy&&onClearScanErrors&&<Button disabled={scanErrorBusy} onClick={async()=>{setScanErrorBusy(true);try{await onClearScanErrors();setScanErrorsOpen(false);setScanErrorFilter('');setScanErrorQuery('');notify('已清除本次扫描错误记录。');}catch(err){notify(err instanceof Error?err.message:'清除失败');}finally{setScanErrorBusy(false);}}}>忽略并清除</Button>}
+      </>}
+     </div>
     </div>
-   </div>
-   {scan.total>0&&<progress max={scan.total} value={scan.scanned}/>}
-  </article>}
+    {scan.total>0&&<progress max={scan.total} value={scan.scanned}/>}
+    {scanErrorsOpen&&scan.errors>0&&<div className="scan-error-drawer" role="region" aria-label="扫描错误详情">
+     {errorSummary.length>0&&<div className="scan-error-summary">
+      <button type="button" className={`scan-error-chip ${!scanErrorFilter?'is-active':''}`} onClick={()=>setScanErrorFilter('')}>全部错误 ({scan.errors})</button>
+      {errorSummary.map(item=><button key={item.message} type="button" className={`scan-error-chip ${scanErrorFilter===item.message?'is-active':''}`} onClick={()=>setScanErrorFilter(prev=>prev===item.message?'':item.message)}>{item.message} <span>×{item.count}</span></button>)}
+     </div>}
+     <div className="scan-error-toolbar">
+      <div className="inline-search-box">
+       <Search size={14}/>
+       <input aria-label="筛选扫描错误" placeholder="搜索文件名、路径或错误原因..." value={scanErrorQuery} onChange={e=>setScanErrorQuery(e.target.value)}/>
+       {scanErrorQuery&&<button type="button" className="search-clear-btn" aria-label="清空筛选" onClick={()=>setScanErrorQuery('')}><X size={12}/></button>}
+      </div>
+      <div className="actions">
+       <Button onClick={()=>void copyText(visibleErrors.map(e=>`${e.path||'(无路径)'}\t${e.message}`).join('\n'),`已复制 ${visibleErrors.length} 条错误日志`)}><Copy size={14}/>复制错误日志</Button>
+      </div>
+     </div>
+     {visibleErrors.length===0?<p className="scan-error-empty">当前筛选条件下无匹配错误项。</p>:<div className="scan-error-list">
+      {visibleErrors.map((item,idx)=>{
+       const parts=item.path.split(/[\\/]/).filter(Boolean);
+       const baseName=parts.length?parts[parts.length-1]:item.path||'未知路径';
+       return <div className="scan-error-row" key={`${item.path}-${idx}`}>
+        <div className="scan-error-info">
+         <div className="scan-error-head">
+          <strong title={item.path}>{baseName}</strong>
+          <Badge tone="amber">{item.message}</Badge>
+         </div>
+         {item.path&&<small title={item.path}>{item.path}</small>}
+        </div>
+        {item.path&&<div className="scan-error-actions">
+         <Button onClick={()=>void revealErrorPath(item.path)}><FolderOpen size={14}/>定位</Button>
+         <Button onClick={()=>void copyText(item.path,'已复制路径')}><Copy size={14}/>复制路径</Button>
+        </div>}
+       </div>;
+      })}
+     </div>}
+     {scan.errors>errorItems.length&&<small className="scan-error-footnote">仅展示前 {errorItems.length} 条明细，上方原因分类统计涵盖全部 {scan.errors} 条错误。若已修复或移除损坏文件，可点击「重试失败项」或「重新扫描」更新状态。</small>}
+    </div>}
+   </article>;
+  })()}
 
   {!roots.length?<Empty title="暂无媒体目录">点击右上角“添加媒体目录”以接入本地视频。</Empty>:<div className="root-cards-grid">
    {roots.map(r=>{
@@ -319,6 +428,67 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     </article>;
    })}
   </div>}
+  <article className="panel scan-rules-panel">
+   <div className="section-heading">
+    <div>
+     <h3>扫描排除目录与自动增量扫描</h3>
+     <p>扫描时默认跳过 Windows/macOS 系统受保护目录（如 $RECYCLE.BIN、System Volume Information）；可额外添加需忽略的子目录名。</p>
+    </div>
+   </div>
+   <div className="scan-rules-grid">
+    <div className="scan-rules-block">
+     <label className="scan-rules-label">自定义忽略子目录名（不区分大小写）</label>
+     <div className="scan-ignore-input-row">
+      <input
+       value={scanIgnoreInput}
+       disabled={scanPrefsBusy}
+       placeholder="输入目录名，如 Temp、Sample、Games..."
+       onChange={e=>setScanIgnoreInput(e.target.value)}
+       onKeyDown={e=>{
+        if(e.key==='Enter'){
+         e.preventDefault();
+         const name=scanIgnoreInput.trim();
+         if(!name||/[\\/]/.test(name)){notify('请输入单个子目录名（不能包含路径分隔符）');return;}
+         if(scanIgnoreDirs.some(d=>d.toLowerCase()===name.toLowerCase())){setScanIgnoreInput('');return;}
+         setScanIgnoreInput('');
+         void updateScanPrefs({scanIgnoreDirs:[...scanIgnoreDirs,name]},`已添加忽略目录「${name}」`);
+        }
+       }}
+      />
+      <Button disabled={scanPrefsBusy||!scanIgnoreInput.trim()} onClick={()=>{
+       const name=scanIgnoreInput.trim();
+       if(!name||/[\\/]/.test(name)){notify('请输入单个子目录名（不能包含路径分隔符）');return;}
+       if(scanIgnoreDirs.some(d=>d.toLowerCase()===name.toLowerCase())){setScanIgnoreInput('');return;}
+       setScanIgnoreInput('');
+       void updateScanPrefs({scanIgnoreDirs:[...scanIgnoreDirs,name]},`已添加忽略目录「${name}」`);
+      }}>添加</Button>
+     </div>
+     <div className="scan-ignore-chips">
+      {scanIgnoreDirs.map(dir=><span className="scan-ignore-chip" key={dir}>{dir}<button type="button" disabled={scanPrefsBusy} aria-label={`移除忽略目录 ${dir}`} onClick={()=>void updateScanPrefs({scanIgnoreDirs:scanIgnoreDirs.filter(d=>d!==dir)},`已移除忽略目录「${dir}」`)}><X size={12}/></button></span>)}
+      {['Temp','Sample','@eaDir','Downloading','Games'].filter(preset=>!scanIgnoreDirs.some(d=>d.toLowerCase()===preset.toLowerCase())).map(preset=><button type="button" className="scan-ignore-preset" key={preset} disabled={scanPrefsBusy} onClick={()=>void updateScanPrefs({scanIgnoreDirs:[...scanIgnoreDirs,preset]},`已添加忽略目录「${preset}」`)}>+ {preset}</button>)}
+     </div>
+    </div>
+    <div className="scan-rules-block">
+     <label className="scan-rules-label">自动增量扫描（仅空闲且未播放时静默运行）</label>
+     <div className="scan-auto-controls">
+      <label className="checkbox-line perm-toggle">
+       <input type="checkbox" disabled={scanPrefsBusy} checked={autoScanOnStartup} onChange={e=>void updateScanPrefs({autoScanOnStartup:e.target.checked},e.target.checked?'已开启启动时静默增量扫描':'已关闭启动时静默增量扫描')}/>
+       <span>启动应用时静默增量扫描</span>
+      </label>
+      <label className="scan-interval-row">
+       <span>定时增量扫描</span>
+       <select aria-label="定时增量扫描间隔" disabled={scanPrefsBusy} value={autoScanInterval} onChange={e=>void updateScanPrefs({autoScanIntervalMinutes:Number(e.target.value)},Number(e.target.value)>0?`已开启每 ${e.target.value} 分钟静默增量扫描`:'已关闭定时增量扫描')}>
+        <option value={0}>关闭</option>
+        <option value={30}>每 30 分钟</option>
+        <option value={60}>每 1 小时</option>
+        <option value={120}>每 2 小时</option>
+        <option value={360}>每 6 小时</option>
+       </select>
+      </label>
+     </div>
+    </div>
+   </div>
+  </article>
   </>}
 
   {tab==='recycle'&&<>
@@ -503,16 +673,59 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       <div className="storage-bar" role="img" aria-label="画质分布占比条">{statsData.resolutions.map(r=><span key={r.key} style={{width:`${Math.max(3,(r.count/resTotal)*100)}%`,background:resColors[r.key]||'#64748b'}} title={`${r.label}：${r.count} 部`}/>)}</div>
       <div className="storage-legend">{statsData.resolutions.map(r=><span key={r.key}><i style={{background:resColors[r.key]||'#64748b'}}/>{r.label} <em>{r.count} 部（{Math.round((r.count/resTotal)*100)}%）</em></span>)}</div>
      </article>}
-     {statsData.monthly_activity.some(mo=>mo.count>0)&&(()=>{const maxCnt=Math.max(1,...statsData.monthly_activity.map(mo=>mo.count));return <article className="panel insights-card">
-      <h3>近 6 个月观影足迹</h3>
-      <div className="stack" style={{gap:'8px'}}>
-       {statsData.monthly_activity.map(mo=><div key={mo.month} style={{display:'grid',gridTemplateColumns:'68px minmax(0,1fr) 110px',alignItems:'center',gap:'10px',fontSize:'.85rem'}}>
-        <span style={{color:'var(--muted)',fontVariantNumeric:'tabular-nums'}}>{mo.month}</span>
-        <div style={{height:'10px',borderRadius:'999px',background:'var(--field)',overflow:'hidden'}}><div style={{height:'100%',width:`${mo.count?Math.max(6,Math.round((mo.count/maxCnt)*100)):0}%`,background:'var(--accent)',borderRadius:'999px'}}/></div>
-        <span style={{textAlign:'right',fontVariantNumeric:'tabular-nums'}}>{mo.count} 部{mo.hours>0?` · ${mo.hours}h`:''}</span>
-       </div>)}
-      </div>
-     </article>;})()}
+     {(()=>{
+      const series=activityRange==='30d'
+       ?statsData.daily_activity.map(d=>({label:d.date.slice(5),full:d.date,count:d.count,hours:d.hours}))
+       :statsData.monthly_activity.map(mo=>({label:mo.month.slice(2),full:mo.month,count:mo.count,hours:mo.hours}));
+      const totalPlayed=series.reduce((s,x)=>s+x.count,0);
+      const totalPeriodHours=series.reduce((s,x)=>s+x.hours,0);
+      const maxCnt=Math.max(1,...series.map(x=>x.count));
+      const chartW=600,chartH=132,padB=22,padT=10,plotH=chartH-padB-padT;
+      const step=series.length?chartW/series.length:20;
+      const barW=Math.max(6,Math.min(28,step*0.64));
+      return <article className="panel insights-card">
+       <div className="section-heading">
+        <div>
+         <h3>观影习惯与活跃度看板</h3>
+         <p>{activityRange==='30d'?'最近 30 天':'最近 12 个月'}共观看 {totalPlayed} 部（{totalPeriodHours.toFixed(1)} 小时） · 累计已看时长 {statsData.watched_hours.toFixed(1)} 小时</p>
+        </div>
+        <div className="segmented" role="group" aria-label="观影趋势时间范围">
+         <Button aria-pressed={activityRange==='30d'} onClick={()=>setActivityRange('30d')}>近 30 天</Button>
+         <Button aria-pressed={activityRange==='12m'} onClick={()=>setActivityRange('12m')}>近 12 个月</Button>
+        </div>
+       </div>
+       {totalPlayed===0?<p className="tab-context">该时间段内暂无观影记录，开始播放影片后这里将自动绘制活跃度趋势。</p>:<div className="viewing-chart-wrap">
+        <svg className="viewing-chart-svg" viewBox={`0 0 ${chartW} ${chartH}`} role="img" aria-label={activityRange==='30d'?'近 30 天观影活跃度柱状图':'近 12 个月观影活跃度柱状图'}>
+         {series.map((pt,i)=>{
+          const h=pt.count>0?Math.max(4,Math.round((pt.count/maxCnt)*plotH)):2;
+          const x=i*step+(step-barW)/2;
+          const y=padT+plotH-h;
+          const showTick=activityRange==='12m'||i===0||i===series.length-1||i%5===0;
+          return <g key={pt.full}>
+           <rect x={x} y={y} width={barW} height={h} rx={Math.min(4,barW/2)} className={pt.count>0?'viewing-bar':'viewing-bar is-empty'}>
+            <title>{`${pt.full}：${pt.count} 部${pt.hours>0?` · ${pt.hours} 小时`:''}`}</title>
+           </rect>
+           {showTick&&<text x={x+barW/2} y={chartH-4} textAnchor="middle" className="viewing-axis-label">{pt.label}</text>}
+          </g>;
+         })}
+        </svg>
+       </div>}
+      </article>;
+     })()}
+     {(statsData.watched_actors.length>0||statsData.watched_tags.length>0||statsData.watched_makers.length>0)&&<div className="insights-three-col">
+      <article className="panel insights-card">
+       <h3>最常观看演员 Top 10</h3>
+       {!statsData.watched_actors.length?<p className="tab-context">暂无已看演员记录。</p>:<div className="insights-chip-list">{statsData.watched_actors.map(a=><button key={a.id} type="button" className="insights-chip" onClick={()=>onExploreQuery?.(a.name)}><span>{a.name}</span><em>{a.count} 部{a.hours>0?` · ${a.hours}h`:''}</em></button>)}</div>}
+      </article>
+      <article className="panel insights-card">
+       <h3>高频观影标签</h3>
+       {!statsData.watched_tags.length?<p className="tab-context">暂无已看标签记录。</p>:<div className="insights-chip-list">{statsData.watched_tags.map(t=><button key={t.tag} type="button" className="insights-chip" onClick={()=>onExploreQuery?.(t.tag)}><span>{t.tag}</span><em>{t.count}</em></button>)}</div>}
+      </article>
+      <article className="panel insights-card">
+       <h3>常看厂牌 / 片商</h3>
+       {!statsData.watched_makers.length?<p className="tab-context">暂无厂牌观影记录。</p>:<div className="insights-chip-list">{statsData.watched_makers.map(mk=><button key={mk.maker} type="button" className="insights-chip" onClick={()=>onExploreQuery?.(mk.maker)}><span>{mk.maker}</span><em>{mk.count} 部</em></button>)}</div>}
+      </article>
+     </div>}
      <div className="insights-two-col">
       <article className="panel insights-card">
        <h3>热门标签</h3>

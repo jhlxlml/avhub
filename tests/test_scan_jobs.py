@@ -161,5 +161,56 @@ class ScanJobsTests(unittest.TestCase):
         for key in ['metadata_ms','source_check_ms','total_ms']:self.assertGreaterEqual(result['preparation'][key],0)
         self.assertGreaterEqual(result['preparation']['total_ms'],result['preparation']['metadata_ms'])
 
+    def test_scan_skips_system_dirs_and_exposes_error_summary_and_clear(self):
+        sys_dir=self.source/'$RECYCLE.BIN'
+        sys_dir.mkdir(exist_ok=True)
+        (sys_dir/'ignored.mp4').write_bytes(b'not-a-video')
+        svi_dir=self.source/'System Volume Information'
+        svi_dir.mkdir(exist_ok=True)
+        (svi_dir/'ignored2.mp4').write_bytes(b'not-a-video')
+        good=self.source/'ok.mp4'
+        good.write_bytes(b'video')
+        with patch.object(m,'probe',return_value={'duration':10,'width':1280,'height':720,'video_codec':'h264','audio_tracks':[],'subtitles':[],'video_color':{}}), \
+             patch.object(m,'thumbnail',return_value=None):
+            self.manager.start(1,lambda mgr:m.run_scan([{'id':1,'path':str(self.source)}],mgr))
+            snap=self.join()
+        self.assertEqual(snap['state'],'completed')
+        self.assertEqual(snap['total'],1)
+        self.assertEqual(snap['error_count'],0)
+        # Verify error_summary aggregation and clear_errors
+        self.manager.error(str(good),'损坏文件')
+        self.manager.error(str(self.source/'other.mp4'),'损坏文件')
+        self.manager.error(str(self.source/'locked.mp4'),'无权限')
+        snap2=self.manager.snapshot()
+        self.assertEqual(snap2['error_count'],3)
+        self.assertEqual(snap2['error_summary'],[{'message':'损坏文件','count':2},{'message':'无权限','count':1}])
+        cleared=self.manager.clear_errors()
+        self.assertEqual(cleared['error_count'],0)
+        self.assertEqual(cleared['errors'],[])
+        self.assertEqual(cleared['error_summary'],[])
+
+    def test_custom_scan_ignore_dirs_and_viewing_stats(self):
+        ignored_dir=self.source/'Sample'
+        ignored_dir.mkdir(exist_ok=True)
+        (ignored_dir/'skip.mp4').write_bytes(b'skip')
+        kept=self.source/'keep.mp4'
+        kept.write_bytes(b'keep')
+        m.set_preferences(m.PreferencesInput(values={'scanIgnoreDirs':['Sample',' Temp '],'autoScanOnStartup':True,'autoScanIntervalMinutes':30},updated_at=10))
+        with patch.object(m,'probe',return_value={'duration':3600,'width':1920,'height':1080,'video_codec':'h264','audio_tracks':[],'subtitles':[{'index':0,'language':'zh'}],'video_color':{}}), \
+             patch.object(m,'thumbnail',return_value=None):
+            self.manager.start(1,lambda mgr:m.run_scan([{'id':1,'path':str(self.source)}],mgr))
+            snap=self.join()
+        self.assertEqual(snap['state'],'completed')
+        self.assertEqual(snap['total'],1)
+        with_sub=m.media(has_subtitles='yes',page=1,page_size=20)
+        without_sub=m.media(has_subtitles='no',page=1,page_size=20)
+        self.assertEqual(with_sub['total'],1)
+        self.assertEqual(without_sub['total'],0)
+        stats=m.library_stats()
+        self.assertEqual(len(stats['daily_activity']),30)
+        self.assertEqual(len(stats['monthly_activity']),12)
+        self.assertIn('watched_hours',stats)
+        self.assertIn('watched_actors',stats)
+
 
 if __name__=='__main__':unittest.main()

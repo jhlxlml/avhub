@@ -3,13 +3,28 @@ import math
 import re
 from fastapi import HTTPException
 
-GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled'}
+GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','scanIgnoreDirs','autoScanOnStartup','autoScanIntervalMinutes'}
 
 
 def validate(key, value):
     valid = False
-    if key in {'hoverPreview','queueOpen','autoNext','nativePrepare','privacyMode','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled'}:
+    if key in {'hoverPreview','queueOpen','autoNext','nativePrepare','privacyMode','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','autoScanOnStartup'}:
         valid = isinstance(value,bool)
+    elif key == 'autoScanIntervalMinutes':
+        valid = type(value) is int and value in (0, 30, 60, 120, 360)
+    elif key == 'scanIgnoreDirs':
+        valid = (isinstance(value, list) and len(value) <= 64
+                 and all(isinstance(v, str) and 1 <= len(v.strip()) <= 120
+                         and '/' not in v and '\\' not in v and not re.search(r'[\x00-\x1f]', v) for v in value))
+        if valid:
+            dedup, seen = [], set()
+            for v in value:
+                clean = v.strip()
+                low = clean.lower()
+                if clean and low not in seen:
+                    seen.add(low)
+                    dedup.append(clean)
+            return dedup
     elif key == 'queueMode':
         valid = value in ('sequential','random','repeat-one')
     elif key == 'playerEngine':

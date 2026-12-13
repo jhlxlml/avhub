@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,closeLivePlayback,controlLivePlayback,createLivePlaylist,deleteLivePlaylist,detectSubtitleLang,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getLivePlaybackState,getLivePreferences,getLiveSiblings,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,patchLivePlaybackState,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveBatchPayload,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
+import {adaptLiveMedia,addLiveActorAlias,addLivePlaylistItem,addLiveRoot,batchLiveLibrary,bindLiveCatalog,cancelLiveScan,checkLiveUpdates,chooseLiveFolder,clearLiveHistory,clearLiveScanErrors,closeLivePlayback,controlLivePlayback,createLivePlaylist,deleteLivePlaylist,detectSubtitleLang,exportLiveBackup,fetchLiveActors,fetchLiveFacets,fileOpLive,getLivePlaybackState,getLivePreferences,getLiveSiblings,getNextLiveEpisode,listLiveFolders,listLiveSeries,livePage,livePlaylistDetail,livePlaylists,liveRecycleRecords,liveRoots,liveScanStatus,loadLiveSeriesDetail,mergeLiveCatalog,parseLiveFileActions,patchLivePlaybackState,pauseLiveScan,playLive,queryLiveMedia,readLive,relocateLiveRoot,removeLivePlaylistItem,removeLivePlaylistItems,removeLiveRoot,renameLivePlaylist,reorderLivePlaylistItems,resetLiveCover,restoreLiveBackup,resumeLiveScan,retryLiveScanErrors,setLiveCover,setLiveFavorite,setLiveRating,setLiveWatched,showLivePlayback,startLiveScan,subscribeLivePlayback,type LiveActor,type LiveBatchPayload,type LiveFacets,type LiveFileActions,type LiveMediaQuery,type LivePlaylist,type LiveRecycleRecord,type LiveScanStatus} from './LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Playlist} from '../pages/Playlists';
 
@@ -22,6 +22,10 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const [recycleRecords,setRecycleRecords]=useState<LiveRecycleRecord[]>([]);
  const [rootPerms,setRootPerms]=useState<Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>>({});
  const [scan,setScan]=useState<LiveScanStatus|null>(null);
+ const [autoScanNotice,setAutoScanNotice]=useState<string|null>(null);
+ const autoScanTriggeredRef=useRef(false);
+ const autoScanPendingRef=useRef(false);
+ const activeScanRef=useRef(false);
  const [playback,setPlayback]=useState<{session?:string;mediaId:number;seriesId?:number|null;title:string;phase:string;error?:string;queueIndex?:number;queueTotal?:number;timePos?:number;duration?:number;paused?:boolean;muted?:boolean}|null>(null);
  const playbackRef=useRef(playback);
  playbackRef.current=playback;
@@ -462,6 +466,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[]);
 
  const activeScan=Boolean(scan&&['discovering','scanning','cancelling','running','paused'].includes(scan.status));
+ activeScanRef.current=activeScan;
  useEffect(()=>{
   if(!enabled||!activeScan)return;
   const timer=setInterval(()=>{
@@ -470,11 +475,49 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     if(!raw){setScan(null);return;}
     const next=liveScanStatus(raw);
     setScan(next);
-    if(!['discovering','scanning','cancelling','running','paused'].includes(next.status))reload();
+    if(!['discovering','scanning','cancelling','running','paused'].includes(next.status)){
+     if(autoScanPendingRef.current){
+      autoScanPendingRef.current=false;
+      if(next.status==='completed'&&next.updated>0)setAutoScanNotice(`自动增量扫描完成，新增或更新 ${next.updated} 部作品`);
+     }
+     reload();
+    }
    }).catch(()=>{});
   },1200);
   return ()=>clearInterval(timer);
  },[enabled,activeScan,reload]);
+
+ useEffect(()=>{
+  if(!enabled||!ready||!roots.length)return;
+  const controller=new AbortController();
+  let intervalTimer:ReturnType<typeof setInterval>|null=null;
+  let startupTimer:ReturnType<typeof setTimeout>|null=null;
+  const triggerQuietScan=()=>{
+   if(playbackRef.current||activeScanRef.current)return;
+   autoScanPendingRef.current=true;
+   void startLiveScan().then(()=>readLive('/api/scan',new AbortController().signal)).then(raw=>{
+    if(raw)setScan(liveScanStatus(raw));
+   }).catch(()=>{autoScanPendingRef.current=false;});
+  };
+  void getLivePreferences(controller.signal).then(res=>{
+   if(controller.signal.aborted)return;
+   const vals=(res.values&&typeof res.values==='object'&&!Array.isArray(res.values)?res.values:{}) as Record<string,unknown>;
+   const onStartup=vals.autoScanOnStartup===true;
+   const intervalMin=typeof vals.autoScanIntervalMinutes==='number'?vals.autoScanIntervalMinutes:0;
+   if(onStartup&&!autoScanTriggeredRef.current){
+    autoScanTriggeredRef.current=true;
+    startupTimer=setTimeout(triggerQuietScan,3500);
+   }
+   if(intervalMin>0){
+    intervalTimer=setInterval(triggerQuietScan,intervalMin*60*1000);
+   }
+  }).catch(()=>{});
+  return ()=>{
+   controller.abort();
+   if(startupTimer)clearTimeout(startupTimer);
+   if(intervalTimer)clearInterval(intervalTimer);
+  };
+ },[enabled,ready,roots.length,revision]);
 
  const refreshScan=useCallback(async()=>{
   const raw=await readLive('/api/scan',new AbortController().signal);
@@ -513,6 +556,20 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   await refreshScan();
   reload();
  },[refreshScan,reload]);
+
+ const clearScanErrors=useCallback(async()=>{
+  const raw=await clearLiveScanErrors();
+  setScan(liveScanStatus(raw));
+ },[]);
+
+ const retryScanErrors=useCallback(async()=>{
+  await retryLiveScanErrors();
+  const raw=await readLive('/api/scan',new AbortController().signal);
+  const next=raw?liveScanStatus(raw):null;
+  setScan(next);
+  if(!next||!['discovering','scanning','cancelling','running','paused'].includes(next.status))reload();
+  return next;
+ },[reload]);
 
  const queryMedia=useCallback((params:LiveMediaQuery,signal:AbortSignal)=>queryLiveMedia(params,signal),[]);
  const listFolders=useCallback((rootId:number,folder:string,signal:AbortSignal)=>listLiveFolders(rootId,folder,signal),[]);
@@ -585,5 +642,5 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   await navigatePlayback(direction,active.mediaId,false);
  },[navigatePlayback]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,playback,activeQueue,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,jumpPlayQueue,removeFromPlayQueue,shuffleRemainingQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,queryMedia,listFolders};
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,autoScanNotice,clearAutoScanNotice:()=>setAutoScanNotice(null),playback,activeQueue,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,jumpPlayQueue,removeFromPlayQueue,shuffleRemainingQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,clearScanErrors,retryScanErrors,queryMedia,listFolders};
 }
