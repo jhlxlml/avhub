@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
-import {Bookmark,Check,Film,Pencil,Play,X} from 'lucide-react';
-import {Button,SectionTitle} from './ui';
-import {addLiveBookmark,deleteLiveBookmark,formatClock,listLiveBookmarks,listLiveChapters,loadLiveBookmarkThumb,updateLiveBookmark,type LiveBookmark,type LiveChapter} from '../services/LiveCatalog';
+import {Bookmark,Check,Film,Pencil,Play,Scissors,X} from 'lucide-react';
+import {Button,Modal,Notice,SectionTitle} from './ui';
+import {addLiveBookmark,deleteLiveBookmark,exportLiveClip,formatBytes,formatClock,listLiveBookmarks,listLiveChapters,loadLiveBookmarkThumb,updateLiveBookmark,type LiveBookmark,type LiveChapter} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 const parseClock=(raw:string)=>{
@@ -23,6 +23,9 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt}:{m
  const [bmError,setBmError]=useState('');
  const [editingBmId,setEditingBmId]=useState<number|null>(null);
  const [editingBmLabel,setEditingBmLabel]=useState('');
+ const [clipTarget,setClipTarget]=useState<{start:string;end:string;label:string}|null>(null);
+ const [clipBusy,setClipBusy]=useState(false);
+ const [clipMsg,setClipMsg]=useState('');
 
  useEffect(()=>{
   const mediaId=media.nativeData?.mediaId;
@@ -99,6 +102,7 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt}:{m
        <button type="submit" disabled={bmBusy} aria-label="保存书签备注" title="保存"><Check size={12}/></button>
        <button type="button" aria-label="取消编辑" title="取消" onClick={()=>setEditingBmId(null)}><X size={12}/></button>
       </form>}
+      {!hidden&&!isEditing&&media.fileState!=='missing'&&<button type="button" className="bookmark-card-edit" style={{right:'52px'}} aria-label={`无损导出片段 ${formatClock(bm.position)}`} title="无损导出片段 (-c copy)" onClick={()=>{const dur=media.nativeData?.durationSeconds??0;const endSec=dur>0?Math.min(dur,bm.position+30):bm.position+30;setClipMsg('');setClipTarget({start:formatClock(bm.position),end:formatClock(endSec),label:bm.label||''});}}><Scissors size={11}/></button>}
       {!hidden&&!isEditing&&<button type="button" className="bookmark-card-edit" aria-label={`编辑书签备注 ${formatClock(bm.position)}`} title="重命名书签" onClick={()=>{setEditingBmId(bm.id);setEditingBmLabel(bm.label||'');}}><Pencil size={11}/></button>}
       <button type="button" className="bookmark-card-del" aria-label={`删除书签 ${formatClock(bm.position)}`} title="删除书签" onClick={async()=>{
        const mediaId=media.nativeData?.mediaId;
@@ -133,5 +137,35 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt}:{m
    </form>
    {bmError&&<p className="tab-context">{bmError}</p>}
   </div>
+  {clipTarget&&<Modal title="无损导出视频片段（原画流拷贝）" onClose={()=>{if(!clipBusy)setClipTarget(null);}}>
+   <div className="stack">
+    <Notice>采用 FFmpeg <code>-c copy</code> 原画流拷贝，零重编码、不损画质、绝不修改原文件；受关键帧边界影响，实际起止点可能略有几秒偏差。</Notice>
+    <div className="actions">
+     <label style={{flex:1}}>开始时间<input value={clipTarget.start} disabled={clipBusy} onChange={e=>setClipTarget(prev=>prev?{...prev,start:e.target.value}:null)} placeholder="如 05:20"/></label>
+     <label style={{flex:1}}>结束时间<input value={clipTarget.end} disabled={clipBusy} onChange={e=>setClipTarget(prev=>prev?{...prev,end:e.target.value}:null)} placeholder="如 05:50"/></label>
+    </div>
+    {clipMsg&&<p className="tab-context">{clipMsg}</p>}
+    <div className="dialog-actions">
+     <Button type="button" disabled={clipBusy} onClick={()=>setClipTarget(null)}>取消</Button>
+     <Button type="button" className="primary" disabled={clipBusy} onClick={async()=>{
+      const mediaId=media.nativeData?.mediaId;
+      if(!mediaId||!clipTarget)return;
+      const start=parseClock(clipTarget.start);
+      const end=parseClock(clipTarget.end);
+      if(start===null||end===null||end<=start){setClipMsg('请输入有效的起止时间（结束时间需大于开始时间）');return;}
+      if(end-start>3600){setClipMsg('单次导出片段不能超过 60 分钟');return;}
+      setClipBusy(true);setClipMsg('');
+      try{
+       const stem=(media.filename||media.title||`clip_${mediaId}`).replace(/\.[^.]+$/,'').slice(0,80);
+       const ext=(media.technical.container||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+       const res=await exportLiveClip(mediaId,start,end,`${stem}_${Math.floor(start)}s-${Math.floor(end)}s`,ext);
+       if(res.cancelled){setClipBusy(false);return;}
+       setClipMsg(`导出完成（${formatBytes(Number(res.bytes??0))||'已保存'}）：${String(res.path??'')}`);
+      }catch(err){setClipMsg(err instanceof Error?err.message:'无损导出失败');}
+      finally{setClipBusy(false);}
+     }}><Scissors size={14}/>{clipBusy?'无损导出中…':'选择保存位置并导出'}</Button>
+    </div>
+   </div>
+  </Modal>}
  </section>;
 }

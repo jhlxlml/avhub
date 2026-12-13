@@ -228,6 +228,10 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(m.preview_cache_status()['storyboards']['files'],0)
         short_list=m.library_largest(mode='short',limit=20)
         self.assertEqual(len(short_list['items']),0)
+        (self.source/'keep.nfo').write_text('<movie><title>Local NFO Title</title><plot>Offline plot</plot></movie>',encoding='utf-8')
+        reingested=m.reingest_root_sidecars(1)
+        self.assertEqual(reingested['processed'],1)
+        self.assertEqual(reingested['updated'],1)
 
 
 if __name__=='__main__':unittest.main()

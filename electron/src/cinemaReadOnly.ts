@@ -1,4 +1,4 @@
-import {app,BrowserWindow,Menu,dialog,ipcMain,nativeTheme,net,shell} from 'electron';
+import {app,BrowserWindow,Menu,dialog,globalShortcut,ipcMain,nativeTheme,net,shell} from 'electron';
 import {createHash} from 'node:crypto';
 import {createWriteStream,readFileSync} from 'node:fs';
 import {readFile,rename,stat,unlink,writeFile} from 'node:fs/promises';
@@ -137,6 +137,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=undefined;
   }else if(method==='POST'&&url.pathname==='/api/storage/preview-cache/clear'&&url.search===''&&body===undefined){
    payload=undefined;
+  }else if(method==='POST'&&(/^\/api\/media\/[1-9]\d*\/reingest-sidecar$/.test(url.pathname)||/^\/api\/roots\/[1-9]\d*\/reingest-sidecars$/.test(url.pathname))&&url.search===''&&body===undefined){
+   payload=undefined;
   }else if(method==='POST'&&/^\/api\/scan\/(resume|pause|cancel|clear-errors|retry-errors)$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
   }else if(method==='POST'&&/^\/api\/catalog\/actors\/[1-9]\d*\/aliases$/.test(url.pathname)&&url.search===''){
@@ -239,8 +241,17 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(typeof mediaId!=='number'||!Number.isSafeInteger(mediaId)||mediaId<1||(action!=='reveal'&&action!=='open'))throw new Error('文件操作参数无效');
   return desktopActions.mediaAction(mediaId,action);
  });
+ const triggerBossHide=()=>{
+  if(playback)void playback('close').catch(()=>{});
+  if(!window.isDestroyed()){
+   window.webContents.send('avhub:boss-hide');
+   if(!window.isMinimized())window.minimize();
+  }
+ };
+ try{globalShortcut.register('CommandOrControl+Shift+H',triggerBossHide);}catch{}
  ipcMain.handle('cinema:app-command',async(event,command:unknown)=>{
   trusted(event);
+  if(command==='boss-hide'){triggerBossHide();return {ok:true};}
   if(!desktopActions)throw new Error('应用操作桥接尚未就绪');
   if(command!=='data-folder'&&command!=='project-page')throw new Error('应用操作无效');
   return desktopActions.appCommand(command);
@@ -322,6 +333,39 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await writeFile(temp,bytes);
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath,count,format};
+ });
+ ipcMain.handle('cinema:export-clip',async(event,input:unknown)=>{
+  trusted(event);
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('片段参数无效');
+  const req=input as {mediaId?:unknown;start?:unknown;end?:unknown;defaultName?:unknown;ext?:unknown};
+  if(typeof req.mediaId!=='number'||!Number.isInteger(req.mediaId)||req.mediaId<=0)throw new Error('媒体 ID 无效');
+  if(typeof req.start!=='number'||typeof req.end!=='number'||!Number.isFinite(req.start)||!Number.isFinite(req.end)||req.start<0||req.end<=req.start||req.end-req.start>3600)throw new Error('起止时间无效（单段不超过 60 分钟）');
+  const rawExt=typeof req.ext==='string'?req.ext.trim().toLowerCase().replace(/^\./,''):'mp4';
+  const safeExt=['mp4','mkv','mov','ts','m4v','webm'].includes(rawExt)?rawExt:'mp4';
+  const safeName=String(typeof req.defaultName==='string'?req.defaultName:`clip_${req.mediaId}`).replace(/[<>:"/\\|?*]+/g,'_').trim().slice(0,120)||`clip_${req.mediaId}`;
+  const save=await dialog.showSaveDialog(window,{
+   title:'无损导出视频片段（原画流拷贝）',
+   defaultPath:`${safeName}.${safeExt}`,
+   filters:[{name:`原容器视频 (.${safeExt})`,extensions:[safeExt]}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const response=await fetch(new URL(`/api/media/${req.mediaId}/export-clip`,origin),{
+   method:'POST',
+   headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},
+   body:JSON.stringify({start:req.start,end:req.end}),
+   redirect:'error',
+   signal:AbortSignal.timeout(180000),
+  });
+  if(!response.ok){
+   let detail=`无损导出片段失败（${response.status}）`;
+   try{const err=await response.json() as {detail?:string};if(err?.detail)detail=String(err.detail);}catch{}
+   throw new Error(detail);
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  const temp=`${save.filePath}.tmp-${Date.now()}`;
+  await writeFile(temp,bytes);
+  await rename(temp,save.filePath);
+  return {ok:true,path:save.filePath,bytes:bytes.length};
  });
  ipcMain.handle('cinema:import-playlist',async event=>{
   trusted(event);
@@ -689,7 +733,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
+ window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
  void window.loadURL(entry);
  return window;
 }

@@ -524,17 +524,20 @@ def _sidecar_entries(parent: Path) -> frozenset[str]:
     return result
 
 
-def ingest_local_sidecar_metadata(db, media_id: int, path: Path) -> None:
+def ingest_local_sidecar_metadata(db, media_id: int, path: Path, force: bool = False) -> bool:
     """Read-only backfill of same-directory Kodi/Emby .nfo and JPEG poster/fanart."""
+    changed = False
     try:
+        if force:
+            _SIDECAR_DIR_CACHE.pop(str(path.parent), None)
         entries = _sidecar_entries(path.parent)
         if not entries:
-            return
+            return False
         stem_low = path.stem.lower()
         has_nfo = f'{stem_low}.nfo' in entries or 'movie.nfo' in entries
         if has_nfo:
             meta_row = db.execute('SELECT metadata_status FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
-            if not meta_row or meta_row['metadata_status'] != 'matched':
+            if force or not meta_row or meta_row['metadata_status'] != 'matched':
                 nfo_candidates = [path.with_suffix('.nfo'), path.parent / 'movie.nfo']
                 parsed = None
                 for cand in nfo_candidates:
@@ -563,6 +566,7 @@ def ingest_local_sidecar_metadata(db, media_id: int, path: Path) -> None:
                         field_sources=fields,
                     )
                     catalog_schema.bind_catalog(db, media_id, bind_input)
+                    changed = True
                     if parsed['genres']:
                         tag_row = db.execute('SELECT tags FROM media WHERE id=?', (media_id,)).fetchone()
                         existing_tags = json.loads(tag_row['tags']) if tag_row and tag_row['tags'] else []
@@ -571,7 +575,7 @@ def ingest_local_sidecar_metadata(db, media_id: int, path: Path) -> None:
         cover_names = (f'{stem_low}-poster.jpg', f'{stem_low}-fanart.jpg', f'{stem_low}.jpg', 'poster.jpg', 'fanart.jpg')
         if any(name in entries for name in cover_names):
             row = db.execute('SELECT custom_cover FROM media WHERE id=?', (media_id,)).fetchone()
-            if row and not row['custom_cover']:
+            if row and (force or not row['custom_cover']):
                 stem = path.stem
                 cover_candidates = [
                     path.parent / f'{stem}-poster.jpg',
@@ -594,10 +598,15 @@ def ingest_local_sidecar_metadata(db, media_id: int, path: Path) -> None:
                     target = DATA / rel
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
-                    db.execute('UPDATE media SET custom_cover=?, updated_at=? WHERE id=? AND (custom_cover IS NULL OR custom_cover="")', (rel, time.time(), media_id))
+                    if force:
+                        db.execute('UPDATE media SET custom_cover=?, updated_at=? WHERE id=?', (rel, time.time(), media_id))
+                    else:
+                        db.execute('UPDATE media SET custom_cover=?, updated_at=? WHERE id=? AND (custom_cover IS NULL OR custom_cover="")', (rel, time.time(), media_id))
+                    changed = True
                     break
     except Exception:
         pass
+    return changed
 
 
 def scan_file(root_id: int, path: Path, cancelled=None, existing=None, resolved_path: str | None = None, thumbnails=None) -> bool:
@@ -3364,6 +3373,77 @@ def auto_tag_library_specs():
                 db.execute('UPDATE media SET tags=?, updated_at=? WHERE id=?', (json.dumps(merged, ensure_ascii=False), now, r['id']))
                 updated += 1
     return {'ok': True, 'updated': updated}
+
+
+class ExportClipInput(BaseModel):
+    start: float = Field(ge=0, allow_inf_nan=False)
+    end: float = Field(gt=0, allow_inf_nan=False)
+
+
+@app.post('/api/media/{media_id}/export-clip')
+def export_media_clip(media_id: int, body: ExportClipInput):
+    from starlette.background import BackgroundTask
+    if body.end <= body.start or (body.end - body.start) > 3600:
+        raise HTTPException(400, '片段起止时间无效（结束时间需大于开始时间，且单段不超过 60 分钟）')
+    item = media_record(media_id)
+    if item.get('missing') or not item.get('path'):
+        raise HTTPException(404, '原视频文件不可用')
+    source_path = Path(item['path'])
+    if not source_path.is_file():
+        raise HTTPException(404, '原视频文件不存在或磁盘离线')
+    suffix = source_path.suffix.lower()
+    if suffix not in {'.mp4', '.mkv', '.mov', '.ts', '.m4v', '.webm'}:
+        suffix = '.mp4'
+    export_dir = DATA / 'exports'
+    export_dir.mkdir(parents=True, exist_ok=True)
+    tmp_out = export_dir / f'clip_{media_id}_{uuid.uuid4().hex[:10]}{suffix}'
+    ffmpeg = executable('ffmpeg')
+    cmd = [
+        ffmpeg, '-v', 'error', '-nostdin',
+        '-ss', f'{body.start:.3f}', '-to', f'{body.end:.3f}',
+        '-i', str(source_path),
+        '-c', 'copy', '-map', '0:v?', '-map', '0:a?', '-map', '0:s?',
+        '-avoid_negative_ts', 'make_zero',
+        '-y', str(tmp_out),
+    ]
+    code, _, err = scan_process(cmd, 180, None)
+    if code != 0 or not tmp_out.is_file() or tmp_out.stat().st_size == 0:
+        tmp_out.unlink(missing_ok=True)
+        detail = (err.decode('utf-8', errors='replace').strip() if isinstance(err, (bytes, bytearray)) else str(err or '')).splitlines()
+        raise HTTPException(500, f"无损片段导出失败：{detail[-1][:160] if detail else '容器不支持流拷贝'}")
+    safe_stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', '_', source_path.stem).strip(' .')[:120] or f'media_{media_id}'
+    dl_name = f'{safe_stem}_{int(body.start)}s-{int(body.end)}s{suffix}'
+    return FileResponse(tmp_out, filename=dl_name, media_type='application/octet-stream', background=BackgroundTask(tmp_out.unlink, missing_ok=True))
+
+
+@app.post('/api/media/{media_id}/reingest-sidecar')
+def reingest_media_sidecar(media_id: int):
+    item = media_record(media_id)
+    if item.get('missing') or not item.get('path'):
+        raise HTTPException(404, '原视频文件不可用')
+    path = Path(item['path'])
+    if not path.is_file():
+        raise HTTPException(404, '原视频文件不存在或磁盘离线')
+    with connection() as db:
+        updated = ingest_local_sidecar_metadata(db, media_id, path, force=True)
+    return {'ok': True, 'media_id': media_id, 'updated': updated}
+
+
+@app.post('/api/roots/{root_id}/reingest-sidecars')
+def reingest_root_sidecars(root_id: int):
+    with read_connection() as db:
+        root_row = db.execute('SELECT id, path FROM roots WHERE id=?', (root_id,)).fetchone()
+        if not root_row:
+            raise HTTPException(404, '媒体目录不存在')
+        rows = db.execute('SELECT id, path FROM media WHERE root_id=? AND missing=0 ORDER BY id ASC', (root_id,)).fetchall()
+    _SIDECAR_DIR_CACHE.clear()
+    updated = 0
+    with connection() as db:
+        for row in rows:
+            p = Path(row['path'])
+            if p.is_file() and ingest_local_sidecar_metadata(db, int(row['id']), p, force=True):
+                updated += 1
+    return {'ok': True, 'root_id': root_id, 'processed': len(rows), 'updated': updated}
 
 
 @app.get('/api/storage/preview-cache')

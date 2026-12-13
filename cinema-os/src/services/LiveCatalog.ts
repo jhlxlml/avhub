@@ -8,12 +8,13 @@ declare global {
    fileOp?:(input:unknown)=>Promise<unknown>;
    chooseFolder?:(kind?:'media'|'screenshots')=>Promise<unknown>;
    mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
-   appCommand?:(command:'data-folder'|'project-page')=>Promise<unknown>;
+   appCommand?:(command:'data-folder'|'project-page'|'boss-hide')=>Promise<unknown>;
    dataLocation?:()=>Promise<unknown>;
  setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
    exportNfo?:(options?:boolean|{onlyMatched?:boolean;mediaIds?:number[]})=>Promise<unknown>;
    exportPlaylist?:(id:number,name:string,format?:'m3u8'|'json')=>Promise<unknown>;
+   exportClip?:(mediaId:number,start:number,end:number,defaultName?:string,ext?:string)=>Promise<unknown>;
    importPlaylist?:()=>Promise<unknown>;
    importActorPortraits?:()=>Promise<unknown>;
    importSubtitles?:()=>Promise<unknown>;
@@ -28,6 +29,7 @@ declare global {
    onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
+   onBossHide?:(listener:()=>void)=>()=>void;
    downloadUpdate?:(tag:string,filename:string,sha256?:string)=>Promise<unknown>;
    cancelUpdateDownload?:()=>Promise<unknown>;
    revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
@@ -492,6 +494,12 @@ export async function autoTagLiveLibrarySpecs(){
 }
 export type LiveLargestItem={id:number;title:string;name:string;path:string;root_id:number|null;ext:string;size:number;duration:number;width:number;height:number;video_codec:string;watched:boolean;favorite:boolean;bitrate_mbps:number};
 export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number}};
+export async function reingestLiveSidecar(mediaId:number){
+ return object(await mutateLive('POST',`/api/media/${mediaId}/reingest-sidecar`));
+}
+export async function reingestLiveRootSidecars(rootId:number){
+ return object(await mutateLive('POST',`/api/roots/${rootId}/reingest-sidecars`));
+}
 export async function fetchLivePreviewCache(signal?:AbortSignal):Promise<LivePreviewCacheStats>{
  const raw=object(await readLive('/api/storage/preview-cache',signal??new AbortController().signal));
  const bucket=(v:unknown)=>{const o=v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};return {files:number(o.files),bytes:number(o.bytes)};};
@@ -649,6 +657,11 @@ export async function exportLivePlaylist(playlistId:number,name:string,format:'m
  if(!bridge?.exportPlaylist)throw new Error('片单导出桥接尚未就绪');
  return object(await bridge.exportPlaylist(playlistId,name,format));
 }
+export async function exportLiveClip(mediaId:number,start:number,end:number,defaultName?:string,ext?:string){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.exportClip)throw new Error('无损片段导出桥接尚未就绪');
+ return object(await bridge.exportClip(mediaId,start,end,defaultName,ext));
+}
 export async function importLivePlaylist(){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.importPlaylist)throw new Error('片单导入桥接尚未就绪');
@@ -720,7 +733,7 @@ export async function runLiveMediaAction(mediaId:number,action:'reveal'|'open'){
  if(!bridge?.mediaAction)throw new Error('文件定位桥接尚未就绪');
  return object(await bridge.mediaAction(mediaId,action));
 }
-export async function runLiveAppCommand(command:'data-folder'|'project-page'){
+export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.appCommand)throw new Error('应用操作桥接尚未就绪');
  return object(await bridge.appCommand(command));

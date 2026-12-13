@@ -4,7 +4,7 @@ import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
-import {exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
+import {exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,reingestLiveRootSidecars,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -416,6 +416,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       </div>
       <div className="root-card-actions">
        <Button disabled={scanBusy} onClick={()=>void onStartScan(r.id).catch(err=>notify(err instanceof Error?err.message:'扫描目录失败'))}>扫描此目录</Button>
+       <Button disabled={scanBusy} onClick={()=>void reingestLiveRootSidecars(r.id).then(res=>{onReload();notify(`已重读该目录本地 .nfo 与封面：共核查 ${Number(res.processed??0)} 部，更新 ${Number(res.updated??0)} 部。`);}).catch(err=>notify(err instanceof Error?err.message:'重读本地 .nfo 失败'))}>重读 .nfo</Button>
        <Button onClick={()=>void onRelocateRoot(r.id).then(res=>{if(res)notify('目录已重定位。');}).catch(err=>notify(err instanceof Error?err.message:'重定位失败'))}>重定位</Button>
        <Button className="danger-ghost" onClick={()=>void onRemoveRoot(r.id).then(()=>notify('已从媒体库移除目录（原文件未删除）。')).catch(err=>notify(err instanceof Error?err.message:'移除目录失败'))}>移除目录</Button>
       </div>
