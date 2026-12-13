@@ -238,6 +238,12 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(applied_rule['updated'],1)
         again_rule=m.apply_library_tag_rule(m.TagRuleInput(keyword='keep',tag='精选',scope='filename',preview=True))
         self.assertEqual(again_rule['matched'],0)
+        excl=m.media(exclude_genre='精选',page=1,page_size=20)
+        self.assertEqual(excl['total'],0)
+        unrated=m.media(rating_filter='unrated',page=1,page_size=20)
+        self.assertEqual(unrated['total'],1)
+        five_star=m.media(rating_filter='5',page=1,page_size=20)
+        self.assertEqual(five_star['total'],0)
 
 
 if __name__=='__main__':unittest.main()

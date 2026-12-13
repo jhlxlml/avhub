@@ -2236,8 +2236,9 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           kind: Literal['video','movie','episode'] | None = None,
           media_type: Literal['movie','series','anime','documentary','jav','other'] | None = None,
           metadata_status: Literal['matched','unmatched','conflict','failed'] | None = None,
-          genre: str = "", actor: str = "", maker: str = "", label: str = "", series: str = "", date_from: str = "",
+          genre: str = "", exclude_genre: str = "", actor: str = "", maker: str = "", label: str = "", series: str = "", date_from: str = "",
           format_ext: str = "", watch_status: Literal['all','watched','unwatched'] = 'all',
+          rating_filter: Literal['5','4plus','rated','unrated'] | None = None,
           duration_band: Literal['short','medium','long'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
           has_subtitles: Literal['yes','no'] | None = None,
@@ -2264,6 +2265,8 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
             sql += " AND EXISTS (SELECT 1 FROM media_catalog_meta c WHERE c.media_id=media.id AND c.metadata_status=?)"; args.append(metadata_status)
     if genre:
         sql += " AND EXISTS (SELECT 1 FROM json_each(media.tags) WHERE json_each.value=?)"; args.append(genre)
+    if exclude_genre:
+        sql += " AND NOT EXISTS (SELECT 1 FROM json_each(media.tags) WHERE json_each.value=?)"; args.append(exclude_genre)
     if actor:
         sql += " AND EXISTS (SELECT 1 FROM media_actors ma JOIN actors a ON a.id=ma.actor_id WHERE ma.media_id=media.id AND a.name=?)"; args.append(actor)
     if maker:
@@ -2300,6 +2303,14 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         sql += " AND subtitles IS NOT NULL AND subtitles != '' AND subtitles != '[]'"
     elif has_subtitles == 'no':
         sql += " AND (subtitles IS NULL OR subtitles = '' OR subtitles = '[]')"
+    if rating_filter == '5':
+        sql += " AND rating=5"
+    elif rating_filter == '4plus':
+        sql += " AND rating>=4"
+    elif rating_filter == 'rated':
+        sql += " AND rating IS NOT NULL AND rating>0"
+    elif rating_filter == 'unrated':
+        sql += " AND (rating IS NULL OR rating=0)"
     if resolution:
         if resolution not in media_order.RESOLUTION_BANDS: raise HTTPException(400,'不支持的分辨率筛选')
         low,high=media_order.RESOLUTION_BANDS[resolution]
@@ -2325,7 +2336,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         # For a whole-library search, counting in physical row order avoids
         # random heap lookups through that index. Selective matches then sort a
         # small result set; broad matches retain indexed order and bounded LIMIT.
-        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution and not has_subtitles
+        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not exclude_genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution and not has_subtitles and not rating_filter
         count_sql = sql.replace('FROM media', 'FROM media NOT INDEXED', 1) if search_scan else sql
         matching_ids = None
         if search_scan:

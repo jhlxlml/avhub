@@ -23,7 +23,7 @@ export class IndependentPlayer{
   constructor(private deps:Deps){}
   get hasSession(){return this.active!==null;}
   canSwitch(){return Boolean(this.active&&this.active.ready&&!this.active.closing&&!this.active.stopped&&!this.active.failed&&!['closed','error'].includes(this.active.client.snapshot.phase));}
-  async switchMedia(mediaId:number,start:number,paused=false,preloadedPrefs?:any,notice?:string){
+  async switchMedia(mediaId:number,start:number,paused=false,preloadedPrefs?:any,notice?:string,upNext?:string){
     const s=this.active;
     if(!s||!this.canSwitch()){
       if(s)await this.close().catch(()=>{});
@@ -61,6 +61,7 @@ export class IndependentPlayer{
       await s.client.command(['loadfile',String(source.path),'replace']);
       void Promise.all([
         s.client.command(['script-message-to','avhub_ui','title',s.title]).catch(()=>{}),
+        s.client.command(['script-message-to','avhub_ui','up-next',upNext??'']).catch(()=>{}),
         this.toast(s,notice?`▶ ${s.title} · ${notice}`:`▶ ${s.title}`,notice?3.4:2.6),
         s.client.command(['set_property','ab-loop-a','no']).catch(()=>{}),
         s.client.command(['set_property','ab-loop-b','no']).catch(()=>{}),
@@ -118,7 +119,7 @@ export class IndependentPlayer{
     if(s.ready&&s.client.snapshot.phase==='ended'&&s.client.endReason==='natural'&&!s.ended){s.ended=true;this.event(s,'ended');}
     if(!s.publishTimer)s.publishTimer=setTimeout(()=>{s.publishTimer=undefined;if(this.active===s&&!s.closing)this.deps.send('avhub:native-state',this.view(s));},200);
   }
-  async open(mediaId:number,start:number,paused=false,preloadedPrefs?:any,notice?:string){
+  async open(mediaId:number,start:number,paused=false,preloadedPrefs?:any,notice?:string,upNext?:string){
     if(this.active)throw new Error('请先关闭当前独立播放器');this.cancelled=false;
     const owner=randomBytes(16).toString('hex');let s:Session|undefined;
     try{
@@ -185,6 +186,7 @@ export class IndependentPlayer{
       this.deps.log(`native-controls-startup ready=${uiReady} elapsed_ms=${Math.round(performance.now()-uiStarted)} phase=${client.snapshot.phase}`);
       if(!uiReady)throw new Error(client.snapshot.error||'独立播放控制栏初始化失败，请重试或切回内嵌模式');
       await client.command(['script-message-to','avhub_ui','title',s.title]);
+      if(upNext)void client.command(['script-message-to','avhub_ui','up-next',upNext]).catch(()=>{});
       if(notice)void this.toast(s,notice,3.2);
       void this.syncBookmarks(s);
       if(this.active!==s||s.closing||this.cancelled||['closed','error'].includes(client.snapshot.phase))throw new Error(client.snapshot.error||'独立播放启动已取消');

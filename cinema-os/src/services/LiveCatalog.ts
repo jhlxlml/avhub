@@ -8,7 +8,7 @@ declare global {
    fileOp?:(input:unknown)=>Promise<unknown>;
    chooseFolder?:(kind?:'media'|'screenshots')=>Promise<unknown>;
    mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
-   appCommand?:(command:'data-folder'|'project-page'|'boss-hide')=>Promise<unknown>;
+   appCommand?:(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder')=>Promise<unknown>;
    dataLocation?:()=>Promise<unknown>;
  setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
@@ -22,7 +22,7 @@ declare global {
    restoreBackup?:()=>Promise<unknown>;
    cancel:(id:string)=>Promise<void>;
    playbackStatus?:()=>Promise<unknown>;
-   play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean,notice?:string)=>Promise<unknown>;
+   play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean,notice?:string,upNext?:string)=>Promise<unknown>;
    showPlayback?:(session:string)=>Promise<unknown>;
    closePlayback?:(session:string)=>Promise<unknown>;
    controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',session:string,value?:number)=>Promise<unknown>;
@@ -158,10 +158,10 @@ export function subscribeLiveUpdateDownload(listener:(progress:LiveUpdateDownloa
   listener({filename:o.filename,status,received:number(o.received),total:number(o.total),speedBps:number(o.speedBps),...(typeof o.path==='string'?{path:o.path}:{}),...(typeof o.verified==='boolean'?{verified:o.verified}:{}),...(typeof o.error==='string'?{error:o.error}:{})});
  });
 }
-export async function playLive(mediaId:number,start=0,paused=false,replace=false,notice?:string){
+export async function playLive(mediaId:number,start=0,paused=false,replace=false,notice?:string,upNext?:string){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.play)throw new Error('原生播放桥接尚未就绪');
- const result=object(await bridge.play(mediaId,start,paused,replace,notice));
+ const result=object(await bridge.play(mediaId,start,paused,replace,notice,upNext));
  return {session:text(result.session)};
 }
 export async function showLivePlayback(session:string){
@@ -255,7 +255,7 @@ export function liveScanStatus(value:unknown):LiveScanStatus{
  const firstError=errorItems.length?errorItems[0].message:'';
  return {status:state,phase:text(row.phase)||state,scanned:number(row.processed??row.scanned),total:number(row.total),added:number(row.added),updated:number(row.updated),errors:errorCount,errorItems,errorSummary,message:text(row.message)||firstError,current_file:text(row.current??row.current_file),root_id:row.root_id==null?null:number(row.root_id)};
 }
-export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;actor?:string;maker?:string;label?:string;series?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';has_subtitles?:'yes'|'no';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
+export type LiveMediaQuery={q?:string;view?:string;kind?:'video'|'movie'|'episode';media_type?:'movie'|'series'|'anime'|'documentary'|'jav'|'other';metadata_status?:'matched'|'unmatched'|'conflict'|'failed';genre?:string;exclude_genre?:string;actor?:string;maker?:string;label?:string;series?:string;date_from?:string;favorite?:boolean;watch_status?:'all'|'watched'|'unwatched';rating_filter?:'5'|'4plus'|'rated'|'unrated';format_ext?:string;duration_band?:'short'|'medium'|'long';resolution?:'8K'|'4K'|'QHD'|'FHD'|'HD'|'SD';has_subtitles?:'yes'|'no';root_id?:number;folder?:string;recursive?:boolean;page:number;page_size:number;sort:string};
 export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  const search=new URLSearchParams({page:String(params.page),page_size:String(params.page_size),sort:params.sort});
  if(params.q)search.set('q',params.q);
@@ -264,6 +264,7 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  if(params.media_type)search.set('media_type',params.media_type);
  if(params.metadata_status)search.set('metadata_status',params.metadata_status);
  if(params.genre)search.set('genre',params.genre);
+ if(params.exclude_genre)search.set('exclude_genre',params.exclude_genre);
  if(params.actor)search.set('actor',params.actor);
  if(params.maker)search.set('maker',params.maker);
  if(params.label)search.set('label',params.label);
@@ -271,6 +272,7 @@ export async function queryLiveMedia(params:LiveMediaQuery,signal:AbortSignal){
  if(params.date_from)search.set('date_from',params.date_from);
  if(params.favorite)search.set('favorite','true');
  if(params.watch_status&&params.watch_status!=='all')search.set('watch_status',params.watch_status);
+ if(params.rating_filter)search.set('rating_filter',params.rating_filter);
  if(params.format_ext)search.set('format_ext',params.format_ext);
  if(params.duration_band)search.set('duration_band',params.duration_band);
  if(params.resolution)search.set('resolution',params.resolution);
@@ -737,7 +739,7 @@ export async function runLiveMediaAction(mediaId:number,action:'reveal'|'open'){
  if(!bridge?.mediaAction)throw new Error('文件定位桥接尚未就绪');
  return object(await bridge.mediaAction(mediaId,action));
 }
-export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'){
+export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.appCommand)throw new Error('应用操作桥接尚未就绪');
  return object(await bridge.appCommand(command));

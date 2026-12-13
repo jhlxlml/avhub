@@ -90,7 +90,11 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
      if(Object.keys(changes).length)await patchLivePlaybackState(native.mediaId,st.source,changes);
     }).catch(()=>{});
    }
-   const res=await playLive(native.mediaId,start,false,canReuse,startNotice);
+   const bmQ=bookmarkQueueRef.current;
+   const nextTitle=bmQ.length>0&&bookmarkIndexRef.current>=0&&bookmarkIndexRef.current+1<bmQ.length
+    ?(bmQ[bookmarkIndexRef.current+1].label||bmQ[bookmarkIndexRef.current+1].media.title)
+    :(qIdx>=0&&qIdx+1<queue.length?queue[qIdx+1].title:undefined);
+   const res=await playLive(native.mediaId,start,false,canReuse,startNotice,nextTitle);
    setPlayback(active=>active?.mediaId===native.mediaId?{...active,session:res.session||active.session,phase:'ready'}:active);
   }catch(err){
    setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});
