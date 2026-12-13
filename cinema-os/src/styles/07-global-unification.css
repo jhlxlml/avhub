@@ -845,3 +845,196 @@ html[data-color-scheme=light] .segmented-inline button[aria-pressed="true"] {
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
+
+/* ==========================================================================
+   G. MediaCard & List View Polish (Pillar 1)
+   ========================================================================== */
+.media-card .poster {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  transition: transform 220ms var(--ease-spring), box-shadow 220ms var(--ease-spring);
+}
+.media-card:hover .poster {
+  box-shadow: var(--shadow-md);
+}
+.media-card .poster img {
+  transition: transform 340ms var(--ease-spring);
+}
+.media-card:hover .poster img {
+  transform: scale(1.035);
+}
+[data-reduced="true"] .media-card:hover .poster img {
+  transform: none;
+}
+
+/* Unified frosted corner badges on media cards (zero harsh 1px white strokes) */
+.poster-duration,
+.poster-remaining,
+.poster-watched {
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(12, 16, 20, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+}
+.card-res-pill {
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.media-card .card-tools .button {
+  border: 0;
+  background: rgba(12, 16, 20, 0.74);
+  color: #f3f6f4;
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.media-card .card-tools .button:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+/* List view table: borderless breathing rows */
+.table-wrap table {
+  border-collapse: collapse;
+}
+.table-wrap thead th {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dim);
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 5%, transparent);
+  padding: 11px 14px;
+}
+.table-wrap tbody td {
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 3.5%, transparent);
+  padding: 10px 14px;
+}
+.table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table-wrap tbody tr:hover {
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+}
+.table-thumb-wrap {
+  border-radius: 8px;
+}
+
+/* ==========================================================================
+   H. Sidebar Navigation & Topbar Breathing Room (Pillar 2)
+   ========================================================================== */
+.sidebar {
+  border-right: 0;
+}
+.sidebar .nav-caption,
+.sidebar .nav-caption-btn {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+.sidebar nav button,
+.sidebar-bottom button {
+  position: relative;
+  border: 0;
+  border-radius: 10px;
+  color: var(--muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.sidebar nav button:hover,
+.sidebar-bottom button:hover {
+  background: color-mix(in srgb, var(--text) 5.5%, transparent);
+  color: var(--text);
+}
+.sidebar nav button.active,
+.sidebar-bottom button.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: none;
+}
+.app:not(.nav-collapsed) .sidebar nav button.active::before,
+.app:not(.nav-collapsed) .sidebar-bottom button.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.app.nav-collapsed .sidebar nav button,
+.app.nav-collapsed .sidebar-bottom button {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+/* Topbar: remove bottom hairline, unify 34-36px borderless controls */
+.app:not(.immersive-shell) .topbar {
+  border-bottom: 0;
+}
+.app:not(.immersive-shell) .topbar .header-search,
+.app:not(.immersive-shell) .topbar .top-search {
+  border: 0;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-color-scheme=light] .app:not(.immersive-shell) .topbar .header-search,
+html[data-color-scheme=light] .app:not(.immersive-shell) .topbar .top-search {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+}
+.app:not(.immersive-shell) .topbar .top-actions > .button,
+.app:not(.immersive-shell) .topbar .live-status-pill {
+  height: 34px;
+  min-height: 34px;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ==========================================================================
+   I. Modal & Filter Drawer Micro-Motion (Pillar 3)
+   ========================================================================== */
+@keyframes modal-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes drawer-slide-in {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.modal-backdrop,
+.filter-drawer-backdrop {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.modal:not(.frameless) {
+  animation: modal-pop 180ms var(--ease-spring);
+}
+.filter-drawer {
+  border: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: drawer-slide-in 200ms var(--ease-spring);
+}
+[data-reduced="true"] .modal:not(.frameless),
+[data-reduced="true"] .filter-drawer {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal:not(.frameless),
+  .filter-drawer,
+  .media-card:hover .poster img {
+    animation: none;
+    transform: none;
+  }
+}

@@ -28,7 +28,7 @@
   --font-mono: 'Cascadia Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
   --font-body: 14px/1.6 var(--font-family);
   --text-h1: 34px; --text-h2: 22px; --text-h3: 15px; --text-small: 12px;
-  --bg: #111517; --sidebar: #151a1d; --surface: #1a2023; --surface-raised: #242b2f;
+  --bg: #111517; --sidebar: #14191c; --surface: #1b2226; --surface-raised: #252e33;
   --hover: #ffffff09; --selected: #ffffff0e; --field: #ffffff07;
   --border: #ffffff0e; --border-strong: #ffffff1a; --line: #ffffff16;
   --text: #edf1ee; --muted: #a7b1ad; --dim: #7e8b85;
@@ -45,7 +45,7 @@
   --shadow-lg: 0 24px 80px rgba(6, 9, 11, 0.56);
 }
 html[data-theme=light] {
-  --bg: #f5f7f4; --sidebar: #eef1ec; --surface: #ffffff; --surface-raised: #fcfdfb;
+  --bg: #f2f4f0; --sidebar: #eaece7; --surface: #ffffff; --surface-raised: #f8faf7;
   --hover: rgba(36, 49, 43, 0.055); --selected: rgba(36, 49, 43, 0.09); --field: rgba(36, 49, 43, 0.045);
   --border: rgba(36, 49, 43, 0.08); --border-strong: rgba(36, 49, 43, 0.14); --line: rgba(36, 49, 43, 0.12);
   --text: #24312b; --muted: #59695f; --dim: #6f7e75;
@@ -105,7 +105,7 @@ html[data-theme=crimson] {
   --shadow-lg: 0 24px 80px rgba(14, 4, 7, 0.70);
 }
 html[data-theme=sakura] {
-  --bg: #fdf6f7; --sidebar: #f7e9ec; --surface: #ffffff; --surface-raised: #fffbfc;
+  --bg: #faeff1; --sidebar: #f4e4e8; --surface: #ffffff; --surface-raised: #fffbfc;
   --hover: rgba(159, 18, 57, 0.055); --selected: rgba(225, 29, 72, 0.10); --field: rgba(159, 18, 57, 0.045);
   --border: rgba(159, 18, 57, 0.09); --border-strong: rgba(159, 18, 57, 0.17); --line: rgba(159, 18, 57, 0.12);
   --text: #381822; --muted: #754a57; --dim: #946876;
@@ -117,7 +117,7 @@ html[data-theme=sakura] {
   --shadow-lg: 0 22px 64px rgba(136, 19, 55, 0.15);
 }
 html[data-theme=ocean] {
-  --bg: #f3f8fc; --sidebar: #e6f0f9; --surface: #ffffff; --surface-raised: #fafdff;
+  --bg: #edf4fb; --sidebar: #e2edf8; --surface: #ffffff; --surface-raised: #fafdff;
   --hover: rgba(30, 64, 175, 0.055); --selected: rgba(37, 99, 235, 0.10); --field: rgba(30, 64, 175, 0.045);
   --border: rgba(30, 64, 175, 0.09); --border-strong: rgba(30, 64, 175, 0.17); --line: rgba(30, 64, 175, 0.12);
   --text: #13253e; --muted: #476285; --dim: #6881a3;
