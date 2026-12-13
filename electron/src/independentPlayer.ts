@@ -1,4 +1,5 @@
-import {mkdir,mkdtemp,writeFile,lstat,realpath,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,lstat,realpath,rm,rename,stat,unlink} from 'node:fs/promises';
+import {spawn,type ChildProcess} from 'node:child_process';
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {MpvClient} from './mpvClient';
@@ -11,7 +12,7 @@ import {defaultSubtitleAppearance,subtitleOptions,subtitleStyle} from './nativeS
 import {startupFailure} from './nativeFailure';
 import {prepareNativeShaderCache} from './nativeShaderCache';
 type Deps={data:()=>string;runtime:()=>string;origin:()=>string;token:()=>string;log:(text:string)=>void;api:(route:string,method?:string,body?:unknown)=>Promise<any>;send:(channel:string,value?:unknown)=>void};
-type Session={client:MpvClient;mediaId:number;title:string;owner:string;shaderCache?:string;directory?:string;closing:boolean;stopped:boolean;cleanupError:string;failed:boolean;failure?:unknown;ended:boolean;ready:boolean;timer:ReturnType<typeof setInterval>;publishTimer?:ReturnType<typeof setTimeout>;persist:Promise<unknown>;pending?:Promise<unknown>;capture?:Promise<unknown>;memory:MediaPlaybackState;externalSubtitles:string[];memoryRetired:boolean;lastMemory:string;lastAudio:string;saveError:string;revision:number;started:number;theme?:NativeColors;themeSent?:string;themePending?:Promise<void>};
+type Session={client:MpvClient;mediaId:number;title:string;sourcePath?:string;owner:string;shaderCache?:string;directory?:string;thumbCache?:Map<number,{path:string;w:number;h:number}>;thumbWanted?:number;thumbBusy?:boolean;thumbChild?:ChildProcess;closing:boolean;stopped:boolean;cleanupError:string;failed:boolean;failure?:unknown;ended:boolean;ready:boolean;timer:ReturnType<typeof setInterval>;publishTimer?:ReturnType<typeof setTimeout>;persist:Promise<unknown>;pending?:Promise<unknown>;capture?:Promise<unknown>;memory:MediaPlaybackState;externalSubtitles:string[];memoryRetired:boolean;lastMemory:string;lastAudio:string;saveError:string;revision:number;started:number;theme?:NativeColors;themeSent?:string;themePending?:Promise<void>};
 type Activity={owner:string;media_id:number;present:boolean;playing:boolean;preparing:boolean};
 /** A true MPV-owned window: no Electron video host or controls renderer. */
 export class IndependentPlayer{
@@ -50,7 +51,9 @@ export class IndependentPlayer{
       acquired=true;
       if(this.active!==s||s.closing||s.stopped||['closed','error'].includes(s.client.snapshot.phase))throw new Error('独立播放会话已关闭');
       const externalSubtitles=(memory.external_subtitles??[]).map((v:any)=>String(v.path));
-      s.mediaId=mediaId;s.title=String(source.title);s.owner=newOwner;s.memory=memory;s.externalSubtitles=externalSubtitles;
+      s.mediaId=mediaId;s.title=String(source.title);s.sourcePath=String(source.path);s.owner=newOwner;s.memory=memory;s.externalSubtitles=externalSubtitles;
+      s.thumbWanted=undefined;if(s.thumbChild){try{s.thumbChild.kill();}catch{}s.thumbChild=undefined;}s.thumbCache?.clear();
+      if(s.directory)void rm(path.join(s.directory,'thumbs'),{recursive:true,force:true}).catch(()=>{});
       s.ended=false;s.memoryRetired=false;s.lastMemory='';s.started=performance.now();
       s.client.snapshot.phase='starting';
       void this.activity(s,true).catch(()=>this.deps.log('native-independent-priority-not-saved'));
@@ -129,8 +132,10 @@ export class IndependentPlayer{
       if(this.cancelled){void rm(sessionDir,{recursive:true,force:true}).catch(()=>{});throw new Error('独立播放启动已取消');}
       const externalSubtitles=(memory.external_subtitles??[]).map((v:any)=>String(v.path));
       const client=new MpvClient(()=>{if(s)this.publish(s);},()=>{if(s&&this.active===s&&!s.closing)void this.close().catch(error=>this.event(s!,'error',String(error.message)));},args=>{
-        if(!s||this.active!==s||s.closing||args.length!==2||args[0]!=='avhub')return;
+        if(!s||this.active!==s||s.closing||args.length<2||args[0]!=='avhub')return;
         const cmd=String(args[1]);
+        if(cmd==='hover-thumb'&&args.length===3){const sec=Number(args[2]);if(Number.isFinite(sec)&&sec>=0)void this.requestHoverThumb(s,Math.floor(sec)).catch(()=>{});return;}
+        if(args.length!==2)return;
         if(cmd==='screenshot')void this.capture(s).catch(()=>{});
         else if(cmd==='bookmark')void this.bookmark(s).catch(()=>{});
         else if(cmd==='next-bookmark')void this.jumpBookmark(s,1).catch(()=>{});
@@ -146,7 +151,7 @@ export class IndependentPlayer{
         else if(cmd==='next'||cmd==='previous')this.event(s,cmd);
       });
       client.snapshot.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';
-      s={client,mediaId,title:String(source.title),owner,shaderCache,directory:sessionDir,closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles,memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
+      s={client,mediaId,title:String(source.title),sourcePath:String(source.path),owner,shaderCache,directory:sessionDir,thumbCache:new Map(),closing:false,stopped:false,cleanupError:'',failed:false,ended:false,ready:false,timer:setInterval(()=>{if(s&&!s.closing)void this.save(s).catch(()=>{});},3000),persist:Promise.resolve(),memory,externalSubtitles,memoryRetired:false,lastMemory:'',lastAudio:'',saveError:'',revision:0,started:performance.now()};
       this.active=s;
       s.theme??=nativeThemeColors(prefs.values?.appearance);
       const initialTheme=s.theme;
@@ -155,7 +160,7 @@ export class IndependentPlayer{
       s.themeSent=nativeColorsJson(initialTheme);
       await Promise.all([
         this.activity(s,true),
-        writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5),{encoding:'utf8',flag:'wx'}),
+        writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5,prefs.values?.keyboardSeekSeconds??5,prefs.values?.keyboardLongSeekSeconds??10),{encoding:'utf8',flag:'wx'}),
         writeFile(controller,independentControllerForTheme(initialTheme,client.snapshot.seekPolicy),{encoding:'utf8',flag:'wx'}),
       ]);
       if(this.cancelled)throw new Error('独立播放启动已取消');
@@ -247,6 +252,65 @@ export class IndependentPlayer{
   }
   private toast(s:Session,message:string,seconds=2.2,isError=false){
     return s.client.command(['script-message-to','avhub_ui','toast',message,String(seconds),isError?'error':'info']).catch(()=>{});
+  }
+  private async requestHoverThumb(s:Session,sec:number){
+    if(s.closing||s.stopped||!s.directory||!s.sourcePath)return;
+    const cache=s.thumbCache??(s.thumbCache=new Map());
+    const hit=cache.get(sec);
+    if(hit){
+      await s.client.command(['script-message-to','avhub_ui','hover-thumb',String(sec),hit.path,String(hit.w),String(hit.h)]).catch(()=>{});
+      return;
+    }
+    s.thumbWanted=sec;
+    if(s.thumbBusy)return;
+    s.thumbBusy=true;
+    const ffmpeg=path.resolve(path.dirname(this.deps.runtime()),'..',process.platform==='win32'?'ffmpeg.exe':'ffmpeg');
+    const thumbDir=path.join(s.directory,'thumbs');
+    try{
+      await mkdir(thumbDir,{recursive:true});
+      while(s.thumbWanted!==undefined&&!s.closing&&!s.stopped&&this.active===s){
+        const targetSec=s.thumbWanted;
+        s.thumbWanted=undefined;
+        const cached=cache.get(targetSec);
+        if(cached){
+          await s.client.command(['script-message-to','avhub_ui','hover-thumb',String(targetSec),cached.path,String(cached.w),String(cached.h)]).catch(()=>{});
+          continue;
+        }
+        const mediaIdAtStart=s.mediaId;
+        const sourceAtStart=s.sourcePath;
+        if(!sourceAtStart)break;
+        const outPath=path.join(thumbDir,`t_${mediaIdAtStart}_${targetSec}.bgra`);
+        const tmpPath=`${outPath}.tmp`;
+        const w=224;
+        const ok=await new Promise<boolean>(resolve=>{
+          const child=spawn(ffmpeg,['-hide_banner','-loglevel','error','-ss',String(targetSec),'-i',sourceAtStart,'-an','-sn','-dn','-frames:v','1','-vf',`scale=${w}:-2:flags=fast_bilinear`,'-pix_fmt','bgra','-f','rawvideo','-y',tmpPath],{windowsHide:true,stdio:'ignore'});
+          s.thumbChild=child;
+          const timer=setTimeout(()=>{try{child.kill();}catch{}},2500);
+          child.once('error',()=>{clearTimeout(timer);if(s.thumbChild===child)s.thumbChild=undefined;resolve(false);});
+          child.once('exit',code=>{clearTimeout(timer);if(s.thumbChild===child)s.thumbChild=undefined;resolve(code===0);});
+        });
+        if(!ok||s.closing||s.stopped||s.mediaId!==mediaIdAtStart){
+          await unlink(tmpPath).catch(()=>{});
+          continue;
+        }
+        const info=await stat(tmpPath).catch(()=>null);
+        const bytes=info?.size??0;
+        const h=Math.floor(bytes/(w*4));
+        if(h<48||h>400||h*w*4!==bytes){
+          await unlink(tmpPath).catch(()=>{});
+          continue;
+        }
+        await rename(tmpPath,outPath).catch(async()=>{await unlink(tmpPath).catch(()=>{});});
+        if(cache.size>=32){
+          const oldest=cache.keys().next().value;
+          if(oldest!==undefined){const old=cache.get(oldest);cache.delete(oldest);if(old)void unlink(old.path).catch(()=>{});}
+        }
+        cache.set(targetSec,{path:outPath,w,h});
+        await s.client.command(['script-message-to','avhub_ui','hover-thumb',String(targetSec),outPath,String(w),String(h)]).catch(()=>{});
+      }
+    }finally{
+      s.thumbBusy=false;
+    }
   }
   private async syncBookmarks(s:Session){
     if(s.closing||s.stopped)return;
@@ -462,7 +526,7 @@ export class IndependentPlayer{
   close(discard=false):Promise<void>{
     if(this.closing)return this.closing;const s=this.active;if(!s)return Promise.resolve();
     this.closing=(async()=>{
-      s.closing=true;clearInterval(s.timer);clearTimeout(s.publishTimer);
+      s.closing=true;s.thumbWanted=undefined;if(s.thumbChild){try{s.thumbChild.kill();}catch{}s.thumbChild=undefined;}clearInterval(s.timer);clearTimeout(s.publishTimer);
       s.publishTimer=undefined;s.cleanupError='';
       if(s.capture){let timer:ReturnType<typeof setTimeout>|undefined;try{await Promise.race([s.capture.catch(()=>{}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('截图仍在保存，请稍后重试关闭')),5000);})]);}finally{clearTimeout(timer);}}
       // Saving can fail after the user has closed the native window. Confirm

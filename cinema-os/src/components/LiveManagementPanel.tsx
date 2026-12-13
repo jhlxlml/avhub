@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
+import {LiveTagsPanel} from './LiveTagsPanel';
 import {exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,runLiveMediaAction,type LiveDuplicatesReport,type LiveLibraryStats} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
@@ -18,7 +19,7 @@ const opActionLabels:Record<string,string>={rename:'重命名','external-rename'
 const opStateLabels:Record<string,string>={prepared:'操作未完成',completed:'已完成',failed:'未执行或失败',review:'需要核对',undone:'已撤销'};
 
 export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,onBatchScrape,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;onBatchScrape?:(items:Media[])=>void;notify:(msg:string)=>void}){
- const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'stats'|'recycle'|'ops'>('roots');
+ const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'stats'|'tags'|'recycle'|'ops'>('roots');
  const [dupReport,setDupReport]=useState<LiveDuplicatesReport|null>(null);
  const [dupLoading,setDupLoading]=useState(false);
  const [dupTick,setDupTick]=useState(0);
@@ -270,6 +271,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    <Button role="tab" aria-selected={tab==='states'} aria-pressed={tab==='states'} onClick={()=>setTab('states')}>文件状态{stateData.total>0&&<span className="tab-count is-amber" aria-hidden="true">{stateData.total}</span>}</Button>
    <Button role="tab" aria-selected={tab==='duplicates'} aria-pressed={tab==='duplicates'} onClick={()=>setTab('duplicates')}>重复与多版本{dupReport&&dupReport.total_groups>0&&<span className="tab-count" aria-hidden="true">{dupReport.total_groups}</span>}</Button>
    <Button role="tab" aria-selected={tab==='stats'} aria-pressed={tab==='stats'} onClick={()=>setTab('stats')}>片库统计</Button>
+   <Button role="tab" aria-selected={tab==='tags'} aria-pressed={tab==='tags'} onClick={()=>setTab('tags')}>标签管理</Button>
    <Button role="tab" aria-selected={tab==='recycle'} aria-pressed={tab==='recycle'} onClick={()=>setTab('recycle')}>回收记录{recycleData.total>0&&<span className="tab-count" aria-hidden="true">{recycleData.total}</span>}</Button>
    <Button role="tab" aria-selected={tab==='ops'} aria-pressed={tab==='ops'} onClick={()=>setTab('ops')}>操作日志{fileOps.length>0&&<span className="tab-count" aria-hidden="true">{fileOps.length}</span>}</Button>
   </div>
@@ -522,6 +524,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     </div>;
    })()}
   </>}
+
+  {tab==='tags'&&<LiveTagsPanel active={active&&tab==='tags'} revision={revision} onReload={onReload} onExploreQuery={onExploreQuery} notify={notify}/>}
 
   {tab==='ops'&&<>
    <SectionTitle title={`文件操作记录${fileOps.length?` (${fileOps.length})`:''}`}/>

@@ -1,13 +1,15 @@
 /** Allowlisted native input. No native file opening, watch-later writes,
  * arbitrary console, or screenshots outside the AVHub screenshot service. */
-export function independentInput(mouseSeconds:number){
+export function independentInput(mouseSeconds:number,keySeconds=5,longKeySeconds=10){
   if(!Number.isInteger(mouseSeconds)||mouseSeconds<1||mouseSeconds>120)throw new Error('鼠标跳播步长无效');
+  const k=Number.isInteger(keySeconds)&&keySeconds>=1&&keySeconds<=60?keySeconds:5;
+  const lk=Number.isInteger(longKeySeconds)&&longKeySeconds>=5&&longKeySeconds<=120?longKeySeconds:10;
   return `SPACE cycle pause
 k cycle pause
-LEFT script-message-to avhub_ui seek-relative -5
-RIGHT script-message-to avhub_ui seek-relative 5
-j script-message-to avhub_ui seek-relative -10
-l script-message-to avhub_ui seek-relative 10
+LEFT script-message-to avhub_ui seek-relative -${k}
+RIGHT script-message-to avhub_ui seek-relative ${k}
+j script-message-to avhub_ui seek-relative -${lk}
+l script-message-to avhub_ui seek-relative ${lk}
 UP add volume 5
 DOWN add volume -5
 m cycle mute

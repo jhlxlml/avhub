@@ -3,7 +3,7 @@ import math
 import re
 from fastapi import HTTPException
 
-GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled'}
+GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled'}
 
 
 def validate(key, value):
@@ -24,6 +24,10 @@ def validate(key, value):
         valid = isinstance(value,str) and value in ('ask','resume','restart')
     elif key == 'mouseSeekSeconds':
         valid = type(value) is int and 1<=value<=120
+    elif key == 'keyboardSeekSeconds':
+        valid = type(value) is int and 1<=value<=60
+    elif key == 'keyboardLongSeekSeconds':
+        valid = type(value) is int and 5<=value<=120
     elif key == 'librarySort':
         from .media_order import ORDERS
         valid = isinstance(value,str) and value in ORDERS

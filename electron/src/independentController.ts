@@ -14,8 +14,24 @@ local relative_goal,relative_direction=nil,0
 local keyframe_forward=false
 local sparse_keyframes=false
 local seek_policy_labels={exact='精确',fast='快速（关键帧）',smart='智能'}
+local ui = {
+    thumb_bucket=nil,thumb_at=0,thumb=nil,thumb_shown=false,
+    preset_idx=1,
+    presets={
+        {name='原画标准',b=0,c=0,s=0},
+        {name='明亮通透',b=8,c=6,s=8},
+        {name='影院对比',b=-2,c=12,s=10},
+        {name='柔和护眼',b=-6,c=-4,s=-8},
+    },
+}
+local function hide_thumb_overlay()
+    if ui.thumb_shown then
+        pcall(mp.command_native,{'overlay-remove',1})
+        ui.thumb_shown=false
+    end
+end
 mp.register_script_message('seek-policy',function(value) if seek_policy_labels[value] then seek_policy=value;sparse_keyframes=false;relative_goal=nil end end)
-mp.register_event('file-loaded',function() sparse_keyframes=false;relative_goal=nil end)
+mp.register_event('file-loaded',function() sparse_keyframes=false;relative_goal=nil;ui.thumb=nil;ui.thumb_bucket=nil;hide_thumb_overlay() end)
 mp.register_script_message('seek-smart-evidence',function(value) seek_smart=value=='yes' end)
 local controller_ready=false
 local visible,panel,drag,pressed,show_remaining = true,false,nil,nil,false
@@ -30,13 +46,6 @@ local function trace_seek(kind,delta)
 end
 local title = 'AVHub'
 local bookmarks = {}
-local picture_presets = {
-    {name='原画标准',b=0,c=0,s=0},
-    {name='明亮通透',b=8,c=6,s=8},
-    {name='影院对比',b=-2,c=12,s=10},
-    {name='柔和护眼',b=-6,c=-4,s=-8},
-}
-local picture_preset_idx = 1
 local boxes,parts = {},{}
 local pending,last_state,cursor_locked = nil,'',false
 local last_w,last_h,last_visible,last_toast=nil,nil,nil,false
@@ -310,8 +319,25 @@ render=function()
         local thover=contains(tbox)
         round(tbox.x,tbox.y,tbox.w,tbox.h,7,thover and hover_bg or backdrop,thover and 26 or 62)
         mono_text(tbox.x+tbox.w/2,sy-26,durStr,12,thover and accent or white,5)
-        if target and target.id=='timeline' and duration>0 then
+        if target and target.id=='timeline' and duration>0 and not panel then
             local hoverPos=duration*clamp((mx-margin)/(W-margin*2),0,1)
+            local step=math.max(1,math.floor(duration/240))
+            local bucket=math.floor(hoverPos/step)*step
+            local now_t=mp.get_time()
+            if ui.thumb_bucket~=bucket and now_t-ui.thumb_at>=0.12 then
+                ui.thumb_bucket=bucket;ui.thumb_at=now_t
+                mp.commandv('script-message','avhub','hover-thumb',tostring(bucket))
+            end
+            if ui.thumb and math.abs(ui.thumb.bucket-bucket)<=step*4 and H>ui.thumb.h+150 then
+                local tw,th=ui.thumb.w,ui.thumb.h
+                local ox=math.floor(clamp(mx-tw/2,margin,W-margin-tw))
+                local oy=math.floor(sy-72-th)
+                round(ox-3,oy-3,tw+6,th+6,8,backdrop,18)
+                local ok=pcall(mp.command_native,{'overlay-add',1,ox,oy,ui.thumb.path,0,'bgra',tw,th,tw*4})
+                if ok then ui.thumb_shown=true end
+            else
+                hide_thumb_overlay()
+            end
             local tipStr=time(hoverPos)
             local nearTol=math.max(2,duration*0.014)
             local nearNote=nil
@@ -345,7 +371,11 @@ render=function()
                 round(tx-tipW/2,sy-68,tipW,25,8,backdrop,25)
                 mono_text(tx,sy-55.5,tipStr,12,white,5)
             end
+        else
+            hide_thumb_overlay()
         end
+    else
+        hide_thumb_overlay()
     end
     if panel and visible then
         local pw=math.min(274,W-36);local px,py=W-pw-18,math.max(8,H-482)
@@ -377,7 +407,7 @@ render=function()
         round(px+pw-146,py+252,26,26,7,hover_bg,20);round(px+pw-40,py+252,26,26,7,hover_bg,20)
         text(px+pw-133,py+265,'−',13,white,5);text(px+pw-27,py+265,'+',13,white,5)
         text(px+pw-80,py+265,curBright==0 and '标准' or string.format('%+d',curBright),11,accent,5)
-        menu_row('picture-preset',py+282,'画面预设',picture_presets[picture_preset_idx].name)
+        menu_row('picture-preset',py+282,'画面预设',ui.presets[ui.preset_idx].name)
         round(px+16,py+324,pw-32,1,0,muted,205)
         local vp=mp.get_property_native('video-params',{})
         local vcodec=mp.get_property('video-format','')
@@ -575,12 +605,12 @@ local function action(id)
         mp.set_property_number('brightness',nb)
         show_toast(nb==0 and '亮度已还原 · 标准' or string.format('亮度 · %+d',nb),false,1.5)
     elseif id=='bright-reset' then
-        picture_preset_idx=1
+        ui.preset_idx=1
         mp.set_property_number('brightness',0);mp.set_property_number('contrast',0);mp.set_property_number('saturation',0)
         show_toast('画面色彩与亮度已还原',false,1.6)
     elseif id=='picture-preset' then
-        picture_preset_idx=(picture_preset_idx%#picture_presets)+1
-        local p=picture_presets[picture_preset_idx]
+        ui.preset_idx=(ui.preset_idx%#ui.presets)+1
+        local p=ui.presets[ui.preset_idx]
         mp.set_property_number('brightness',p.b);mp.set_property_number('contrast',p.c);mp.set_property_number('saturation',p.s)
         show_toast('画面预设 · '..p.name,false,1.8)
     elseif id=='time-mode' then show_remaining=not show_remaining
@@ -666,7 +696,13 @@ mp.register_script_message('capture',function(status)
     if not capturing then toast_timer=mp.add_timeout(status=='error' and 4 or 2,function() toast=nil;request() end) end
     request()
 end)
-mp.register_event('shutdown',function() if pending then pending:kill() end;if toast_timer then toast_timer:kill() end;if seek_timer then seek_timer:kill() end;overlay:remove() end)
+mp.register_script_message('hover-thumb',function(bucket_s,file_path,w_s,h_s)
+    local b,w,h=tonumber(bucket_s),tonumber(w_s),tonumber(h_s)
+    if not b or not w or not h or type(file_path)~='string' or file_path=='' or w<32 or h<32 or w>480 or h>480 then return end
+    ui.thumb={bucket=b,path=file_path,w=math.floor(w),h=math.floor(h)}
+    request()
+end)
+mp.register_event('shutdown',function() hide_thumb_overlay();if pending then pending:kill() end;if toast_timer then toast_timer:kill() end;if seek_timer then seek_timer:kill() end;overlay:remove() end)
 mp.add_timeout(1.05,request)
 request()
 `;

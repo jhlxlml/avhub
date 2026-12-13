@@ -430,6 +430,24 @@ export async function fetchLiveIncompleteMedia(kind:'unmatched'|'cover'|'overvie
   try{return [adaptLiveMedia(item as Record<string,unknown>)];}catch{return [];}
  });
 }
+export type LiveTagCount={tag:string;count:number};
+export async function fetchLiveLibraryTags(signal:AbortSignal=new AbortController().signal):Promise<LiveTagCount[]>{
+ const raw=object(await readLive('/api/library/tags',signal));
+ return array(raw.items??[]).flatMap(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return [];
+  const o=item as Record<string,unknown>;
+  return typeof o.tag==='string'&&o.tag?[{tag:o.tag,count:number(o.count)}]:[];
+ });
+}
+export async function renameLiveLibraryTag(source:string,target:string){
+ return object(await mutateLive('POST','/api/library/tags/rename',{source,target}));
+}
+export async function deleteLiveLibraryTag(tag:string){
+ return object(await mutateLive('POST','/api/library/tags/delete',{tag}));
+}
+export async function autoTagLiveLibrarySpecs(){
+ return object(await mutateLive('POST','/api/library/tags/auto-specs'));
+}
 export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;number:string;recommended:boolean};
 export type LiveDuplicateGroup={reason:string;label:string;reclaimable_bytes:number;items:LiveDuplicateItem[]};
 export type LiveDuplicatesReport={groups:LiveDuplicateGroup[];total_groups:number;total_items:number;reclaimable_bytes:number};

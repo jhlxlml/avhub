@@ -3079,6 +3079,123 @@ def library_incomplete(kind: Literal['unmatched', 'cover', 'overview', 'actors']
     return {'items': items, 'kind': kind}
 
 
+@app.get('/api/library/tags')
+def library_tags():
+    counts: dict[str, int] = {}
+    with read_connection() as db:
+        for r in db.execute("SELECT tags FROM media WHERE missing=0 AND tags IS NOT NULL AND tags!='' AND tags!='[]'"):
+            try:
+                parsed = json.loads(r['tags'])
+            except Exception:
+                continue
+            if not isinstance(parsed, list):
+                continue
+            for t in parsed:
+                if isinstance(t, str) and t.strip():
+                    key = t.strip()
+                    counts[key] = counts.get(key, 0) + 1
+    items = [{'tag': k, 'count': v} for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))]
+    return {'items': items, 'total': len(items)}
+
+
+class TagRenameInput(BaseModel):
+    source: str = Field(min_length=1, max_length=60)
+    target: str = Field(min_length=1, max_length=60)
+
+
+class TagDeleteInput(BaseModel):
+    tag: str = Field(min_length=1, max_length=60)
+
+
+@app.post('/api/library/tags/rename')
+def rename_library_tag(body: TagRenameInput):
+    src = body.source.strip()
+    dst = body.target.strip()
+    if not src or not dst:
+        raise HTTPException(400, '标签名称不能为空')
+    if src == dst:
+        return {'ok': True, 'updated': 0}
+    updated = 0
+    now = time.time()
+    with connection() as db:
+        rows = db.execute("SELECT id, tags FROM media WHERE tags IS NOT NULL AND tags!='' AND tags!='[]'").fetchall()
+        for r in rows:
+            try:
+                parsed = json.loads(r['tags'])
+            except Exception:
+                continue
+            if not isinstance(parsed, list):
+                continue
+            cleaned = [t.strip() for t in parsed if isinstance(t, str) and t.strip()]
+            if src not in cleaned:
+                continue
+            merged = list(dict.fromkeys(dst if t == src else t for t in cleaned))
+            db.execute('UPDATE media SET tags=?, updated_at=? WHERE id=?', (json.dumps(merged, ensure_ascii=False), now, r['id']))
+            updated += 1
+    return {'ok': True, 'updated': updated}
+
+
+@app.post('/api/library/tags/delete')
+def delete_library_tag(body: TagDeleteInput):
+    target = body.tag.strip()
+    if not target:
+        raise HTTPException(400, '标签名称不能为空')
+    updated = 0
+    now = time.time()
+    with connection() as db:
+        rows = db.execute("SELECT id, tags FROM media WHERE tags IS NOT NULL AND tags!='' AND tags!='[]'").fetchall()
+        for r in rows:
+            try:
+                parsed = json.loads(r['tags'])
+            except Exception:
+                continue
+            if not isinstance(parsed, list):
+                continue
+            cleaned = [t.strip() for t in parsed if isinstance(t, str) and t.strip()]
+            if target not in cleaned:
+                continue
+            remaining = [t for t in cleaned if t != target]
+            db.execute('UPDATE media SET tags=?, updated_at=? WHERE id=?', (json.dumps(remaining, ensure_ascii=False), now, r['id']))
+            updated += 1
+    return {'ok': True, 'updated': updated}
+
+
+@app.post('/api/library/tags/auto-specs')
+def auto_tag_library_specs():
+    zh_re = re.compile(r'(zh|chi|chs|cht|zho|中文|简|繁|汉|國語|国语)', re.IGNORECASE)
+    updated = 0
+    now = time.time()
+    with connection() as db:
+        rows = db.execute('SELECT id, width, height, subtitles, tags FROM media WHERE missing=0').fetchall()
+        for r in rows:
+            try:
+                existing = [t.strip() for t in json.loads(r['tags'] or '[]') if isinstance(t, str) and t.strip()]
+            except Exception:
+                existing = []
+            additions: list[str] = []
+            w, h = int(r['width'] or 0), int(r['height'] or 0)
+            short = min(w, h) if (w > 0 and h > 0) else 0
+            if short >= 4320 and '8K' not in existing:
+                additions.append('8K')
+            elif short >= 2160 and '4K' not in existing:
+                additions.append('4K')
+            if '中文字幕' not in existing:
+                try:
+                    subs = json.loads(r['subtitles'] or '[]')
+                except Exception:
+                    subs = []
+                if isinstance(subs, list) and any(
+                    isinstance(s, dict) and zh_re.search(f"{s.get('language') or ''} {s.get('title') or ''}")
+                    for s in subs
+                ):
+                    additions.append('中文字幕')
+            if additions:
+                merged = list(dict.fromkeys([*existing, *additions]))
+                db.execute('UPDATE media SET tags=?, updated_at=? WHERE id=?', (json.dumps(merged, ensure_ascii=False), now, r['id']))
+                updated += 1
+    return {'ok': True, 'updated': updated}
+
+
 @app.get('/api/library/duplicates')
 def library_duplicates():
     with read_connection() as db:

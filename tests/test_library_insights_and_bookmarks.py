@@ -276,6 +276,34 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         versions = m.list_media_versions(1)['items']
         self.assertEqual([item['id'] for item in versions], [2])
 
+    def test_library_tags_list_rename_merge_delete_and_auto_specs(self):
+        tags = m.library_tags()['items']
+        self.assertEqual({t['tag']: t['count'] for t in tags}, {'动作': 2, '4K': 1})
+
+        # Rename '动作' -> '剧情'
+        res_rename = m.rename_library_tag(m.TagRenameInput(source='动作', target='剧情'))
+        self.assertEqual(res_rename['updated'], 2)
+        self.assertEqual({t['tag']: t['count'] for t in m.library_tags()['items']}, {'剧情': 2, '4K': 1})
+
+        # Merge '4K' into '剧情' (must deduplicate on media 1)
+        res_merge = m.rename_library_tag(m.TagRenameInput(source='4K', target='剧情'))
+        self.assertEqual(res_merge['updated'], 1)
+        self.assertEqual({t['tag']: t['count'] for t in m.library_tags()['items']}, {'剧情': 2})
+
+        # Auto-specs adds '4K' back to media 1 (3840x2160) and '中文字幕' when embedded zh sub exists
+        with m.connection() as db:
+            db.execute("UPDATE media SET subtitles=? WHERE id=2", (json.dumps([{'index': 0, 'language': 'chi', 'title': '简体中文'}]),))
+        res_auto = m.auto_tag_library_specs()
+        self.assertEqual(res_auto['updated'], 2)
+        tag_map = {t['tag']: t['count'] for t in m.library_tags()['items']}
+        self.assertEqual(tag_map['4K'], 1)
+        self.assertEqual(tag_map['中文字幕'], 1)
+
+        # Delete '剧情'
+        res_del = m.delete_library_tag(m.TagDeleteInput(tag='剧情'))
+        self.assertEqual(res_del['updated'], 2)
+        self.assertNotIn('剧情', {t['tag'] for t in m.library_tags()['items']})
+
 
 if __name__ == '__main__':
     unittest.main()
