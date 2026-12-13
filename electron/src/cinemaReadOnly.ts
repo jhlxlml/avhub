@@ -732,6 +732,11 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(template.length)Menu.buildFromTemplate(template).popup({window});
  });
  window.webContents.on('will-navigate',(event,url)=>{if(url!==entry)event.preventDefault();});
+ window.on('app-command',(_event,cmd)=>{
+  if(window.isDestroyed())return;
+  if(cmd==='browser-backward')window.webContents.send('avhub:nav','back');
+  else if(cmd==='browser-forward')window.webContents.send('avhub:nav','forward');
+ });
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
  window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
  void window.loadURL(entry);

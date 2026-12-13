@@ -140,7 +140,7 @@ function App(){
  const {layout:homeLayout,setLayout:setHomeLayout,resetLayout}=useHomeLayout();
  const modules=homeLayout.order,hiddenModules=homeLayout.hidden,query=libraryQueries[lastLibrary]??'';
  const setQuery=(value:string)=>setLibraryQueries(previous=>({...previous,[lastLibrary]:value}));
- const routeHistory=useRef<{route:Route;scroll:number;library:string}[]>([]),scrolls=useRef(new Map<string,number>()),searchInput=useRef<HTMLInputElement>(null),librarySearch=useRef<HTMLInputElement>(null),actorSearch=useRef<HTMLInputElement>(null);
+ const routeHistory=useRef<{route:Route;scroll:number;library:string}[]>([]),routeForward=useRef<{route:Route;scroll:number;library:string}[]>([]),lastSideNavAt=useRef(0),scrolls=useRef(new Map<string,number>()),searchInput=useRef<HTMLInputElement>(null),librarySearch=useRef<HTMLInputElement>(null),actorSearch=useRef<HTMLInputElement>(null);
  const previewItems=useMemo(()=>[...catalog.list()], [catalog,revision]);
  const items=liveMode?live.items:previewItems;
  const playlists=liveMode?live.playlists:previewPlaylists;
@@ -151,8 +151,49 @@ function App(){
  useEffect(()=>{const mode=isLightTheme(theme)?'light':'dark';document.documentElement.dataset.theme=theme;document.documentElement.dataset.colorScheme=mode;document.documentElement.dataset.reduced=String(reduced);void window.cinemaReadOnly?.setTheme?.(mode);},[theme,reduced]);
  useEffect(()=>{const focusSearch=()=>{if(librarySearch.current)librarySearch.current.focus();else if(actorSearch.current)actorSearch.current.focus();else {const scoped=Array.from(document.querySelectorAll<HTMLInputElement>('main input[aria-label="任务搜索"],main input[aria-label="文件搜索"],main input[aria-label="快照搜索"],main input[aria-label="独立目录搜索"]')).find(input=>input.checkVisibility());if(scoped)scoped.focus();else setSearch(true);}};const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();focusSearch();return;}if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();setCollapsed(!collapsed);return;}if(e.altKey&&e.key==='ArrowLeft'&&route.page==='actors'&&actor){e.preventDefault();setActor(null);return;}if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const target=e.target as HTMLElement|null;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable))return;e.preventDefault();focusSearch();return;}if(e.key==='?'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const target=e.target as HTMLElement|null;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable))return;e.preventDefault();setShortcutsOpen(v=>!v);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[route.page,actor,collapsed]);
  useEffect(()=>{setHomeReady(true);},[]);
- const go=(page:string,id?:string)=>{if(page===route.page&&id===route.id)return;scrolls.current.set(`${route.page}:${route.id||''}`,window.scrollY);routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});setRoute({page,id});if(['all','jav','movie','series','anime','documentary','other','favorites','continue','history','recent','unmatched'].includes(page)){setLastLibrary(page);}requestAnimationFrame(()=>window.scrollTo(0,scrolls.current.get(`${page}:${id||''}`)||0));};
- const back=()=>{const prior=routeHistory.current.pop();setRoute(prior?.route||{page:'home'});if(prior)setLastLibrary(prior.library);requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,prior?.scroll||0);const opener=route.id?document.querySelector<HTMLButtonElement>(`[data-media-id="${CSS.escape(route.id)}"] .card-title`):null;if(opener?.checkVisibility())opener.focus({preventScroll:true});}));};
+ const go=(page:string,id?:string)=>{if(page===route.page&&id===route.id)return;scrolls.current.set(`${route.page}:${route.id||''}`,window.scrollY);routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});routeForward.current=[];setRoute({page,id});if(['all','jav','movie','series','anime','documentary','other','favorites','continue','history','recent','unmatched'].includes(page)){setLastLibrary(page);}requestAnimationFrame(()=>window.scrollTo(0,scrolls.current.get(`${page}:${id||''}`)||0));};
+ const back=()=>{const prior=routeHistory.current.pop();if(prior)routeForward.current.push({route,scroll:window.scrollY,library:lastLibrary});setRoute(prior?.route||{page:'home'});if(prior)setLastLibrary(prior.library);requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,prior?.scroll||0);const opener=route.id?document.querySelector<HTMLButtonElement>(`[data-media-id="${CSS.escape(route.id)}"] .card-title`):null;if(opener?.checkVisibility())opener.focus({preventScroll:true});}));};
+ const forward=()=>{const next=routeForward.current.pop();if(!next)return;routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});setRoute(next.route);setLastLibrary(next.library);requestAnimationFrame(()=>window.scrollTo(0,next.scroll||0));};
+ const handleSideNavRef=useRef<(dir:'back'|'forward')=>void>(()=>{});
+ handleSideNavRef.current=(dir:'back'|'forward')=>{
+  const now=Date.now();
+  if(now-lastSideNavAt.current<120)return;
+  lastSideNavAt.current=now;
+  if(document.querySelector('.gallery-lightbox-stage'))return;
+  if(dir==='back'){
+   if(search){setSearch(false);return;}
+   if(shortcutsOpen){setShortcutsOpen(false);return;}
+   if(updateModal){setUpdateModal(null);return;}
+   if(queueDrawerOpen){setQueueDrawerOpen(false);return;}
+   if(bookmarksOpen){setBookmarksOpen(false);return;}
+   if(catalogHubOpen){setCatalogHubOpen(false);return;}
+   if(customize){setCustomize(false);return;}
+   if(randomPickerOpen){setRandomPickerOpen(false);return;}
+   if(recentRecycleOpen){setRecentRecycleOpen(false);return;}
+   if(recycleRecordsOpen){setRecycleRecordsOpen(false);return;}
+   if(mergeActorOpen){setMergeActorOpen(false);return;}
+   if(route.page==='actors'&&actor){setActor(null);return;}
+   if(routeHistory.current.length>0)back();
+   return;
+  }
+  if(routeForward.current.length>0)forward();
+ };
+ useEffect(()=>{
+  const unsub=window.cinemaReadOnly?.onNav?.(dir=>handleSideNavRef.current(dir));
+  const onMouseUp=(e:MouseEvent)=>{
+   if(e.button===3){e.preventDefault();handleSideNavRef.current('back');}
+   else if(e.button===4){e.preventDefault();handleSideNavRef.current('forward');}
+  };
+  const onKeyNav=(e:KeyboardEvent)=>{
+   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+    if(e.key==='ArrowLeft'){e.preventDefault();handleSideNavRef.current('back');}
+    else if(e.key==='ArrowRight'){e.preventDefault();handleSideNavRef.current('forward');}
+   }
+  };
+  window.addEventListener('mouseup',onMouseUp);
+  window.addEventListener('keydown',onKeyNav);
+  return ()=>{unsub?.();window.removeEventListener('mouseup',onMouseUp);window.removeEventListener('keydown',onKeyNav);};
+ },[]);
  const media=route.id?(liveMode?((detailItem?.id===route.id?detailItem:undefined)??live.items.find(item=>item.id===route.id)):catalog.detail(route.id)):undefined;
  const detailMediaId=liveMode&&route.page==='detail'&&route.id?.startsWith('live:media:')?Number(route.id.slice('live:media:'.length)):media?.nativeData?.mediaId;
  useEffect(()=>{
@@ -361,7 +402,7 @@ function App(){
  {liveMode&&renamedUndoBatch.length>0&&<div className="toast" role="status" style={{bottom:toast||recycledNotice.length?'74px':'24px'}}><Check size={17}/>已按规则重命名 {renamedUndoBatch.length} 个文件<Button onClick={async()=>{const batch=[...renamedUndoBatch].reverse();setRenamedUndoBatch([]);let undone=0,failed=0;for(const item of batch){try{await fileOpLive({action:'rename',id:item.id,stem:item.oldStem});undone++;}catch{failed++;}}live.reload();notify(failed?`已撤销 ${undone} 项重命名，${failed} 项失败。`:`已撤销 ${undone} 个文件的重命名。`);}}>撤销本次重命名</Button><Button aria-label="关闭重命名提示" onClick={()=>setRenamedUndoBatch([])}><X size={14}/></Button></div>}
  {liveMode&&recycledNotice.length>0&&<div className="toast" role="status" style={{bottom:toast?'74px':'24px'}}><Trash2 size={17}/>已将 {recycledNotice.length===1?recycledNotice[0].title:`${recycledNotice.length} 个视频`} 移入系统回收站{recycledNotice.length===1&&<Button onClick={async()=>{const rec=recycledNotice[0];try{await fileOpLive({action:'restore-record',id:rec.id});setRecycledNotice([]);live.reload();notify(`已恢复「${rec.title}」。`);}catch(err){notify(err instanceof Error?err.message:'恢复失败');}}}>恢复视频</Button>}<Button onClick={()=>{setRecycledNotice([]);setRecycleRecordsOpen(true);}}>查看回收记录</Button><Button aria-label="关闭回收提示" onClick={()=>setRecycledNotice([])}><X size={14}/></Button></div>}
  {updateModal&&<UpdateModal info={updateModal} onClose={()=>setUpdateModal(null)} onOpenGitHub={()=>{void runLiveAppCommand('project-page').catch(err=>notify(err instanceof Error?err.message:'无法打开项目主页'));setUpdateModal(null);}}/>}
- {shortcutsOpen&&<Modal title="快捷键速查" onClose={()=>setShortcutsOpen(false)}><div className="shortcuts-modal-grid"><section><h3>浏览与详情页</h3><dl className="shortcuts-list"><div><dt>全局搜索与指令</dt><dd><kbd>Ctrl + K</kbd> / <kbd>/</kbd></dd></div><div><dt>老板键（隐身 + 停播 + 最小化）</dt><dd><kbd>Ctrl + Shift + H</kbd></dd></div><div><dt>收起 / 展开侧栏</dt><dd><kbd>Ctrl + B</kbd></dd></div><div><dt>返回上一页</dt><dd><kbd>Alt + ←</kbd></dd></div><div><dt>媒体库键盘浏览</dt><dd><kbd>↑↓←→</kbd> / <kbd>Enter</kbd> / <kbd>Space</kbd></dd></div><div><dt>详情页收藏 / 标为已看</dt><dd><kbd>F</kbd> / <kbd>W</kbd></dd></div><div><dt>详情页片单 / 编辑资料</dt><dd><kbd>P</kbd> / <kbd>E</kbd></dd></div><div><dt>详情页立即播放</dt><dd><kbd>Shift + Enter</kbd></dd></div><div><dt>灯箱切图与缩放</dt><dd><kbd>←</kbd> / <kbd>→</kbd> / <kbd>滚轮</kbd></dd></div><div><dt>打开 / 关闭速查</dt><dd><kbd>?</kbd> / <kbd>Esc</kbd></dd></div></dl></section><section><h3>独立 MPV 播放窗口</h3><dl className="shortcuts-list"><div><dt>播放 / 暂停</dt><dd><kbd>Space</kbd> / <kbd>K</kbd> / <kbd>右键</kbd></dd></div><div><dt>快退 / 快进 5 秒</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd></div><div><dt>快退 / 快进 10 秒</dt><dd><kbd>J</kbd> / <kbd>L</kbd></dd></div><div><dt>音量 / 静音</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>M</kbd></dd></div><div><dt>旋转画面</dt><dd><kbd>R</kbd> / <kbd>Shift + R</kbd></dd></div><div><dt>缩放与原分辨率截图</dt><dd><kbd>Ctrl + 滚轮</kbd> / <kbd>0</kbd> / <kbd>C</kbd></dd></div><div><dt>保存 / 跳转书签</dt><dd><kbd>B</kbd> / <kbd>Shift + B</kbd> / <kbd>Ctrl + B</kbd></dd></div><div><dt>切换内嵌章节 / 回片头</dt><dd><kbd>Alt + ←/→</kbd> / <kbd>Home</kbd></dd></div><div><dt>A-B 片段循环</dt><dd><kbd>Shift + L</kbd></dd></div><div><dt>切换音轨 / 字幕轨</dt><dd><kbd>A</kbd> / <kbd>Shift + V</kbd></dd></div><div><dt>逐帧步进 / 画面镜像</dt><dd><kbd>,</kbd> / <kbd>.</kbd> / <kbd>H</kbd></dd></div><div><dt>播放倍速 / 快捷循环 / 复位</dt><dd><kbd>[</kbd> / <kbd>]</kbd> / <kbd>Shift + S</kbd> / <kbd>Backspace</kbd></dd></div><div><dt>字幕显隐 / 延迟 / 缩放</dt><dd><kbd>V</kbd> / <kbd>Z·X</kbd> / <kbd>G·Shift+G</kbd></dd></div><div><dt>窗口置顶 / 全屏 / 关闭</dt><dd><kbd>T</kbd> / <kbd>F</kbd> / <kbd>Q</kbd></dd></div></dl></section></div></Modal>}
+ {shortcutsOpen&&<Modal title="快捷键速查" onClose={()=>setShortcutsOpen(false)}><div className="shortcuts-modal-grid"><section><h3>浏览与详情页</h3><dl className="shortcuts-list"><div><dt>全局搜索与指令</dt><dd><kbd>Ctrl + K</kbd> / <kbd>/</kbd></dd></div><div><dt>老板键（隐身 + 停播 + 最小化）</dt><dd><kbd>Ctrl + Shift + H</kbd></dd></div><div><dt>收起 / 展开侧栏</dt><dd><kbd>Ctrl + B</kbd></dd></div><div><dt>返回上一页 / 前进下一页</dt><dd><kbd>Alt + ←/→</kbd> / <kbd>鼠标侧键</kbd></dd></div><div><dt>媒体库键盘浏览</dt><dd><kbd>↑↓←→</kbd> / <kbd>Enter</kbd> / <kbd>Space</kbd></dd></div><div><dt>详情页收藏 / 标为已看</dt><dd><kbd>F</kbd> / <kbd>W</kbd></dd></div><div><dt>详情页片单 / 编辑资料</dt><dd><kbd>P</kbd> / <kbd>E</kbd></dd></div><div><dt>详情页立即播放</dt><dd><kbd>Shift + Enter</kbd></dd></div><div><dt>灯箱切图与缩放</dt><dd><kbd>←</kbd> / <kbd>→</kbd> / <kbd>滚轮</kbd></dd></div><div><dt>打开 / 关闭速查</dt><dd><kbd>?</kbd> / <kbd>Esc</kbd></dd></div></dl></section><section><h3>独立 MPV 播放窗口</h3><dl className="shortcuts-list"><div><dt>播放 / 暂停</dt><dd><kbd>Space</kbd> / <kbd>K</kbd> / <kbd>右键</kbd></dd></div><div><dt>快退 / 快进 5 秒</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd></div><div><dt>快退 / 快进 10 秒</dt><dd><kbd>J</kbd> / <kbd>L</kbd></dd></div><div><dt>音量 / 静音</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>M</kbd></dd></div><div><dt>旋转画面</dt><dd><kbd>R</kbd> / <kbd>Shift + R</kbd></dd></div><div><dt>缩放与原分辨率截图</dt><dd><kbd>Ctrl + 滚轮</kbd> / <kbd>0</kbd> / <kbd>C</kbd></dd></div><div><dt>保存 / 跳转书签</dt><dd><kbd>B</kbd> / <kbd>Shift + B</kbd> / <kbd>Ctrl + B</kbd></dd></div><div><dt>切换内嵌章节 / 回片头</dt><dd><kbd>Alt + ←/→</kbd> / <kbd>Home</kbd></dd></div><div><dt>A-B 片段循环</dt><dd><kbd>Shift + L</kbd></dd></div><div><dt>切换音轨 / 字幕轨</dt><dd><kbd>A</kbd> / <kbd>Shift + V</kbd></dd></div><div><dt>鼠标侧键（可在设置切换）</dt><dd><kbd>侧键后退 / 前进</kbd></dd></div><div><dt>逐帧步进 / 画面镜像</dt><dd><kbd>,</kbd> / <kbd>.</kbd> / <kbd>H</kbd></dd></div><div><dt>播放倍速 / 快捷循环 / 复位</dt><dd><kbd>[</kbd> / <kbd>]</kbd> / <kbd>Shift + S</kbd> / <kbd>Backspace</kbd></dd></div><div><dt>字幕显隐 / 延迟 / 缩放</dt><dd><kbd>V</kbd> / <kbd>Z·X</kbd> / <kbd>G·Shift+G</kbd></dd></div><div><dt>窗口置顶 / 全屏 / 关闭</dt><dd><kbd>T</kbd> / <kbd>F</kbd> / <kbd>Q</kbd></dd></div></dl></section></div></Modal>}
  {search&&(()=>{
   const q=searchQ.trim().toLowerCase();
   const mediaResults=(liveMode?(q?liveSearchItems.length?liveSearchItems:items.filter(m=>[m.title,m.mediaType==='jav'?m.number:'',...m.cast.flatMap(a=>[a.name,...a.aliases])].some(s=>matchesTextOrPinyin(s,q))).slice(0,8):liveSearchItems):items.filter(m=>[m.title,m.mediaType==='jav'?m.number:'',...m.cast.flatMap(a=>[a.name,...a.aliases]),...Object.entries(aliasMap).filter(([,id])=>m.cast.some(a=>a.id===id)).map(([alias])=>alias)].some(s=>matchesTextOrPinyin(s,q))).slice(0,8));

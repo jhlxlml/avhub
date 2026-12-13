@@ -215,6 +215,21 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onC
  const stills=Array.from(new Set([...m.gallery,...(jav?m.screenshots:[])])).filter(src=>src&&src!==cover);
  const baseGallery=[...(cover?[{src:cover,label:'完整封面',cover:true}]:[]),...liveGallery,...stills.map((src,index)=>({src,label:'剧照 '+String(index+1).padStart(2,'0'),cover:false}))];
  const galleryImages=scraperGallery.length?[...scraperGallery,...baseGallery.filter(b=>!scraperGallery.some(s=>s.src===b.src))]:baseGallery;
+ useEffect(()=>{
+  if(!image||hidden)return;
+  const step=(dir:'back'|'forward')=>{
+   if(galleryImages.length<=1){if(dir==='back')setImage('');return;}
+   const idx=galleryImages.findIndex(item=>item.src===image);
+   const cur=idx>=0?idx:0;
+   setImage(galleryImages[(cur+(dir==='forward'?1:-1)+galleryImages.length)%galleryImages.length].src);
+  };
+  let lastAt=0;
+  const handle=(dir:'back'|'forward')=>{const now=Date.now();if(now-lastAt<120)return;lastAt=now;step(dir);};
+  const unsub=window.cinemaReadOnly?.onNav?.(handle);
+  const onUp=(e:MouseEvent)=>{if(e.button===3){e.preventDefault();handle('back');}else if(e.button===4){e.preventDefault();handle('forward');}};
+  window.addEventListener('mouseup',onUp);
+  return ()=>{unsub?.();window.removeEventListener('mouseup',onUp);};
+ },[image,hidden,galleryImages]);
  const scrapedCover=live?(scraperGallery.find(i=>i.cover)?.src??scraperGallery[0]?.src??getCachedScraperCover(m.id)):'';
  useEffect(()=>{
   const id=m.nativeData?.mediaId;

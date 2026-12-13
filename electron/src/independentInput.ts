@@ -1,9 +1,19 @@
 /** Allowlisted native input. No native file opening, watch-later writes,
  * arbitrary console, or screenshots outside the AVHub screenshot service. */
-export function independentInput(mouseSeconds:number,keySeconds=5,longKeySeconds=10){
+export type MouseSideAction='seek'|'playlist'|'chapter'|'bookmark'|'speed';
+export function independentInput(mouseSeconds:number,keySeconds=5,longKeySeconds=10,mouseSideAction:MouseSideAction='seek'){
   if(!Number.isInteger(mouseSeconds)||mouseSeconds<1||mouseSeconds>120)throw new Error('鼠标跳播步长无效');
   const k=Number.isInteger(keySeconds)&&keySeconds>=1&&keySeconds<=60?keySeconds:5;
   const lk=Number.isInteger(longKeySeconds)&&longKeySeconds>=5&&longKeySeconds<=120?longKeySeconds:10;
+  const sideMap:Record<MouseSideAction,[string,string]>={
+    seek:[`script-message-to avhub_ui seek-relative -${mouseSeconds}`,`script-message-to avhub_ui seek-relative ${mouseSeconds}`],
+    playlist:['script-message avhub previous','script-message avhub next'],
+    chapter:['script-message avhub prev-chapter','script-message avhub next-chapter'],
+    bookmark:['script-message avhub prev-bookmark','script-message avhub next-bookmark'],
+    speed:['script-message avhub speed-down','script-message avhub speed-up'],
+  };
+  const [sideBack,sideForward]=sideMap[mouseSideAction]??sideMap.seek;
+  const [ctrlBack,ctrlForward]=mouseSideAction==='seek'?sideMap.playlist:sideMap.seek;
   return `SPACE cycle pause
 k cycle pause
 LEFT script-message-to avhub_ui seek-relative -${k}
@@ -37,8 +47,10 @@ Ctrl+s ignore
 C ignore
 PGUP script-message avhub previous
 PGDWN script-message avhub next
-MBTN_BACK script-message-to avhub_ui seek-relative -${mouseSeconds}
-MBTN_FORWARD script-message-to avhub_ui seek-relative ${mouseSeconds}
+MBTN_BACK ${sideBack}
+MBTN_FORWARD ${sideForward}
+Ctrl+MBTN_BACK ${ctrlBack}
+Ctrl+MBTN_FORWARD ${ctrlForward}
 MBTN_LEFT_DBL cycle fullscreen
 MBTN_RIGHT cycle pause
 WHEEL_UP add volume 2

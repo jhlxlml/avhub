@@ -160,7 +160,7 @@ export class IndependentPlayer{
       s.themeSent=nativeColorsJson(initialTheme);
       await Promise.all([
         this.activity(s,true),
-        writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5,prefs.values?.keyboardSeekSeconds??5,prefs.values?.keyboardLongSeekSeconds??10),{encoding:'utf8',flag:'wx'}),
+        writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5,prefs.values?.keyboardSeekSeconds??5,prefs.values?.keyboardLongSeekSeconds??10,prefs.values?.mouseSideAction??'seek'),{encoding:'utf8',flag:'wx'}),
         writeFile(controller,independentControllerForTheme(initialTheme,client.snapshot.seekPolicy),{encoding:'utf8',flag:'wx'}),
       ]);
       if(this.cancelled)throw new Error('独立播放启动已取消');

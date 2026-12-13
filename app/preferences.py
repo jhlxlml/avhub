@@ -3,7 +3,7 @@ import math
 import re
 from fastapi import HTTPException
 
-GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','scanIgnoreDirs','autoScanOnStartup','autoScanIntervalMinutes'}
+GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','mouseSideAction','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','scanIgnoreDirs','autoScanOnStartup','autoScanIntervalMinutes'}
 
 
 def validate(key, value):
@@ -39,6 +39,8 @@ def validate(key, value):
         valid = isinstance(value,str) and value in ('ask','resume','restart')
     elif key == 'mouseSeekSeconds':
         valid = type(value) is int and 1<=value<=120
+    elif key == 'mouseSideAction':
+        valid = isinstance(value,str) and value in ('seek','playlist','chapter','bookmark','speed')
     elif key == 'keyboardSeekSeconds':
         valid = type(value) is int and 1<=value<=60
     elif key == 'keyboardLongSeekSeconds':

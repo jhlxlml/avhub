@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  onPlaybackEvent:(listener:(value:unknown)=>void)=>subscribe('avhub:native-event',listener),
  onPlaybackClosed:(listener:(value:unknown)=>void)=>subscribe('avhub:native-closed',listener),
  onBossHide:(listener:()=>void)=>subscribe('avhub:boss-hide',()=>listener()),
+ onNav:(listener:(direction:'back'|'forward')=>void)=>subscribe('avhub:nav',value=>{if(value==='back'||value==='forward')listener(value);}),
  downloadUpdate:(tag:string,filename:string,sha256?:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'start',tag,filename,...(sha256?{sha256}:{})}),
  cancelUpdateDownload:():Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'cancel'}),
  revealDownloadedUpdate:(filePath:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'reveal',path:filePath}),

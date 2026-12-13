@@ -30,6 +30,7 @@ declare global {
    onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
    onBossHide?:(listener:()=>void)=>()=>void;
+   onNav?:(listener:(direction:'back'|'forward')=>void)=>()=>void;
    downloadUpdate?:(tag:string,filename:string,sha256?:string)=>Promise<unknown>;
    cancelUpdateDownload?:()=>Promise<unknown>;
    revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
