@@ -111,7 +111,7 @@ export function useLiveArtwork(media?:Media,preferOriginal=false):Media|undefine
  },[target,url,preferOriginal]);
  if(!media)return media;
  const loaded=loadedState.target===target?loadedState.src:(target?(getCachedArt(target)||(preferOriginal&&url?getCachedArt(url):'')):'');
- const scraperArt=preferOriginal&&media.dataOrigin==='live'?(scraperState.id===media.id?scraperState.src:(scraperCoverCache.get(media.id)??'')):'';
+ const scraperArt=preferOriginal&&media.dataOrigin==='live'&&!media.nativeData?.hasCustomCover?(scraperState.id===media.id?scraperState.src:(scraperCoverCache.get(media.id)??'')):'';
  const art=scraperArt||loaded;
  if(!art)return media;
  return {...media,poster:art,backdrop:art,landscape:art};

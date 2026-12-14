@@ -470,37 +470,44 @@ function App(){
    else entry.run();
   };
   return <Modal title="搜索与快捷指令" onClose={()=>setSearch(false)} wide>
-   <div className="search large"><Search size={20}/><input ref={searchInput} autoFocus aria-label="全局搜索" placeholder="搜索片名、番号、演员、标签、片单（支持拼音首字母），或输入 > 执行快捷指令…" value={searchQ} onChange={e=>{setSearchQ(e.target.value);setSearchIdx(0);}} onKeyDown={e=>{
-    if(!entries.length)return;
-    if(e.key==='ArrowDown'){e.preventDefault();setSearchIdx(i=>(i+1)%entries.length);}
-    else if(e.key==='ArrowUp'){e.preventDefault();setSearchIdx(i=>(i-1+entries.length)%entries.length);}
-    else if(e.key==='Enter'){
-     e.preventDefault();
-     const picked=entries[clampedIdx];
-     if(picked)runEntry(picked,e.shiftKey);
-    }
-   }}/>{searchQ&&<button type="button" className="search-clear-btn" aria-label="清空全局搜索" onClick={()=>{setSearchQ('');setSearchIdx(0);searchInput.current?.focus();}}><X size={15}/></button>}<kbd>ESC</kbd></div>
-   {!q&&recentSearches.length>0&&<div className="search-history-strip" role="group" aria-label="最近搜索"><span className="muted-inline">最近搜索</span>{recentSearches.map(term=><button key={term} type="button" className="insights-chip" onClick={()=>{setSearchQ(term);setSearchIdx(0);searchInput.current?.focus();}}><span>{term}</span></button>)}<button type="button" className="text-button" onClick={()=>setRecentSearchesRaw('')}>清空</button></div>}
-   <p className="muted search-hint"><span>↑↓ 选择 · Enter 打开/执行 · Shift+Enter 直接播放 · 输入 &gt; 仅看指令</span></p>
-   <div className="search-results">{entries.map((entry,i)=>{
-    if(entry.kind==='media'){
-     const m=entry.media;
-     return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><SearchRowArt media={m} privateImage={privacy&&m.mediaType==='jav'}/><span>{privacy&&m.mediaType==='jav'?'隐私作品':m.mediaType==='jav'?`${m.number} · ${m.title}`:m.title}<small>{[m.year||'',m.provider||'',m.duration?`${m.duration} 分钟`:''].filter(Boolean).join(' · ')}</small></span><ArrowUpRight size={16}/></button>;
-    }
-    if(entry.kind==='actor'){
-     const a=entry.actor;
-     return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><ActorAvatar name={a.name} portrait={a.portrait} alt={a.name} privateImage={privacy&&a.category==='jav'}/><span>{a.name}<small>演员档案{a.aliases.length?` · ${a.aliases.slice(0,2).join(' / ')}`:''}</small></span><Badge>演员</Badge></button>;
-    }
-    if(entry.kind==='playlist'){
-     const p=entry.playlist;
-     return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><ListVideo size={16}/></span><span>{p.name}<small>播放片单 · {p.ids.length} 部作品</small></span><Badge>片单</Badge></button>;
-    }
-    if(entry.kind==='tag'){
-     return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><Search size={16}/></span><span>{entry.tag}<small>按标签筛选片库</small></span><Badge>标签</Badge></button>;
-    }
-    return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><SlidersHorizontal size={16}/></span><span>{entry.label}<small>快捷指令</small></span><Badge>指令</Badge></button>;
-   })}</div>
-   {searchQ&&!entries.length&&<Empty/>}
+   <div className="spotlight-shell">
+    <div className="search large"><Search size={19}/><input ref={searchInput} autoFocus aria-label="全局搜索" placeholder="搜索片名、番号、演员、标签、片单（支持拼音首字母），或输入 > 执行快捷指令…" value={searchQ} onChange={e=>{setSearchQ(e.target.value);setSearchIdx(0);}} onKeyDown={e=>{
+     if(!entries.length)return;
+     if(e.key==='ArrowDown'){e.preventDefault();setSearchIdx(i=>(i+1)%entries.length);}
+     else if(e.key==='ArrowUp'){e.preventDefault();setSearchIdx(i=>(i-1+entries.length)%entries.length);}
+     else if(e.key==='Enter'){
+      e.preventDefault();
+      const picked=entries[clampedIdx];
+      if(picked)runEntry(picked,e.shiftKey);
+     }
+    }}/>{searchQ&&<button type="button" className="search-clear-btn" aria-label="清空全局搜索" onClick={()=>{setSearchQ('');setSearchIdx(0);searchInput.current?.focus();}}><X size={15}/></button>}<kbd>ESC</kbd></div>
+    {!q&&recentSearches.length>0&&<div className="search-history-strip" role="group" aria-label="最近搜索"><span className="muted-inline">最近搜索</span>{recentSearches.map(term=><button key={term} type="button" className="insights-chip" onClick={()=>{setSearchQ(term);setSearchIdx(0);searchInput.current?.focus();}}><span>{term}</span></button>)}<button type="button" className="text-button" onClick={()=>setRecentSearchesRaw('')}>清空</button></div>}
+    <div className="search-results">{entries.map((entry,i)=>{
+     if(entry.kind==='media'){
+      const m=entry.media;
+      return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><SearchRowArt media={m} privateImage={privacy&&m.mediaType==='jav'}/><span>{privacy&&m.mediaType==='jav'?'隐私作品':m.mediaType==='jav'?`${m.number} · ${m.title}`:m.title}<small>{[m.year||'',m.provider||'',m.duration?`${m.duration} 分钟`:''].filter(Boolean).join(' · ')}</small></span><ArrowUpRight size={16}/></button>;
+     }
+     if(entry.kind==='actor'){
+      const a=entry.actor;
+      return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><ActorAvatar name={a.name} portrait={a.portrait} alt={a.name} privateImage={privacy&&a.category==='jav'}/><span>{a.name}<small>演员档案{a.aliases.length?` · ${a.aliases.slice(0,2).join(' / ')}`:''}</small></span><Badge>演员</Badge></button>;
+     }
+     if(entry.kind==='playlist'){
+      const p=entry.playlist;
+      return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><ListVideo size={16}/></span><span>{p.name}<small>播放片单 · {p.ids.length} 部作品</small></span><Badge>片单</Badge></button>;
+     }
+     if(entry.kind==='tag'){
+      return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><Search size={16}/></span><span>{entry.tag}<small>按标签筛选片库</small></span><Badge>标签</Badge></button>;
+     }
+     return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><SlidersHorizontal size={16}/></span><span>{entry.label}<small>快捷指令</small></span><Badge>指令</Badge></button>;
+    })}</div>
+    {searchQ&&!entries.length&&<Empty/>}
+    <div className="spotlight-footer" aria-hidden="true">
+     <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+     <span><kbd>Enter</kbd> 打开</span>
+     <span><kbd>Shift</kbd>+<kbd>Enter</kbd> 直接播放</span>
+     <span><kbd>&gt;</kbd> 快捷指令</span>
+    </div>
+   </div>
   </Modal>;
  })()}
  {scrape&&<Suspense fallback={null}><ScrapeDialog catalog={catalog} target={scrape} onClose={()=>setScrape(null)} onApplied={()=>{setTasks(previous=>previous.map(task=>task.mediaId===scrape.id&&task.state==='需要人工确认'?{...task,state:'完成',progress:100,logs:[...task.logs.slice(-19),'人工确认已应用到预览元数据']}:task));refresh();notify('元数据已应用到预览；人工覆盖已保留。');}} privacy={privacy}/></Suspense>}

@@ -611,7 +611,7 @@ export async function fetchLiveCoverCandidates(mediaId:number,at?:number,signal?
 export async function setLiveCover(mediaId:number,dataUrl:string){return adaptLiveMedia(await mutateLive('PUT',`/api/media/${mediaId}/cover`,{dataUrl}));}
 export async function toUploadableCoverDataUrl(dataUrl:string):Promise<string|null>{
  if(/^data:image\/(jpeg|png);base64,/.test(dataUrl))return dataUrl;
- if(!dataUrl.startsWith('data:image/'))return null;
+ if(!dataUrl.startsWith('data:image/')&&!dataUrl.startsWith('blob:'))return null;
  const img=new Image();
  img.src=dataUrl;
  await img.decode().catch(()=>null);

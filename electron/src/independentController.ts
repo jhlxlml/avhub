@@ -71,7 +71,7 @@ local function apply_theme(value)
     mp.set_property_native('user-data/avhub-ui/theme',{colors=value,revision=theme_revision})
     if request then request() end
 end
-apply_theme(theme_rgb or {accent='#9bbcff',surface='#141416',raised='#202024',hover='#323439',text='#f2f2f4',muted='#c3c3ca',selection='#323439',selectionText='#9bbcff'})
+apply_theme(theme_rgb or {accent='#bfd3b7',surface='#1b2226',raised='#252e33',hover='#313c42',text='#edf1ee',muted='#a7b1ad',selection='#252e33',selectionText='#bfd3b7'})
 local function num(name,default) return mp.get_property_number(name,default or 0) end
 local function flag(name) return mp.get_property_bool(name,false) end
 local function clamp(v,a,b) return math.max(a,math.min(b,v)) end
@@ -324,10 +324,10 @@ render=function()
         local rem=duration>0 and math.max(0,duration-position) or 0
         local durStr=(show_remaining and duration>0) and ('-'..time(rem)) or time(duration)
         local durW=math.max(60,math.floor(#durStr*charW+22))
-        round(margin,sy-38,posW,24,7,backdrop,62);mono_text(margin+posW/2,sy-26,posStr,12,white,5)
+        round(margin,sy-38,posW,24,10,backdrop,48);mono_text(margin+posW/2,sy-26,posStr,12,white,5)
         local tbox=box('time-mode',W-margin-durW,sy-38,durW,24,show_remaining and '剩余时间 · 点击切换总时长' or '总时长 · 点击切换剩余时间')
         local thover=contains(tbox)
-        round(tbox.x,tbox.y,tbox.w,tbox.h,7,thover and hover_bg or backdrop,thover and 26 or 62)
+        round(tbox.x,tbox.y,tbox.w,tbox.h,10,thover and hover_bg or backdrop,thover and 22 or 48)
         mono_text(tbox.x+tbox.w/2,sy-26,durStr,12,thover and accent or white,5)
         if target and target.id=='timeline' and duration>0 and not panel then
             local hoverPos=duration*clamp((mx-margin)/(W-margin*2),0,1)
@@ -342,7 +342,7 @@ render=function()
                 local tw,th=ui.thumb.w,ui.thumb.h
                 local ox=math.floor(clamp(mx-tw/2,margin,W-margin-tw))
                 local oy=math.floor(sy-72-th)
-                round(ox-3,oy-3,tw+6,th+6,8,backdrop,18)
+                round(ox-4,oy-4,tw+8,th+8,12,backdrop,20)
                 local ok=pcall(mp.command_native,{'overlay-add',1,ox,oy,ui.thumb.path,0,'bgra',tw,th,tw*4})
                 if ok then ui.thumb_shown=true end
             else
@@ -435,8 +435,8 @@ render=function()
         round(tx-tw/2,ty,tw,24,8,backdrop,16);text(tx,ty+12,label,11,white,5)
     end
     if toast then
-        local label,used=fit(toast.text,W-72,13);local tw=math.min(W-36,used+34)
-        round((W-tw)/2,66,tw,36,12,backdrop,24)
+        local label,used=fit(toast.text,W-72,13);local tw=math.min(W-36,used+36)
+        round((W-tw)/2,66,tw,36,14,backdrop,20)
         text(W/2,84,label,13,toast.error and 'A5A5F4' or accent,5)
     end
     if ui.info_open and W>=360 and H>=220 then
@@ -451,8 +451,8 @@ render=function()
         local prim=tostring(vp.primaries or '')
         local gam=tostring(vp.gamma or '')
         local hdr=(gam=='pq' or gam=='hlg') and ('HDR · '..string.upper(gam)) or (prim~='' and string.upper(prim) or 'SDR')
-        local bx,by,bw,bh=18,52,math.min(390,W-36),116
-        round(bx,by,bw,bh,10,backdrop,32)
+        local bx,by,bw,bh=18,52,math.min(396,W-36),118
+        round(bx,by,bw,bh,14,backdrop,26)
         text(bx+14,by+18,'原画实时技术参数（按 I 关闭）',12,accent,4)
         mono_text(bx+14,by+42,string.format('画面: %dx%d%s · %s',iw,ih,fps>0 and string.format(' @ %.2ffps',fps) or '',hdr),11,white,4)
         mono_text(bx+14,by+64,string.format('视频: %s · 解码 %s',safe(vcodec,26),hw=='no' and '软件解码' or hw),11,white,4)

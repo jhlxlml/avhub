@@ -33,7 +33,9 @@ function LivePlaylistCoverImg({media,privateImage}:{media:Media;privateImage:boo
 function LivePlaylistCover({items,privacy,count}:{items:readonly Media[];privacy:boolean;count:number}){
  const collage=items.length>=4?items.slice(0,4):[];
  const first=items[0];
- return <div className={`pl-hero-cover ${collage.length?'is-collage':''}`}>{collage.length?<div className="pl-cover-collage">{collage.map(m=><LivePlaylistCoverImg key={m.id} media={m} privateImage={privacy&&m.mediaType==='jav'}/>)}</div>:first?<LivePlaylistCoverImg media={first} privateImage={privacy&&first.mediaType==='jav'}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-scrim" aria-hidden="true"/><span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div>;
+ const resolvedFirst=useLiveArtwork(first);
+ const ambientSrc=first&&!(privacy&&first.mediaType==='jav')?(resolvedFirst?.landscape||resolvedFirst?.poster||resolvedFirst?.backdrop||''):'';
+ return <>{ambientSrc&&<img className="pl-summary-ambient" src={ambientSrc} alt="" aria-hidden="true" decoding="async"/>}<div className={`pl-hero-cover ${collage.length?'is-collage':''}`}>{collage.length?<div className="pl-cover-collage">{collage.map(m=><LivePlaylistCoverImg key={m.id} media={m} privateImage={privacy&&m.mediaType==='jav'}/>)}</div>:first?<LivePlaylistCoverImg media={first} privateImage={privacy&&first.mediaType==='jav'}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-scrim" aria-hidden="true"/><span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div></>;
 }
 function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,draggable,dragging,dragOver,onDragStart,onDragOver,onDrop,onDragEnd,onToggle,onPlay,onOpen,onMoveUp,onMoveDown,onRemove}:{media:Media;index:number;total:number;selecting:boolean;checked:boolean;privateImage:boolean;draggable?:boolean;dragging?:boolean;dragOver?:boolean;onDragStart?:()=>void;onDragOver?:(e:React.DragEvent)=>void;onDrop?:()=>void;onDragEnd?:()=>void;onToggle:()=>void;onPlay:()=>void;onOpen:()=>void;onMoveUp:()=>void;onMoveDown:()=>void;onRemove:()=>void}){
  const resolved=useLiveArtwork(media);
@@ -155,8 +157,8 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
     <section className="pl-videos-panel" aria-label="片单视频">
      <div className="pl-videos-toolbar">
       <div className="pl-toolbar-left">
-       <span className="pl-order-label"><List size={15}/>{query||watchFilter!=='all'?`${filtered.length} 个筛选结果`:'片单顺序'}</span>
-       <div className="tabs" role="group" aria-label="按观看状态筛选片单">
+       {(query||watchFilter!=='all')&&<span className="pl-order-label">{filtered.length} 项</span>}
+       <div className="tabs pl-watch-tabs" role="group" aria-label="按观看状态筛选片单">
         {([['all','全部'],['unwatched','未看'],['watched','已看']] as const).map(([v,lbl])=><Button key={v} aria-pressed={watchFilter===v} onClick={()=>{setWatchFilter(v);setPage(1);setSelection([]);}}>{lbl}</Button>)}
        </div>
        {watchedCount>0&&<Button onClick={()=>{const remain=selected.ids.filter(id=>!watchedMedia.some(w=>w.id===id));update(remain);}}><Trash2 size={14}/>移出已看 ({watchedCount})</Button>}
