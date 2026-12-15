@@ -2242,6 +2242,8 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           format_ext: str = "", watch_status: Literal['all','watched','unwatched'] = 'all',
           rating_filter: Literal['5','4plus','rated','unrated'] | None = None,
           duration_band: Literal['short','medium','long'] | None = None,
+          size_band: Literal['small','medium','large','huge'] | None = None,
+          hdr_only: Literal['yes'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
           has_subtitles: Literal['yes','no'] | None = None,
           has_note: Literal['yes'] | None = None,
@@ -2302,6 +2304,12 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
     if duration_band == 'short': sql += " AND duration>0 AND duration<=1800"
     elif duration_band == 'medium': sql += " AND duration>1800 AND duration<=5400"
     elif duration_band == 'long': sql += " AND duration>5400"
+    if size_band == 'small': sql += " AND size>0 AND size<1073741824"
+    elif size_band == 'medium': sql += " AND size>=1073741824 AND size<4294967296"
+    elif size_band == 'large': sql += " AND size>=4294967296 AND size<10737418240"
+    elif size_band == 'huge': sql += " AND size>=10737418240"
+    if hdr_only == 'yes':
+        sql += " AND (video_color LIKE '%\"hdr\": true%' OR video_color LIKE '%\"hdr\":true%' OR video_color LIKE '%smpte2084%' OR video_color LIKE '%arib-std-b67%')"
     if has_subtitles == 'yes':
         sql += " AND subtitles IS NOT NULL AND subtitles != '' AND subtitles != '[]'"
     elif has_subtitles == 'no':
@@ -2341,7 +2349,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         # For a whole-library search, counting in physical row order avoids
         # random heap lookups through that index. Selective matches then sort a
         # small result set; broad matches retain indexed order and bounded LIMIT.
-        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not exclude_genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not resolution and not has_subtitles and not rating_filter and not has_note
+        search_scan = bool(q) and view == 'all' and root_id is None and media_type is None and metadata_status is None and not genre and not exclude_genre and not actor and not maker and not label and not series and not date_from and not favorite and not unwatched and watch_status == 'all' and not format_ext and not duration_band and not size_band and not hdr_only and not resolution and not has_subtitles and not rating_filter and not has_note
         count_sql = sql.replace('FROM media', 'FROM media NOT INDEXED', 1) if search_scan else sql
         matching_ids = None
         if search_scan:

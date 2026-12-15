@@ -756,6 +756,17 @@ mp.add_forced_key_binding('Ctrl+0','avhub-reset-all',function()
     ui.aspect_idx=1;ui.preset_idx=1
     show_toast('画面缩放/旋转/镜像/比例/色彩已全部还原',false,2.0)
 end)
+for _,item in ipairs({
+    {'1','contrast',-5,'对比度'},{'2','contrast',5,'对比度'},
+    {'3','brightness',-5,'亮度'},{'4','brightness',5,'亮度'},
+    {'5','saturation',-5,'饱和度'},{'6','saturation',5,'饱和度'}
+}) do
+    mp.add_forced_key_binding(item[1],'avhub-eq-'..item[2]..(item[3]<0 and '-down' or '-up'),function()
+        local v=math.floor(clamp(num(item[2],0)+item[3],-50,50)+0.5)
+        mp.set_property_number(item[2],v)
+        show_toast(v==0 and (item[4]..'已还原 · 0') or string.format('%s %+d（无损渲染）',item[4],v),false,1.5)
+    end,{repeatable=true})
+end
 mp.add_forced_key_binding('i','avhub-info-osd',function() ui.info_open=not ui.info_open;request() end)
 mp.add_forced_key_binding('Ctrl+t','avhub-sleep-timer',function()
     local modes={{label='15 分钟后关闭',sec=900},{label='30 分钟后关闭',sec=1800},{label='60 分钟后关闭',sec=3600},{label='播完本片后关闭',eof=true},{label='已关闭睡眠定时',off=true}}
