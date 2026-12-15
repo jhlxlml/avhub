@@ -458,6 +458,66 @@ render=function()
         mono_text(bx+14,by+64,string.format('视频: %s · 解码 %s',safe(vcodec,26),hw=='no' and '软件解码' or hw),11,white,4)
         mono_text(bx+14,by+86,string.format('音频: %s%s · 倍速 %g× · 音量 %d%%',acodec~='' and string.upper(acodec) or '无',ch>0 and string.format(' %dch',ch) or '',num('speed',1),math.floor(num('volume',100)+0.5)),11,white,4)
     end
+    if ui.marks_open and W>=360 and H>=220 then
+        local merged={}
+        for _,bm in ipairs(bookmarks) do
+            merged[#merged+1]={pos=bm.pos,kind='bm',label=(bm.label~='' and bm.label or '精彩书签')}
+        end
+        local chs=mp.get_property_native('chapter-list',{})
+        if type(chs)=='table' then
+            for idx,ch in ipairs(chs) do
+                local ct=type(ch)=='table' and tonumber(ch.time) or nil
+                if ct and ct>=0 then
+                    local ttl=type(ch.title)=='string' and ch.title~='' and ch.title or ('章节 '..idx)
+                    merged[#merged+1]={pos=ct,kind='ch',label=safe(ttl,40)}
+                end
+            end
+        end
+        table.sort(merged,function(a,b) return a.pos<b.pos end)
+        ui.marks_items=merged
+        local perPage=math.max(4,math.min(10,math.floor((H-220)/30)))
+        local totalPages=math.max(1,math.ceil(#merged/perPage))
+        ui.marks_page=clamp(ui.marks_page or 1,1,totalPages)
+        local startIdx=(ui.marks_page-1)*perPage+1
+        local endIdx=math.min(#merged,startIdx+perPage-1)
+        local rowCount=math.max(1,endIdx-startIdx+1)
+        local mw=math.min(340,W-36)
+        local mh=44+rowCount*30+(totalPages>1 and 34 or 10)
+        local mx0,my0=18,ui.info_open and 180 or 52
+        if my0+mh>H-110 then my0=math.max(52,H-110-mh) end
+        box('marks-panel',mx0,my0,mw,mh,'章节与书签')
+        round(mx0,my0,mw,mh,14,panel_bg,12)
+        text(mx0+14,my0+22,string.format('章节与书签（%d）· Shift+M',#merged),12,accent,4)
+        box('marks-close',mx0+mw-34,my0+8,26,26,'关闭列表')
+        text(mx0+mw-21,my0+21,'×',14,muted,5)
+        if #merged==0 then
+            text(mx0+14,my0+56,'暂无章节或书签（按 B 键保存当前时间点）',11.5,muted,4)
+        else
+            local curT=num('time-pos',0)
+            local activeIdx=0
+            for idx,item in ipairs(merged) do if item.pos<=curT+0.5 then activeIdx=idx end end
+            for i=startIdx,endIdx do
+                local item=merged[i]
+                local ry=my0+40+(i-startIdx)*30
+                local isAct=i==activeIdx
+                box('mark:'..i,mx0+8,ry,mw-16,28,'点击跳转 · '..time(item.pos))
+                if isAct then round(mx0+8,ry,mw-16,26,8,hover_bg,18) end
+                local prefix=item.kind=='bm' and '★ ' or '· '
+                mono_text(mx0+16,ry+13,time(item.pos),11,isAct and accent or muted,4)
+                text(mx0+78,ry+13,fit(prefix..item.label,mw-92,12),12,isAct and white or (item.kind=='bm' and accent or white),4)
+            end
+            if totalPages>1 then
+                local py=my0+42+rowCount*30
+                box('marks-prev',mx0+12,py,56,24,'上一页')
+                round(mx0+12,py,56,24,7,hover_bg,22)
+                text(mx0+40,py+12,'上一页',11,ui.marks_page>1 and white or muted,5)
+                text(mx0+mw/2,py+12,string.format('%d / %d',ui.marks_page,totalPages),11,muted,5)
+                box('marks-next',mx0+mw-68,py,56,24,'下一页')
+                round(mx0+mw-68,py,56,24,7,hover_bg,22)
+                text(mx0+mw-40,py+12,'下一页',11,ui.marks_page<totalPages and white or muted,5)
+            end
+        end
+    end
     local data=table.concat(parts,'\n')
     if overlay.data~=data or last_w~=W or last_h~=H then overlay.res_x=W;overlay.res_y=H;overlay.data=data;overlay:update() end
     last_w,last_h,last_visible,last_toast=W,H,not not visible,toast~=nil
@@ -644,6 +704,16 @@ local function action(id)
         mp.set_property_number('brightness',p.b);mp.set_property_number('contrast',p.c);mp.set_property_number('saturation',p.s)
         show_toast('画面预设 · '..p.name,false,1.8)
     elseif id=='time-mode' then show_remaining=not show_remaining
+    elseif id=='marks-close' then ui.marks_open=false
+    elseif id=='marks-prev' then ui.marks_page=math.max(1,(ui.marks_page or 1)-1)
+    elseif id=='marks-next' then ui.marks_page=(ui.marks_page or 1)+1
+    elseif id:sub(1,5)=='mark:' then
+        local idx=tonumber(id:sub(6))
+        local item=idx and ui.marks_items and ui.marks_items[idx] or nil
+        if item then
+            seek_to(item.pos)
+            show_toast(string.format('跳转 · %s · %s',time(item.pos),item.label),false,1.8)
+        end
     end
     request()
 end
@@ -671,6 +741,7 @@ mp.add_forced_key_binding('MBTN_LEFT','pointer',function(e)
         if b and b.id=='title' then if not flag('fullscreen') then mp.commandv('begin-vo-dragging') end;pressed=nil
         elseif b and (b.id=='timeline' or b.id=='volume') then drag={id=b.id,x=b.x,w=b.w,target=0};update_drag()
         elseif panel and (not b or b.id=='picture') then panel=false;pressed=nil
+        elseif ui.marks_open and (not b or b.id=='picture') then ui.marks_open=false;pressed=nil
         elseif not b and num('video-zoom',0)>1e-4 then drag={id='pan',sx=mx,sy=my,panX=num('video-pan-x',0),panY=num('video-pan-y',0),moved=false} end
     end
     if e.event=='up' or e.event=='press' then
@@ -685,7 +756,7 @@ mp.add_forced_key_binding('MBTN_LEFT_DBL','double',function()
     if b and b.id=='title' then mp.commandv('cycle','window-maximized')
     elseif not b then mp.commandv('cycle','fullscreen') end
 end)
-mp.add_forced_key_binding('ESC','escape',function() if panel then panel=false else mp.set_property_bool('fullscreen',false) end;request() end)
+mp.add_forced_key_binding('ESC','escape',function() if panel then panel=false elseif ui.marks_open then ui.marks_open=false else mp.set_property_bool('fullscreen',false) end;request() end)
 mp.add_forced_key_binding('v','avhub-sub-vis',function()
     local vis=not flag('sub-visibility')
     mp.set_property_bool('sub-visibility',vis)
@@ -768,6 +839,7 @@ for _,item in ipairs({
     end,{repeatable=true})
 end
 mp.add_forced_key_binding('i','avhub-info-osd',function() ui.info_open=not ui.info_open;request() end)
+mp.add_forced_key_binding('M','avhub-marks-osd',function() ui.marks_open=not ui.marks_open;ui.marks_page=1;request() end)
 mp.add_forced_key_binding('Ctrl+t','avhub-sleep-timer',function()
     local modes={{label='15 分钟后关闭',sec=900},{label='30 分钟后关闭',sec=1800},{label='60 分钟后关闭',sec=3600},{label='播完本片后关闭',eof=true},{label='已关闭睡眠定时',off=true}}
     if ui.sleep_timer then ui.sleep_timer:kill();ui.sleep_timer=nil end

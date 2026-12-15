@@ -2001,3 +2001,9 @@ html[data-color-scheme=light] .pl-summary-ambient {
   font-size: 12.5px;
   color: var(--muted);
 }
+
+/* Pinned smart view icon state */
+.smart-preset-del.is-pinned {
+  color: var(--accent);
+  opacity: 1;
+}

@@ -264,6 +264,13 @@ class ScanJobsTests(unittest.TestCase):
             db.execute("UPDATE media SET video_color=? WHERE id=?",('{"hdr": true, "transfer": "smpte2084"}',mid))
         hdr_after=m.media(hdr_only='yes',page=1,page_size=10)
         self.assertEqual(hdr_after['total'],1)
+        rel_empty=m.list_related_media(mid,limit=8)
+        self.assertEqual(rel_empty['items'],[])
+        with m.connection() as db:
+            db.execute("INSERT INTO media(path,root_id,name,title,kind,ext,size,modified,duration,width,height,created_at,updated_at,missing) VALUES(?,1,'sibling.mp4','sibling','video','.mp4',100,1,60,1920,1080,2,2,0)",(str(self.source/'sibling.mp4'),))
+        rel_sibling=m.list_related_media(mid,limit=8)
+        self.assertEqual(len(rel_sibling['items']),1)
+        self.assertEqual(rel_sibling['items'][0]['name'],'sibling.mp4')
         csv_with_note=m.export_library_csv().body.decode('utf-8-sig')
         self.assertIn('观影笔记',csv_with_note)
         self.assertIn('经典名场面备忘',csv_with_note)

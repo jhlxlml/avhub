@@ -2749,7 +2749,7 @@ def list_media_versions(media_id: int):
 @app.get('/api/media/{media_id}/related')
 def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24)):
     with read_connection() as db:
-        current = db.execute('SELECT id, series_id, tags FROM media WHERE id=?', (media_id,)).fetchone()
+        current = db.execute('SELECT id, series_id, tags, path FROM media WHERE id=?', (media_id,)).fetchone()
         if not current:
             raise HTTPException(404, '视频不存在')
         meta_row = db.execute('SELECT maker, label FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
@@ -2790,6 +2790,15 @@ def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24
                 [media_id, *tags],
             ):
                 scores[r[0]] = scores.get(r[0], 0) + 6 * int(r[1])
+        if len(scores) < limit and current['path']:
+            parent_dir = str(Path(current['path']).parent)
+            if parent_dir:
+                clause, folder_args = directory_clause(directory_prefix(parent_dir), False)
+                for r in db.execute(
+                    f'SELECT id FROM media WHERE missing=0 AND id!=? AND {clause} ORDER BY created_at DESC, id DESC LIMIT 24',
+                    [media_id, *folder_args],
+                ):
+                    scores[r[0]] = scores.get(r[0], 0) + 3
         if not scores:
             return {'items': []}
         ranked_ids = [mid for mid, _ in sorted(scores.items(), key=lambda kv: (-kv[1], -kv[0]))[:limit]]
