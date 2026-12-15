@@ -13,7 +13,7 @@ type ScraperEngineInstance={
 };
 
 const ALLOWED_HOSTS=[
- 'api.themoviedb.org','api.dmm.com','www.javbus.com','javdb.com','www.avbase.net',
+ 'api.themoviedb.org','api.dmm.com','www.javbus.com','javbus.com','javdb.com','www.javdb.com','www.avbase.net',
  'www.mgstage.com','adult.contents.fc2.com','translate.googleapis.com','image.tmdb.org',
  'pics.dmm.co.jp','cc3001.dmm.co.jp','sampleimg.dmm.co.jp','c0.jdbstatic.com',
  'pics.javbus.com','image.mgstage.com','contents-thumbnail2.fc2.com','contents-thumbnail.fc2.com',
@@ -131,6 +131,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     const mirrorHosts=[mirrors?.javdb,mirrors?.javbus].filter((h):h is string=>typeof h==='string'&&h.length>0);
     callback({cancel:url.protocol!=='https:'||url.port!==''||!(ALLOWED_HOSTS.includes(url.hostname)||url.hostname.endsWith('.airav.io')||url.hostname.endsWith('.airav.wiki')||isJavImageHost(url.hostname)||mirrorHosts.includes(url.hostname))});
    });
+   const sentCookieNamesByReq=new Map<number,string>();
    networkSession.webRequest.onBeforeSendHeaders((details,callback)=>{
     const headers={...details.requestHeaders};
     if(!authWindow||authWindow.isDestroyed()||details.webContentsId!==authWindow.webContents.id){
@@ -138,10 +139,51 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
      const mirrors=engine?.snapshot().preferences?.mirrors;
      const javdbHost=mirrors?.javdb||'javdb.com';
      const javbusHost=mirrors?.javbus||'www.javbus.com';
-     if(host===javdbHost&&saved.javdbCookie)headers.Cookie=saved.javdbCookie;
-     else if(host===javbusHost&&saved.javbusCookie)headers.Cookie=saved.javbusCookie;
+     const acceptVal=String(headers.Accept||headers.accept||'');
+     if(acceptVal.includes('text/html')){
+      delete headers['sec-fetch-mode'];delete headers['Sec-Fetch-Mode'];
+      delete headers['sec-fetch-dest'];delete headers['Sec-Fetch-Dest'];
+      delete headers['sec-fetch-site'];delete headers['Sec-Fetch-Site'];
+      headers['Sec-Fetch-Mode']='navigate';
+      headers['Sec-Fetch-Dest']='document';
+      headers['Sec-Fetch-Site']='same-origin';
+      headers['Sec-Fetch-User']='?1';
+      headers['Upgrade-Insecure-Requests']='1';
+     }
+     const manual=(host===javdbHost||host.endsWith('.javdb.com'))?(saved.javdbCookie||''):(host===javbusHost||host.endsWith('javbus.com'))?(saved.javbusCookie||''):'';
+     void Promise.all([
+      networkSession.cookies.get({url:details.url}).catch(()=>[]),
+      host.endsWith('javbus.com')?networkSession.cookies.get({domain:'javbus.com'}).catch(()=>[]):Promise.resolve([]),
+     ]).then(([byUrl,byDom])=>{
+      const merged=new Map<string,string>();
+      const existing=typeof headers.Cookie==='string'?headers.Cookie:typeof headers.cookie==='string'?headers.cookie:'';
+      for(const src of [manual,existing]){
+       for(const part of src.split(';')){const idx=part.indexOf('=');if(idx>0)merged.set(part.slice(0,idx).trim(),part.slice(idx+1).trim());}
+      }
+      for(const c of [...byDom,...byUrl])merged.set(c.name,c.value);
+      if(merged.size){
+       headers.Cookie=[...merged.entries()].map(([k,v])=>`${k}=${v}`).join('; ');
+       delete headers.cookie;
+      }
+      sentCookieNamesByReq.set(details.id,[...merged.keys()].join(',')||'none');
+      if(sentCookieNamesByReq.size>200){const first=sentCookieNamesByReq.keys().next().value;if(first!==undefined)sentCookieNamesByReq.delete(first);}
+      callback({requestHeaders:headers});
+     }).catch(()=>callback({requestHeaders:headers}));
+     return;
     }
     callback({requestHeaders:headers});
+   });
+   networkSession.webRequest.onHeadersReceived((details,callback)=>{
+    const names=sentCookieNamesByReq.get(details.id);
+    if(names!==undefined){
+     sentCookieNamesByReq.delete(details.id);
+     const responseHeaders={...(details.responseHeaders||{})};
+     responseHeaders['x-avhub-cookies']=[names];
+     responseHeaders['x-avhub-final-url']=[details.url];
+     callback({responseHeaders});
+     return;
+    }
+    callback({responseHeaders:details.responseHeaders});
    });
    const applyNetwork=async(config:NetworkConfig)=>{
     networkSession.setUserAgent(config.userAgent||defaultUserAgent);
@@ -239,6 +281,7 @@ export function attachCinemaScraper(root:string,window:BrowserWindow,entry:strin
     });
     authWindow=win;
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    win.webContents.on('did-navigate',(_e,navUrl)=>{if(!win.isDestroyed())win.setTitle(`${target.toUpperCase()} 站点登录与验证 — ${navUrl}`);});
     win.on('closed',()=>{if(authWindow===win)authWindow=null;});
     void win.loadURL(targetUrl);
     return snapshot();

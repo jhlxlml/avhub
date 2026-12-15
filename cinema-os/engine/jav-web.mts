@@ -41,9 +41,10 @@ export const javImageHosts=['c0.jdbstatic.com','pics.javbus.com','www.javbus.com
 export const isJavImageHost=(hostname:string)=>javImageHosts.includes(hostname)||/^storage\d{5,6}\.contents\.fc2\.com$/.test(hostname);
 
 async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport,opts?:JavWebOptions){
- const headers:Record<string,string>={Accept:'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8','accept-language':id==='mgstage'||id==='avbase'?'ja-JP,ja;q=0.9,en;q=0.8':'zh-TW,zh;q=0.9,en;q=0.8'};
+ const headers:Record<string,string>={Accept:'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8','accept-language':id==='mgstage'||id==='avbase'?'ja-JP,ja;q=0.9,en;q=0.8':id==='javbus'?'zh-CN,zh;q=0.9,zh-TW;q=0.8,en;q=0.7':'zh-TW,zh;q=0.9,en;q=0.8'};
+ if(id==='javbus'||id==='javdb')headers.Referer=`${url.origin}/`;
  if(opts?.cookie&&opts.cookie.trim()){headers.Cookie=opts.cookie.trim();headers.Referer=`${url.origin}/`;}
- const response=await request(url,{method:'GET',headers,signal},4*1024*1024);
+ const response=await request(url,{method:'GET',redirect:'follow',headers,signal},4*1024*1024);
  if(response.status===429)throw new Error('来源限流，请稍后手动重试');
  if(response.status>=300&&response.status<400)throw new Error('来源要求跳转或验证，当前不自动跟随；请检查来源访问权限');
  if(response.status===401||response.status===403)throw new Error('来源拒绝访问，可能需要登录、验证或存在地区限制');
@@ -55,7 +56,13 @@ async function page(id:WebProvider,url:URL,signal:AbortSignal,request:Transport,
  if(id==='mgstage'&&/年齢確認|年齢認証|Age Verification/i.test($('title').text()))throw new Error('MGStage 要求年龄验证，尚未取得作品资料');
  if(id==='javbus'){
   const classification=classifyJavbusPage(html);
-  if(classification==='verification_required'||classification==='login_wall')throw new Error('JavBus 要求年龄、地区验证或登录，未获取影片资料');
+  if(classification==='verification_required'||classification==='login_wall'){
+   const pageTitle=normalizeText($('title').text()).slice(0,48);
+   const cookieNames=response.headers.get('x-avhub-cookies')||'';
+   const finalUrl=response.headers.get('x-avhub-final-url')||'';
+   const diag=[pageTitle?`页面：${pageTitle}`:'',cookieNames?`Cookies：${cookieNames}`:'',finalUrl?`URL：${finalUrl}`:''].filter(Boolean).join(' · ');
+   throw new Error(`JavBus 要求年龄、地区验证或登录，未获取影片资料${diag?`（${diag}）`:''}`);
+  }
  }else if(id==='javdb'&&(html.includes('Due to copyright restrictions')||html.includes('banned your access')))throw new Error('JavDB 限制当前地区或 IP 访问');
  return $;
 }
@@ -76,6 +83,18 @@ export async function searchJavWeb(id:WebProvider,query:string,signal:AbortSigna
   const candidate:Candidate={id:randomUUID(),provider:'fc2',externalId:`article/${digits}/`,mediaType:'jav',identity:`fc2:${digits}`,fields:{},assets:[],hydrated:false,raw:{query},numberCheck:compareCandidateNumber(query,query)};
   const url=detailURL(id,`/${candidate.externalId}`,baseOrigin),$=await page(id,url,signal,request,opts);if(!$||isFc2NotFoundPage($))return [];
   return [fc2Candidate(candidate,$)];
+ }
+ if(id==='javbus'&&/^[A-Za-z0-9][A-Za-z0-9_-]{2,40}$/.test(query.trim())){
+  const code=query.trim().toUpperCase();
+  const directUrl=detailURL(id,`/${code}`,baseOrigin);
+  const $direct=await page(id,directUrl,signal,request,opts);
+  if($direct){
+   const parsed=parseJavbusDetail($direct,directUrl.href);
+   if(parsed&&parsed.number){
+    const externalId=directUrl.pathname.slice(1);
+    return [{id:randomUUID(),provider:id,externalId,mediaType:'jav' as const,identity:`${id}:${externalId}`,fields:{title:parsed.title||parsed.number,number:parsed.number,sourceURL:directUrl.href},assets:[],hydrated:false,numberCheck:compareCandidateNumber(query,parsed.number),raw:{searchURL:directUrl.href,detailURL:directUrl.href,title:parsed.title||parsed.number,number:parsed.number}}];
+   }
+  }
  }
  const url=new URL(id==='mgstage'?'/search/cSearch.php':id==='javbus'?`/search/${encodeURIComponent(query)}`:id==='avbase'?'/works':'/search',baseOrigin);if(id!=='javbus')url.searchParams.set(id==='mgstage'?'search_word':'q',query);
  const $=await page(id,url,signal,request,opts);if(!$)return [];
@@ -107,6 +126,14 @@ export async function searchJavWeb(id:WebProvider,query:string,signal:AbortSigna
  const selector=id==='javbus'?'a.movie-box':'.movie-list a.box';
  const cards=$(selector).toArray();
  if(!cards.length){
+  if(id==='javbus'){
+   const direct=parseJavbusDetail($,url.href);
+   if(direct&&direct.number){
+    const detail=detailURL(id,`/${direct.number}`,baseOrigin);
+    const externalId=detail.pathname.slice(1);
+    return [{id:randomUUID(),provider:id,externalId,mediaType:'jav' as const,identity:`${id}:${externalId}`,fields:{title:direct.title||direct.number,number:direct.number,sourceURL:detail.href},assets:[],hydrated:false,numberCheck:compareCandidateNumber(query,direct.number),raw:{searchURL:url.href,detailURL:detail.href,title:direct.title||direct.number,number:direct.number}}];
+   }
+  }
   if($('.no-results,.empty-message').length||/沒有找到|没有找到|No results found/i.test($('.movie-list,#waterfall,.section-container').text()))return [];
   throw new Error('未识别到来源结果结构；可能需要登录、页面已变化或当前没有可解析的结果，未自动认定无匹配');
  }

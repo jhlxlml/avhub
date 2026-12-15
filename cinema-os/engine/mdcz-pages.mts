@@ -187,17 +187,17 @@ const JAVBUS_GENERIC_VERIFICATION_PATTERNS = [
   /(?:verification|verify|question|quiz)[\s\S]{0,80}(?:region|country|area)/iu,
 ];
 
-const JAVBUS_CONTENT_PATTERNS = [/class=["'][^"']*\bmovie-box\b/iu, /id=["']waterfall["']/iu];
+const JAVBUS_CONTENT_PATTERNS = [/class=["'][^"']*\bmovie-box\b/iu, /id=["']waterfall["']/iu, /class=["'][^"']*\bbigImage\b/iu];
 
 const JAVBUS_LOGIN_PATTERNS = [/\blog[ _-]?in\b/iu, /\bsign[ _-]?in\b/iu, /登入/iu, /登录/iu];
 
 export const classifyJavbusPage = (html: string): JavbusPageClassification => {
-  if (JAVBUS_VERIFICATION_PATTERNS.some((pattern) => pattern.test(html))) {
-    return "verification_required";
-  }
-
   if (JAVBUS_CONTENT_PATTERNS.some((pattern) => pattern.test(html))) {
     return "content";
+  }
+
+  if (JAVBUS_VERIFICATION_PATTERNS.some((pattern) => pattern.test(html))) {
+    return "verification_required";
   }
 
   if (JAVBUS_GENERIC_VERIFICATION_PATTERNS.some((pattern) => pattern.test(html))) {

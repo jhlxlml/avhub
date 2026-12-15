@@ -15,6 +15,7 @@ export const createTransport=(fetcher:(url:URL,options:RequestInit)=>Promise<Res
   if(timeoutSignal.aborted)throw new Error('请求超时（20s）；请检查网络和代理配置');
   const cause=error&&typeof error==='object'&&'cause' in error?(error as {cause?:unknown}).cause:null;
   const rawMsg=[error instanceof Error?error.message:String(error||''),cause instanceof Error?cause.message:String(cause||'')].filter(Boolean).join(' / ');
+  if(/Redirect was cancelled/i.test(rawMsg))throw new Error('来源触发了重定向跳转，请检查镜像域名或来源验证状态');
   const code=/ERR_[A-Z0-9_]+/.exec(rawMsg)?.[0]||rawMsg.slice(0,80);
   throw new Error(code?`无法连接来源（${code}）；请检查网络和代理配置`:'无法连接来源；请检查网络和代理配置');
  }
