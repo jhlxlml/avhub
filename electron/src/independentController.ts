@@ -31,7 +31,7 @@ local function hide_thumb_overlay()
     end
 end
 mp.register_script_message('seek-policy',function(value) if seek_policy_labels[value] then seek_policy=value;sparse_keyframes=false;relative_goal=nil end end)
-mp.register_event('file-loaded',function() sparse_keyframes=false;relative_goal=nil;ui.thumb=nil;ui.thumb_bucket=nil;hide_thumb_overlay() end)
+mp.register_event('file-loaded',function() sparse_keyframes=false;relative_goal=nil;ui.thumb=nil;ui.thumb_bucket=nil;ui.clip_start=nil;hide_thumb_overlay() end)
 mp.register_script_message('seek-smart-evidence',function(value) seek_smart=value=='yes' end)
 local controller_ready=false
 local visible,panel,drag,pressed,show_remaining = true,false,nil,nil,false
@@ -756,7 +756,7 @@ mp.add_forced_key_binding('MBTN_LEFT_DBL','double',function()
     if b and b.id=='title' then mp.commandv('cycle','window-maximized')
     elseif not b then mp.commandv('cycle','fullscreen') end
 end)
-mp.add_forced_key_binding('ESC','escape',function() if panel then panel=false elseif ui.marks_open then ui.marks_open=false else mp.set_property_bool('fullscreen',false) end;request() end)
+mp.add_forced_key_binding('ESC','escape',function() if panel then panel=false elseif ui.marks_open then ui.marks_open=false elseif ui.clip_start then ui.clip_start=nil;show_toast('已取消高光区间标记',false,1.5) else mp.set_property_bool('fullscreen',false) end;request() end)
 mp.add_forced_key_binding('v','avhub-sub-vis',function()
     local vis=not flag('sub-visibility')
     mp.set_property_bool('sub-visibility',vis)
@@ -851,6 +851,21 @@ for _,item in ipairs({
 end
 mp.add_forced_key_binding('i','avhub-info-osd',function() ui.info_open=not ui.info_open;request() end)
 mp.add_forced_key_binding('M','avhub-marks-osd',function() ui.marks_open=not ui.marks_open;ui.marks_page=1;request() end)
+mp.add_forced_key_binding('Alt+b','avhub-clip-mark',function()
+    local cur=math.max(0,math.floor(num('time-pos',0)))
+    if not ui.clip_start then
+        ui.clip_start=cur
+        show_toast('高光起点已标记 · '..time(cur)..'（再按 Alt+B 保存区间片段，Esc 取消）',false,2.8)
+    else
+        local s0=ui.clip_start
+        ui.clip_start=nil
+        if cur<=s0+1 then
+            show_toast('终点需晚于起点至少 2 秒，已重置起点',true,2.2)
+            return
+        end
+        mp.commandv('script-message','avhub','save-clip',tostring(s0),tostring(cur))
+    end
+end)
 mp.add_forced_key_binding('Ctrl+t','avhub-sleep-timer',function()
     local modes={{label='15 分钟后关闭',sec=900},{label='30 分钟后关闭',sec=1800},{label='60 分钟后关闭',sec=3600},{label='播完本片后关闭',eof=true},{label='已关闭睡眠定时',off=true}}
     if ui.sleep_timer then ui.sleep_timer:kill();ui.sleep_timer=nil end

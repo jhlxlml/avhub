@@ -136,6 +136,7 @@ export class IndependentPlayer{
         if(!s||this.active!==s||s.closing||args.length<2||args[0]!=='avhub')return;
         const cmd=String(args[1]);
         if(cmd==='hover-thumb'&&args.length===3){const sec=Number(args[2]);if(Number.isFinite(sec)&&sec>=0)void this.requestHoverThumb(s,Math.floor(sec)).catch(()=>{});return;}
+        if(cmd==='save-clip'&&args.length===4){const st=Number(args[2]),ed=Number(args[3]);if(Number.isFinite(st)&&Number.isFinite(ed)&&st>=0&&ed>st+0.5)void this.saveClip(s,Math.floor(st),Math.floor(ed)).catch(()=>{});return;}
         if(args.length!==2)return;
         if(cmd==='screenshot')void this.capture(s).catch(()=>{});
         else if(cmd==='bookmark')void this.bookmark(s).catch(()=>{});
@@ -342,6 +343,19 @@ export class IndependentPlayer{
     }catch(error){
       await this.toast(s,'保存书签失败',2.2,true);
       this.event(s,'error',error instanceof Error?error.message:'保存书签失败');
+    }
+  }
+  private async saveClip(s:Session,startPos:number,endPos:number){
+    if(s.closing||s.stopped)return;
+    const fmt=(t:number)=>{const h=Math.floor(t/3600),m=Math.floor((t%3600)/60),sec=t%60;return h>0?`${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;};
+    const range=`${fmt(startPos)} → ${fmt(endPos)}`;
+    try{
+      await this.deps.api(`/api/media/${s.mediaId}/bookmarks`,'POST',{position:startPos,end_position:endPos,label:`高光片段 ${range}`,tag:'高光'});
+      await this.toast(s,`已保存高光片段 ${range}`,2.6);
+      void this.syncBookmarks(s);
+    }catch(error){
+      await this.toast(s,'保存高光片段失败',2.2,true);
+      this.event(s,'error',error instanceof Error?error.message:'保存高光片段失败');
     }
   }
   private async jumpBookmark(s:Session,direction:1|-1){

@@ -54,11 +54,14 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='DELETE'&&url.pathname==='/api/history'&&url.search===''&&body===undefined){
    payload=undefined;
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/bookmarks$/.test(url.pathname)&&url.search===''){
-   if(!isObject(body)||typeof body.position!=='number'||!Number.isFinite(body.position)||body.position<0||(body.label!==undefined&&(typeof body.label!=='string'||body.label.length>120)))throw new Error('书签参数无效');
-   payload=JSON.stringify({position:body.position,label:typeof body.label==='string'?body.label.trim():''});
+   if(!isObject(body)||typeof body.position!=='number'||!Number.isFinite(body.position)||body.position<0||(body.end_position!==undefined&&body.end_position!==null&&(typeof body.end_position!=='number'||!Number.isFinite(body.end_position)||body.end_position<0))||(body.label!==undefined&&(typeof body.label!=='string'||body.label.length>120))||(body.tag!==undefined&&(typeof body.tag!=='string'||body.tag.length>40)))throw new Error('书签参数无效');
+   payload=JSON.stringify({position:body.position,...(body.end_position!==undefined?{end_position:body.end_position}:{}),label:typeof body.label==='string'?body.label.trim():'',...(typeof body.tag==='string'?{tag:body.tag.trim()}:{})});
   }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*\/bookmarks\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
-   if(!isObject(body)||Object.keys(body).length!==1||typeof body.label!=='string'||body.label.length>120)throw new Error('书签备注参数无效');
-   payload=JSON.stringify({label:body.label.trim()});
+   if(!isObject(body)||!Object.keys(body).length||Object.keys(body).some(k=>!['label','end_position','tag'].includes(k)))throw new Error('书签备注参数无效');
+   if(body.label!==undefined&&(typeof body.label!=='string'||body.label.length>120))throw new Error('书签备注参数无效');
+   if(body.tag!==undefined&&(typeof body.tag!=='string'||body.tag.length>40))throw new Error('书签标签参数无效');
+   if(body.end_position!==undefined&&body.end_position!==null&&(typeof body.end_position!=='number'||!Number.isFinite(body.end_position)||body.end_position<0))throw new Error('片段结束时间无效');
+   payload=JSON.stringify({...(body.label!==undefined?{label:body.label.trim()}:{}),...(body.tag!==undefined?{tag:body.tag.trim()}:{}),...('end_position' in body?{end_position:body.end_position}:{})});
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/bookmarks\/[1-9]\d*$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/subtitles\/attached\/[^/?#]+$/.test(url.pathname)&&url.search===''&&body===undefined){

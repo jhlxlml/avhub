@@ -33,10 +33,11 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const playBusy=useRef(false);
  const switchingRef=useRef(false);
  const playQueueRef=useRef<Media[]>([]);
- const bookmarkQueueRef=useRef<{media:Media;position:number;label?:string}[]>([]);
+ const bookmarkQueueRef=useRef<{media:Media;position:number;endPosition?:number|null;label?:string;tag?:string}[]>([]);
  const bookmarkIndexRef=useRef<number>(-1);
- const [activeQueue,setActiveQueue]=useState<{media:Media;position?:number;label?:string}[]>([]);
+ const [activeQueue,setActiveQueue]=useState<{media:Media;position?:number;endPosition?:number|null;label?:string;tag?:string}[]>([]);
  const outroTriggeredRef=useRef<number|null>(null);
+ const clipEndTriggeredRef=useRef<number|null>(null);
  const autoNextRef=useRef(autoNext);
  autoNextRef.current=autoNext;
  const resumeRef=useRef(resume);
@@ -49,6 +50,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   playBusy.current=true;
   switchingRef.current=true;
   outroTriggeredRef.current=null;
+  clipEndTriggeredRef.current=null;
   let start=typeof startOverride==='number'&&Number.isFinite(startOverride)&&startOverride>=0?startOverride:(resumeRef.current&&!media.watched&&native.progressSeconds>0?native.progressSeconds:0);
   let startNotice:string|undefined=customNotice;
   if(start===0&&startOverride===undefined&&native.seriesId){
@@ -110,7 +112,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     bookmarkIndexRef.current=nextIdx;
     const entry=bmQueue[nextIdx];
     const label=entry.label?` · ${entry.label}`:'';
-    await launchPlay(entry.media,entry.position,`书签合集 ${nextIdx+1}/${bmQueue.length}${label}`,{queueIndex:nextIdx,queueTotal:bmQueue.length});
+    const prefix=entry.endPosition&&entry.endPosition>entry.position?'高光串烧':'书签合集';
+    await launchPlay(entry.media,entry.position,`${prefix} ${nextIdx+1}/${bmQueue.length}${label}`,{queueIndex:nextIdx,queueTotal:bmQueue.length});
    }
    return;
   }
@@ -148,7 +151,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   await launchPlay(queue[0]);
  },[launchPlay]);
 
- const startPlayBookmarkQueue=useCallback(async(entries:{media:Media;position:number;label?:string}[])=>{
+ const startPlayBookmarkQueue=useCallback(async(entries:{media:Media;position:number;endPosition?:number|null;label?:string;tag?:string}[])=>{
   if(!entries.length)return;
   playQueueRef.current=[];
   bookmarkQueueRef.current=entries;
@@ -156,7 +159,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   setActiveQueue(entries);
   const first=entries[0];
   const label=first.label?` · ${first.label}`:'';
-  await launchPlay(first.media,first.position,`书签合集 1/${entries.length}${label}`,{queueIndex:0,queueTotal:entries.length});
+  const prefix=first.endPosition&&first.endPosition>first.position?'高光串烧':'书签合集';
+  await launchPlay(first.media,first.position,`${prefix} 1/${entries.length}${label}`,{queueIndex:0,queueTotal:entries.length});
  },[launchPlay]);
 
  const jumpPlayQueue=useCallback(async(index:number)=>{
@@ -166,7 +170,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
    bookmarkIndexRef.current=index;
    const entry=bmQueue[index];
    const label=entry.label?` · ${entry.label}`:'';
-   await launchPlay(entry.media,entry.position,`书签合集 ${index+1}/${bmQueue.length}${label}`,{queueIndex:index,queueTotal:bmQueue.length});
+   const prefix=entry.endPosition&&entry.endPosition>entry.position?'高光串烧':'书签合集';
+   await launchPlay(entry.media,entry.position,`${prefix} ${index+1}/${bmQueue.length}${label}`,{queueIndex:index,queueTotal:bmQueue.length});
    return;
   }
   const queue=playQueueRef.current;
@@ -240,7 +245,16 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
      ...(muted!==undefined?{muted}:{}),
     }:current);
     const active=playbackRef.current;
-    if(active&&active.seriesId&&timePos!==undefined&&duration!==undefined&&duration>60&&paused===false&&outroTriggeredRef.current!==active.mediaId){
+    const bmIdx=bookmarkIndexRef.current;
+    const bmEntry=bmIdx>=0?bookmarkQueueRef.current[bmIdx]:undefined;
+    if(active&&bmEntry&&bmEntry.endPosition!=null&&bmEntry.endPosition>bmEntry.position+0.5&&timePos!==undefined&&paused===false&&timePos>=bmEntry.endPosition&&clipEndTriggeredRef.current!==bmIdx){
+     clipEndTriggeredRef.current=bmIdx;
+     if(bmIdx+1<bookmarkQueueRef.current.length){
+      void navigatePlayback('next',active.mediaId,true);
+     }else if(active.session){
+      void controlLivePlayback('toggle-pause',active.session).catch(()=>{});
+     }
+    }else if(active&&active.seriesId&&timePos!==undefined&&duration!==undefined&&duration>60&&paused===false&&outroTriggeredRef.current!==active.mediaId){
      try{
       const raw=localStorage.getItem('cinema-os-v2:series-outro-skip');
       const map=raw?JSON.parse(raw) as Record<string,unknown>:null;

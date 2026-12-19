@@ -8,6 +8,8 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
  const [items,setItems]=useState<LiveGlobalBookmark[]>([]);
  const [thumbs,setThumbs]=useState<Record<number,string>>({});
  const [query,setQuery]=useState('');
+ const [clipsOnly,setClipsOnly]=useState(false);
+ const [activeTag,setActiveTag]=useState('');
  const [loading,setLoading]=useState(true);
 
  useEffect(()=>{
@@ -17,8 +19,15 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
   return ()=>controller.abort();
  },[revision]);
 
+ const allTags=Array.from(new Set(items.map(b=>b.tag).filter(Boolean)));
+ const clipCount=items.filter(b=>b.end_position!=null&&b.end_position>b.position).length;
  const q=query.trim().toLowerCase();
- const filtered=q?items.filter(b=>b.media_title.toLowerCase().includes(q)||b.label.toLowerCase().includes(q)):items;
+ const filtered=items.filter(b=>{
+  if(clipsOnly&&!(b.end_position!=null&&b.end_position>b.position))return false;
+  if(activeTag&&b.tag!==activeTag)return false;
+  if(q&&!b.media_title.toLowerCase().includes(q)&&!b.label.toLowerCase().includes(q)&&!b.tag.toLowerCase().includes(q))return false;
+  return true;
+ });
 
  useEffect(()=>{
   if(privacy||!filtered.length)return;
@@ -37,30 +46,36 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
   return ()=>controller.abort();
  },[filtered,privacy]);
 
- return <Modal title={`跨片精彩书签（${items.length}）`} onClose={onClose}>
+ return <Modal title={`高光时刻影院 · 精彩书签与片段（${items.length}）`} onClose={onClose} wide>
   <div className="stack">
    <div className="actions" style={{justifyContent:'space-between'}}>
     <div className="inline-search-box" style={{flex:1,minWidth:'220px'}}>
      <Search size={14}/>
-     <input aria-label="搜索书签" placeholder="按影片名或书签备注筛选…（MPV 播放窗口按 B 键可随时保存）" value={query} onChange={e=>setQuery(e.target.value)}/>
+     <input aria-label="搜索书签" placeholder="按影片名、备注或场景标签筛选…（MPV 按 B 存点，Alt+B 标区间）" value={query} onChange={e=>setQuery(e.target.value)}/>
      {query&&<button type="button" className="search-clear-btn" aria-label="清空书签搜索" onClick={()=>setQuery('')}><X size={12}/></button>}
     </div>
-    {onPlayQueue&&(()=>{const playable=filtered.filter(b=>!b.missing);return playable.length>0?<><Button className="primary" onClick={()=>void onPlayQueue(playable,false)}><Play size={14} fill="currentColor"/>连播书签 ({playable.length})</Button>{playable.length>1&&<Button onClick={()=>void onPlayQueue(playable,true)}><Shuffle size={14}/>随机连播</Button>}</>:null;})()}
+    {onPlayQueue&&(()=>{const playable=filtered.filter(b=>!b.missing);return playable.length>0?<><Button className="primary" onClick={()=>void onPlayQueue(playable,false)}><Play size={14} fill="currentColor"/>高光串烧连播 ({playable.length})</Button>{playable.length>1&&<Button onClick={()=>void onPlayQueue(playable,true)}><Shuffle size={14}/>随机串烧</Button>}</>:null;})()}
    </div>
-   {loading?<p className="tab-context">正在加载书签…</p>:!filtered.length?<Empty title={items.length?'没有匹配的书签':'暂无精彩书签'}>在任意作品详情页添加书签，或在 MPV 播放窗口按 B 键保存当前时间点。</Empty>:<div className="global-bookmark-grid">
+   {(clipCount>0||allTags.length>0)&&<div className="insights-chip-list" role="group" aria-label="高光片段筛选">
+    <button type="button" className="insights-chip" aria-pressed={!clipsOnly&&!activeTag} onClick={()=>{setClipsOnly(false);setActiveTag('');}}><span>全部 ({items.length})</span></button>
+    {clipCount>0&&<button type="button" className="insights-chip" aria-pressed={clipsOnly} onClick={()=>setClipsOnly(v=>!v)}><span>仅区间片段 ({clipCount})</span></button>}
+    {allTags.map(t=><button key={t} type="button" className="insights-chip" aria-pressed={activeTag===t} onClick={()=>setActiveTag(prev=>prev===t?'':t)}><span>#{t}</span></button>)}
+   </div>}
+   {loading?<p className="tab-context">正在加载高光书签…</p>:!filtered.length?<Empty title={items.length?'没有匹配的片段':'暂无高光书签'}>在详情页添加片段，或在 MPV 播放窗口按 B 存书签、按 Alt+B 标记起止高光区间。</Empty>:<div className="global-bookmark-grid">
     {filtered.map(bm=>{
      const thumb=!privacy?thumbs[bm.id]:'';
+     const isClip=bm.end_position!=null&&bm.end_position>bm.position;
      return <article className="global-bookmark-card" key={bm.id}>
-      <button type="button" className="bookmark-card-play" disabled={bm.missing} title={`从 ${formatClock(bm.position)} 开始播放`} onClick={()=>void onPlayAt(bm.media_id,bm.position)}>
+      <button type="button" className="bookmark-card-play" disabled={bm.missing} title={isClip?`播放区间 ${formatClock(bm.position)} → ${formatClock(bm.end_position!)}`:`从 ${formatClock(bm.position)} 开始播放`} onClick={()=>void onPlayAt(bm.media_id,bm.position)}>
        <div className="bookmark-thumb">
         {thumb?<img src={thumb} alt={bm.label||bm.media_title} decoding="async" loading="lazy"/>:<div className="bookmark-thumb-fallback">{privacy?<span>PRIVATE</span>:<Film size={20}/>}</div>}
         <span className="bookmark-thumb-play" aria-hidden="true"><Play size={16} fill="currentColor"/></span>
-        <span className="bookmark-thumb-clock">{formatClock(bm.position)}</span>
+        <span className="bookmark-thumb-clock">{isClip?`${formatClock(bm.position)} → ${formatClock(bm.end_position!)}`:formatClock(bm.position)}</span>
        </div>
       </button>
       <div className="global-bookmark-info">
        <button type="button" className="text-button global-bookmark-title" onClick={()=>onOpenDetail(bm.media_id)}>{privacy?'已隐藏影片':bm.media_title}</button>
-       <small>{bm.label||`时间点 ${formatClock(bm.position)}`}</small>
+       <small>{bm.tag?`#${bm.tag} · `:''}{bm.label||`时间点 ${formatClock(bm.position)}`}</small>
       </div>
      </article>;
     })}

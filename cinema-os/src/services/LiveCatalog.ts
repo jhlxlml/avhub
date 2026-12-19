@@ -380,7 +380,7 @@ export async function updateLiveActor(actorId:number,payload:{biography?:string;
 export async function mergeLiveActor(targetId:number,sourceId:number){
  return object(await mutateLive('POST',`/api/catalog/actors/${targetId}/merge`,{source_id:sourceId}));
 }
-export type LiveGlobalBookmark={id:number;media_id:number;position:number;label:string;created_at:number;media_title:string;missing:boolean;duration:number;thumb_url:string};
+export type LiveGlobalBookmark={id:number;media_id:number;position:number;end_position:number|null;label:string;tag:string;created_at:number;media_title:string;missing:boolean;duration:number;thumb_url:string};
 export async function listAllLiveBookmarks(signal?:AbortSignal):Promise<LiveGlobalBookmark[]>{
  const raw=object(await readLive('/api/bookmarks?limit=200',signal??new AbortController().signal));
  return Array.isArray(raw.items)?raw.items.flatMap(item=>{
@@ -389,7 +389,8 @@ export async function listAllLiveBookmarks(signal?:AbortSignal):Promise<LiveGlob
   const id=typeof o.id==='number'?o.id:0;
   const media_id=typeof o.media_id==='number'?o.media_id:0;
   if(id<=0||media_id<=0)return [];
-  return [{id,media_id,position:typeof o.position==='number'?o.position:0,label:text(o.label),created_at:typeof o.created_at==='number'?o.created_at:0,media_title:text(o.media_title)||`视频 #${media_id}`,missing:Boolean(o.missing),duration:typeof o.duration==='number'?o.duration:0,thumb_url:text(o.thumb_url)}];
+  const endPos=typeof o.end_position==='number'&&Number.isFinite(o.end_position)&&o.end_position>0?o.end_position:null;
+  return [{id,media_id,position:typeof o.position==='number'?o.position:0,end_position:endPos,label:text(o.label),tag:text(o.tag),created_at:typeof o.created_at==='number'?o.created_at:0,media_title:text(o.media_title)||`视频 #${media_id}`,missing:Boolean(o.missing),duration:typeof o.duration==='number'?o.duration:0,thumb_url:text(o.thumb_url)}];
  }):[];
 }
 export async function fetchLiveFacets(signal:AbortSignal):Promise<LiveFacets>{
@@ -404,7 +405,7 @@ export async function listLiveFolders(rootId:number,folder:string,signal:AbortSi
  return liveFolders(await readLive(`/api/roots/${rootId}/folders?${search.toString()}`,signal)).items;
 }
 const bookmarkThumbCache=new Map<string,string>();
-export type LiveBookmark={id:number;media_id:number;position:number;label:string;created_at:number;thumb_url:string};
+export type LiveBookmark={id:number;media_id:number;position:number;end_position:number|null;label:string;tag:string;created_at:number;thumb_url:string};
 export type LiveChapter={index:number;title:string;start:number;end:number};
 export async function listLiveChapters(mediaId:number,signal?:AbortSignal):Promise<LiveChapter[]>{
  const res=object(await readLive(`/api/media/${mediaId}/chapters`,signal??new AbortController().signal));
@@ -418,20 +419,23 @@ export async function listLiveBookmarks(mediaId:number,signal?:AbortSignal):Prom
   if(typeof o.id!=='number'||typeof o.position!=='number')return [];
   const mid=typeof o.media_id==='number'?o.media_id:mediaId;
   const thumbUrl=typeof o.thumb_url==='string'&&o.thumb_url.startsWith('/bookmark-thumbs/')?o.thumb_url:`/bookmark-thumbs/${mid}/${o.id}`;
-  return [{id:o.id,media_id:mid,position:o.position,label:text(o.label),created_at:number(o.created_at),thumb_url:thumbUrl}];
+  const endPos=typeof o.end_position==='number'&&Number.isFinite(o.end_position)&&o.end_position>0?o.end_position:null;
+  return [{id:o.id,media_id:mid,position:o.position,end_position:endPos,label:text(o.label),tag:text(o.tag),created_at:number(o.created_at),thumb_url:thumbUrl}];
  }):[];
 }
-export async function addLiveBookmark(mediaId:number,position:number,label:string):Promise<LiveBookmark>{
- const o=object(await mutateLive('POST',`/api/media/${mediaId}/bookmarks`,{position,label}));
+export async function addLiveBookmark(mediaId:number,position:number,label:string,options?:{end_position?:number|null;tag?:string}):Promise<LiveBookmark>{
+ const o=object(await mutateLive('POST',`/api/media/${mediaId}/bookmarks`,{position,label,...(options?.end_position!=null?{end_position:options.end_position}:{}),...(options?.tag?{tag:options.tag}:{})}));
  const bmId=id(o.id);
  const thumbUrl=typeof o.thumb_url==='string'&&o.thumb_url.startsWith('/bookmark-thumbs/')?o.thumb_url:`/bookmark-thumbs/${mediaId}/${bmId}`;
- return {id:bmId,media_id:mediaId,position:number(o.position),label:text(o.label),created_at:number(o.created_at),thumb_url:thumbUrl};
+ const endPos=typeof o.end_position==='number'&&Number.isFinite(o.end_position)&&o.end_position>0?o.end_position:null;
+ return {id:bmId,media_id:mediaId,position:number(o.position),end_position:endPos,label:text(o.label),tag:text(o.tag),created_at:number(o.created_at),thumb_url:thumbUrl};
 }
-export async function updateLiveBookmark(mediaId:number,bookmarkId:number,label:string):Promise<LiveBookmark>{
- const o=object(await mutateLive('PATCH',`/api/media/${mediaId}/bookmarks/${bookmarkId}`,{label}));
+export async function updateLiveBookmark(mediaId:number,bookmarkId:number,label:string,options?:{end_position?:number|null;tag?:string}):Promise<LiveBookmark>{
+ const o=object(await mutateLive('PATCH',`/api/media/${mediaId}/bookmarks/${bookmarkId}`,{label,...(options&&'end_position' in options?{end_position:options.end_position}:{}),...(options?.tag!==undefined?{tag:options.tag}:{})}));
  const bmId=id(o.id);
  const thumbUrl=typeof o.thumb_url==='string'&&o.thumb_url.startsWith('/bookmark-thumbs/')?o.thumb_url:`/bookmark-thumbs/${mediaId}/${bmId}`;
- return {id:bmId,media_id:mediaId,position:number(o.position),label:text(o.label),created_at:number(o.created_at),thumb_url:thumbUrl};
+ const endPos=typeof o.end_position==='number'&&Number.isFinite(o.end_position)&&o.end_position>0?o.end_position:null;
+ return {id:bmId,media_id:mediaId,position:number(o.position),end_position:endPos,label:text(o.label),tag:text(o.tag),created_at:number(o.created_at),thumb_url:thumbUrl};
 }
 export async function deleteLiveBookmark(mediaId:number,bookmarkId:number){
  bookmarkThumbCache.delete(`/bookmark-thumbs/${mediaId}/${bookmarkId}`);

@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {Bookmark,Check,Film,Pencil,Play,Scissors,X} from 'lucide-react';
-import {Button,Modal,Notice,SectionTitle} from './ui';
+import {Badge,Button,Modal,Notice,SectionTitle} from './ui';
 import {addLiveBookmark,deleteLiveBookmark,exportLiveClip,formatBytes,formatClock,listLiveBookmarks,listLiveChapters,loadLiveBookmarkThumb,updateLiveBookmark,type LiveBookmark,type LiveChapter} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
@@ -13,11 +13,13 @@ const parseClock=(raw:string)=>{
  return null;
 };
 
-export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt}:{media:Media;hidden:boolean;privacy:boolean;onPlay:(m:Media)=>void;onPlayAt?:(m:Media,seconds:number)=>void}){
+export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt,onPlayReel}:{media:Media;hidden:boolean;privacy:boolean;onPlay:(m:Media)=>void;onPlayAt?:(m:Media,seconds:number)=>void;onPlayReel?:(entries:{media:Media;position:number;endPosition?:number|null;label?:string;tag?:string}[])=>void}){
  const [bookmarks,setBookmarks]=useState<LiveBookmark[]>([]);
  const [chapters,setChapters]=useState<LiveChapter[]>([]);
  const [bmThumbs,setBmThumbs]=useState<Record<number,string>>({});
  const [bmTime,setBmTime]=useState('');
+ const [bmEnd,setBmEnd]=useState('');
+ const [bmTag,setBmTag]=useState('');
  const [bmLabel,setBmLabel]=useState('');
  const [bmBusy,setBmBusy]=useState(false);
  const [bmError,setBmError]=useState('');
@@ -64,6 +66,7 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt}:{m
 
  return <section className="detail-bookmarks-section">
   <SectionTitle title={`精彩片段 / 章节书签${bookmarks.length?` (${bookmarks.length})`:''}`}>
+   {onPlayReel&&bookmarks.length>0&&media.fileState!=='missing'&&<Button className="detail-fill-clock-btn" onClick={()=>onPlayReel(bookmarks.map(b=>({media,position:b.position,endPosition:b.end_position,label:b.label,tag:b.tag})))}><Play size={13} fill="currentColor"/>串烧连播 ({bookmarks.length})</Button>}
    {media.nativeData?.progressSeconds&&media.nativeData.progressSeconds>0?<Button className="detail-fill-clock-btn" onClick={()=>setBmTime(formatClock(media.nativeData!.progressSeconds))}>填入当前进度 ({formatClock(media.nativeData.progressSeconds)})</Button>:null}
   </SectionTitle>
   <div className="detail-bookmarks-card">
@@ -93,16 +96,16 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt}:{m
        <div className="bookmark-thumb">
         {thumb?<img src={thumb} alt={bm.label||`书签 ${formatClock(bm.position)}`} decoding="async" loading="lazy"/>:<div className="bookmark-thumb-fallback">{hidden?<span>PRIVATE</span>:<Film size={18}/>}</div>}
         <span className="bookmark-thumb-play" aria-hidden="true"><Play size={16} fill="currentColor"/></span>
-        <span className="bookmark-thumb-clock">{formatClock(bm.position)}</span>
+        <span className="bookmark-thumb-clock">{bm.end_position&&bm.end_position>bm.position?`${formatClock(bm.position)} → ${formatClock(bm.end_position)}`:formatClock(bm.position)}</span>
        </div>
-       {!isEditing&&<div className="bookmark-card-meta"><span className={`bookmark-card-label ${hidden?'redacted':''}`}>{hidden?'已隐藏':bm.label||`时间点 ${formatClock(bm.position)}`}</span></div>}
+       {!isEditing&&<div className="bookmark-card-meta"><span className={`bookmark-card-label ${hidden?'redacted':''}`}>{hidden?'已隐藏':bm.label||`时间点 ${formatClock(bm.position)}`}</span>{!hidden&&bm.tag&&<Badge>{bm.tag}</Badge>}</div>}
       </button>
       {isEditing&&<form className="bookmark-inline-edit" onSubmit={e=>{e.preventDefault();void saveEdit();}}>
        <input aria-label="编辑书签备注" value={editingBmLabel} maxLength={120} autoFocus onChange={e=>setEditingBmLabel(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setEditingBmId(null);}}/>
        <button type="submit" disabled={bmBusy} aria-label="保存书签备注" title="保存"><Check size={12}/></button>
        <button type="button" aria-label="取消编辑" title="取消" onClick={()=>setEditingBmId(null)}><X size={12}/></button>
       </form>}
-      {!hidden&&!isEditing&&media.fileState!=='missing'&&<button type="button" className="bookmark-card-edit bookmark-card-clip" aria-label={`无损导出片段 ${formatClock(bm.position)}`} title="无损导出片段 (-c copy)" onClick={()=>{const dur=media.nativeData?.durationSeconds??0;const endSec=dur>0?Math.min(dur,bm.position+30):bm.position+30;setClipMsg('');setClipTarget({start:formatClock(bm.position),end:formatClock(endSec),label:bm.label||''});}}><Scissors size={11}/></button>}
+      {!hidden&&!isEditing&&media.fileState!=='missing'&&<button type="button" className="bookmark-card-edit bookmark-card-clip" aria-label={`无损导出片段 ${formatClock(bm.position)}`} title="无损导出片段 (-c copy)" onClick={()=>{const dur=media.nativeData?.durationSeconds??0;const defaultEnd=bm.end_position&&bm.end_position>bm.position?bm.end_position:(dur>0?Math.min(dur,bm.position+30):bm.position+30);setClipMsg('');setClipTarget({start:formatClock(bm.position),end:formatClock(defaultEnd),label:bm.label||''});}}><Scissors size={11}/></button>}
       {!hidden&&!isEditing&&<button type="button" className="bookmark-card-edit" aria-label={`编辑书签备注 ${formatClock(bm.position)}`} title="重命名书签" onClick={()=>{setEditingBmId(bm.id);setEditingBmLabel(bm.label||'');}}><Pencil size={11}/></button>}
       <button type="button" className="bookmark-card-del" aria-label={`删除书签 ${formatClock(bm.position)}`} title="删除书签" onClick={async()=>{
        const mediaId=media.nativeData?.mediaId;
@@ -116,24 +119,28 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt}:{m
       }}><X size={12}/></button>
      </div>;
     })}
-   </div>:<p className="detail-bookmarks-hint">暂无书签，可在下方输入时间点，或在 MPV 播放窗口按 B 键快速保存（Shift+B / Ctrl+B 切换书签，Alt+←/→ 切换章节）。</p>}
+   </div>:<p className="detail-bookmarks-hint">暂无书签，可在下方输入时间点，或在 MPV 播放窗口按 B 键保存书签、按 Alt+B 标记高光起止区间（Shift+M 呼出速跳清单）。</p>}
    <form className="bookmark-add-form" onSubmit={async e=>{
     e.preventDefault();
     const mediaId=media.nativeData?.mediaId;
     if(!mediaId||bmBusy)return;
     const sec=parseClock(bmTime);
     if(sec===null){setBmError('时间格式支持 MM:SS、HH:MM:SS 或纯秒数');return;}
+    const endSec=bmEnd.trim()?parseClock(bmEnd):null;
+    if(bmEnd.trim()&&(endSec===null||endSec<=sec+0.5)){setBmError('结束时间需晚于开始时间至少 1 秒');return;}
     setBmBusy(true);setBmError('');
     try{
-     const created=await addLiveBookmark(mediaId,sec,bmLabel.trim());
+     const created=await addLiveBookmark(mediaId,sec,bmLabel.trim(),{end_position:endSec,tag:bmTag.trim()});
      setBookmarks(prev=>[...prev,created].sort((a,b)=>a.position-b.position));
-     setBmTime('');setBmLabel('');
+     setBmTime('');setBmEnd('');setBmTag('');setBmLabel('');
     }catch(err){setBmError(err instanceof Error?err.message:'添加书签失败');}
     finally{setBmBusy(false);}
    }}>
-    <input aria-label="书签时间点" placeholder="时间点 如 12:30" value={bmTime} onChange={e=>setBmTime(e.target.value)} maxLength={16}/>
+    <input aria-label="书签时间点" placeholder="起点 如 12:30" value={bmTime} onChange={e=>setBmTime(e.target.value)} maxLength={16}/>
+    <input aria-label="片段结束时间" placeholder="终点（可选）" value={bmEnd} onChange={e=>setBmEnd(e.target.value)} maxLength={16}/>
+    <input aria-label="场景标签" placeholder="标签 如 高光" value={bmTag} onChange={e=>setBmTag(e.target.value)} maxLength={40}/>
     <input aria-label="书签备注" placeholder="片段备注（可选）" value={bmLabel} onChange={e=>setBmLabel(e.target.value)} maxLength={120}/>
-    <Button type="submit" disabled={bmBusy||!bmTime.trim()}><Bookmark size={14}/>添加书签</Button>
+    <Button type="submit" disabled={bmBusy||!bmTime.trim()}><Bookmark size={14}/>添加片段</Button>
    </form>
    {bmError&&<p className="tab-context">{bmError}</p>}
   </div>

@@ -291,6 +291,11 @@ def bootstrap() -> None:
           CREATE INDEX IF NOT EXISTS media_series_order ON media(series_id,season,episode,id) WHERE missing=0 AND series_id IS NOT NULL;
           CREATE INDEX IF NOT EXISTS idx_catalog_meta_type_status ON media_catalog_meta(media_type,metadata_status,media_id);
         ''')
+        bm_columns = {row[1] for row in db.execute('PRAGMA table_info(media_bookmarks)')}
+        if 'end_position' not in bm_columns:
+            db.execute('ALTER TABLE media_bookmarks ADD COLUMN end_position REAL')
+        if 'tag' not in bm_columns:
+            db.execute("ALTER TABLE media_bookmarks ADD COLUMN tag TEXT NOT NULL DEFAULT ''")
     startup_trace.mark('schema-ready')
 
 
@@ -3872,7 +3877,7 @@ def _purge_bookmark_thumbs(media_id: int, bookmark_id: int, keep: Path | None = 
 def list_all_bookmarks(limit: int = Query(default=200, ge=1, le=500)):
     with read_connection() as db:
         rows = db.execute(
-            'SELECT b.id, b.media_id, b.position, b.label, b.created_at, '
+            'SELECT b.id, b.media_id, b.position, b.end_position, b.label, b.tag, b.created_at, '
             'COALESCE(NULLIF(m.title, ""), m.name) AS media_title, m.missing, m.duration '
             'FROM media_bookmarks b JOIN media m ON m.id = b.media_id '
             'ORDER BY b.created_at DESC, b.id DESC LIMIT ?',
@@ -3887,7 +3892,7 @@ def list_bookmarks(media_id: int):
         if not db.execute('SELECT 1 FROM media WHERE id=?', (media_id,)).fetchone():
             raise HTTPException(404, '视频不存在')
         rows = db.execute(
-            'SELECT id, media_id, position, label, created_at FROM media_bookmarks WHERE media_id=? ORDER BY position ASC, id ASC',
+            'SELECT id, media_id, position, end_position, label, tag, created_at FROM media_bookmarks WHERE media_id=? ORDER BY position ASC, id ASC',
             (media_id,),
         ).fetchall()
     return {'items': [{**dict(r), 'thumb_url': f'/bookmark-thumbs/{media_id}/{r["id"]}'} for r in rows]}
@@ -3895,12 +3900,15 @@ def list_bookmarks(media_id: int):
 
 class BookmarkInput(BaseModel):
     position: float = Field(ge=0, allow_inf_nan=False)
+    end_position: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     label: str = Field(default='', max_length=120)
+    tag: str = Field(default='', max_length=40)
 
 
 @app.post('/api/media/{media_id}/bookmarks')
 def add_bookmark(media_id: int, body: BookmarkInput):
     clean_label = body.label.strip()[:120]
+    clean_tag = body.tag.strip()[:40]
     with connection() as db:
         row = db.execute('SELECT duration FROM media WHERE id=?', (media_id,)).fetchone()
         if not row:
@@ -3910,38 +3918,58 @@ def add_bookmark(media_id: int, body: BookmarkInput):
             raise HTTPException(400, '单个视频最多保存 100 个书签')
         duration = float(row['duration'] or 0)
         pos = round(min(body.position, duration) if duration > 0 else body.position, 2)
+        end_pos: float | None = None
+        if body.end_position is not None:
+            cand_end = round(min(body.end_position, duration) if duration > 0 else body.end_position, 2)
+            if cand_end > pos + 0.5:
+                end_pos = cand_end
         now = time.time()
         cursor = db.execute(
-            'INSERT INTO media_bookmarks(media_id, position, label, created_at) VALUES(?,?,?,?)',
-            (media_id, pos, clean_label, now),
+            'INSERT INTO media_bookmarks(media_id, position, end_position, label, tag, created_at) VALUES(?,?,?,?,?,?)',
+            (media_id, pos, end_pos, clean_label, clean_tag, now),
         )
         bm_id = cursor.lastrowid
-    return {'id': bm_id, 'media_id': media_id, 'position': pos, 'label': clean_label, 'created_at': now, 'thumb_url': f'/bookmark-thumbs/{media_id}/{bm_id}'}
+    return {'id': bm_id, 'media_id': media_id, 'position': pos, 'end_position': end_pos, 'label': clean_label, 'tag': clean_tag, 'created_at': now, 'thumb_url': f'/bookmark-thumbs/{media_id}/{bm_id}'}
 
 
 class BookmarkPatchInput(BaseModel):
-    label: str = Field(default='', max_length=120)
+    label: str | None = Field(default=None, max_length=120)
+    end_position: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    tag: str | None = Field(default=None, max_length=40)
 
 
 @app.patch('/api/media/{media_id}/bookmarks/{bookmark_id}')
 def update_bookmark(media_id: int, bookmark_id: int, body: BookmarkPatchInput):
-    clean_label = body.label.strip()[:120]
+    fields = body.model_fields_set
     with connection() as db:
         row = db.execute(
-            'SELECT id, media_id, position, created_at FROM media_bookmarks WHERE id=? AND media_id=?',
+            'SELECT b.id, b.media_id, b.position, b.end_position, b.label, b.tag, b.created_at, m.duration '
+            'FROM media_bookmarks b JOIN media m ON m.id=b.media_id WHERE b.id=? AND b.media_id=?',
             (bookmark_id, media_id),
         ).fetchone()
         if not row:
             raise HTTPException(404, '书签不存在')
+        next_label = body.label.strip()[:120] if 'label' in fields and body.label is not None else row['label']
+        next_tag = body.tag.strip()[:40] if 'tag' in fields and body.tag is not None else (row['tag'] or '')
+        next_end = row['end_position']
+        if 'end_position' in fields:
+            if body.end_position is None:
+                next_end = None
+            else:
+                duration = float(row['duration'] or 0)
+                cand_end = round(min(body.end_position, duration) if duration > 0 else body.end_position, 2)
+                next_end = cand_end if cand_end > float(row['position']) + 0.5 else None
         db.execute(
-            'UPDATE media_bookmarks SET label=? WHERE id=? AND media_id=?',
-            (clean_label, bookmark_id, media_id),
+            'UPDATE media_bookmarks SET label=?, end_position=?, tag=? WHERE id=? AND media_id=?',
+            (next_label, next_end, next_tag, bookmark_id, media_id),
         )
     return {
         'id': row['id'],
         'media_id': row['media_id'],
         'position': row['position'],
-        'label': clean_label,
+        'end_position': next_end,
+        'label': next_label,
+        'tag': next_tag,
         'created_at': row['created_at'],
         'thumb_url': f'/bookmark-thumbs/{media_id}/{bookmark_id}',
     }
