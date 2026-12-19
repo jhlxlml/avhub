@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from . import startup_trace
 from . import catalog_schema
+from .ai_subtitles import AiSubtitleManager
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
 import hmac
@@ -2526,6 +2527,43 @@ def delete_attached_subtitle(media_id: int, filename: str):
         raise HTTPException(404, '未找到已关联的私有字幕副本')
     target.unlink(missing_ok=True)
     return {'ok': True, 'name': filename}
+
+
+ai_subtitle_manager = AiSubtitleManager(lambda: DATA, lambda: executable('ffmpeg'))
+
+
+class AiSubtitleInput(BaseModel):
+    language: Literal['auto', 'ja', 'en', 'zh', 'ko'] = 'auto'
+    model: Literal['tiny', 'base', 'small', 'medium', 'large-v3'] = 'small'
+
+
+@app.get('/api/subtitles/ai/status')
+def ai_subtitle_status():
+    return ai_subtitle_manager.status()
+
+
+@app.post('/api/media/{media_id}/subtitles/ai-generate')
+def start_ai_subtitle_job(media_id: int, body: AiSubtitleInput):
+    item = media_record(media_id)
+    if item.get('missing') or not item.get('path'):
+        raise HTTPException(400, '原视频文件不可用或磁盘离线')
+    src = Path(item['path'])
+    if not src.is_file():
+        raise HTTPException(400, '原视频文件不存在')
+    try:
+        return ai_subtitle_manager.enqueue(media_id, str(item.get('title') or item.get('name') or f'#{media_id}'), src, body.language, body.model)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post('/api/subtitles/ai/jobs/{job_id}/cancel')
+def cancel_ai_subtitle_job(job_id: str):
+    if not re.fullmatch(r'[a-f0-9]{8,32}', job_id):
+        raise HTTPException(400, '任务编号无效')
+    res = ai_subtitle_manager.cancel(job_id)
+    if not res:
+        raise HTTPException(404, '未找到字幕生成任务')
+    return res
 
 
 @app.get("/api/media/{media_id}/chapters")

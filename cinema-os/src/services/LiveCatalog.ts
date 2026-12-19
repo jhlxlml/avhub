@@ -706,6 +706,24 @@ export async function attachLiveSubtitle(mediaId:number){
 export async function uploadLiveSubtitleFile(mediaId:number,name:string,contentBase64:string){
  return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/attach`,{name,content_base64:contentBase64}));
 }
+export type LiveAiSubtitleJob={id:string;media_id:number;title:string;language:string;model:string;status:'queued'|'extracting'|'transcribing'|'completed'|'failed'|'cancelled';progress:number;message:string;output_name:string;output_path:string;error:string};
+export type LiveAiSubtitleStatus={available:boolean;engine:string|null;engines:{id:string;label:string}[];hint:string;jobs:LiveAiSubtitleJob[]};
+export async function getLiveAiSubtitleStatus(signal?:AbortSignal):Promise<LiveAiSubtitleStatus>{
+ const o=object(await readLive('/api/subtitles/ai/status',signal??new AbortController().signal));
+ const engines=Array.isArray(o.engines)?o.engines.flatMap(e=>e&&typeof e==='object'&&!Array.isArray(e)?[{id:text((e as Record<string,unknown>).id),label:text((e as Record<string,unknown>).label)}]:[]):[];
+ const jobs=Array.isArray(o.jobs)?o.jobs.flatMap(j=>{
+  if(!j||typeof j!=='object'||Array.isArray(j))return [];
+  const r=j as Record<string,unknown>;
+  return [{id:text(r.id),media_id:number(r.media_id),title:text(r.title),language:text(r.language),model:text(r.model),status:(text(r.status)||'queued') as LiveAiSubtitleJob['status'],progress:number(r.progress),message:text(r.message),output_name:text(r.output_name),output_path:text(r.output_path),error:text(r.error)}];
+ }):[];
+ return {available:o.available===true,engine:typeof o.engine==='string'?o.engine:null,engines,hint:text(o.hint),jobs};
+}
+export async function startLiveAiSubtitle(mediaId:number,language:'auto'|'ja'|'en'|'zh'|'ko'='auto',model:'tiny'|'base'|'small'|'medium'|'large-v3'='small'){
+ return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/ai-generate`,{language,model}));
+}
+export async function cancelLiveAiSubtitle(jobId:string){
+ return object(await mutateLive('POST',`/api/subtitles/ai/jobs/${jobId}/cancel`));
+}
 export async function deleteLiveAttachedSubtitle(mediaId:number,filename:string){
  return object(await mutateLive('DELETE',`/api/media/${mediaId}/subtitles/attached/${encodeURIComponent(filename)}`));
 }
