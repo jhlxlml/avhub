@@ -390,6 +390,7 @@ function App(){
    else if(action==='unfavorite')void live.batchLibrary({media_ids:mediaIds,favorite:false}).then(()=>notify(`已取消收藏 ${mediaIds.length} 部作品。`)).catch(err=>notify(err instanceof Error?err.message:'批量取消收藏失败'));
    else if(action==='watched')void live.batchLibrary({media_ids:mediaIds,watched:true}).then(()=>notify(`已标记 ${mediaIds.length} 部作品为已看。`)).catch(err=>notify(err instanceof Error?err.message:'批量标记失败'));
    else if(action==='unwatched')void live.batchLibrary({media_ids:mediaIds,watched:false}).then(()=>notify(`已标记 ${mediaIds.length} 部作品为未看。`)).catch(err=>notify(err instanceof Error?err.message:'批量标记失败'));
+   else if(action==='clear-history')void Promise.allSettled(mediaIds.map(id=>live.clearHistory(id))).then(res=>{const ok=res.filter(r=>r.status==='fulfilled').length;live.reload();notify(`已清除 ${ok} 部作品的观看进度与历史。`);});
    return;
   }
   if(action==='edit'){setBulkEdit(ids);return;}if(action==='playlist'){setPlaylistTargets(ids.map(id=>({id})));return;}if(action==='metadata'){setTasks(t=>[...t,...ids.slice(0,Math.max(0,100-t.length)).flatMap(id=>{const m=catalog.detail(id);return m?[{id:crypto.randomUUID(),mediaId:id,title:m.mediaType==='jav'?m.number:m.title,state:'等待中' as const,paused:false,progress:0,logs:['已通过明确选择建立演示任务'],reason:''}]:[];})]);go('metadata');return;}ids.forEach(id=>{const m=catalog.detail(id);if(m){if(action==='favorite')m.favorite=true;if(action==='unfavorite')m.favorite=false;if(action==='watched')m.watched=true;if(action==='unwatched')m.watched=false;}});refresh();notify(`已更新 ${ids.length} 个预览条目。`);
@@ -398,19 +399,20 @@ function App(){
  const isScanningNow=Boolean(liveMode&&live.scan&&['discovering','scanning','running'].includes(live.scan.status));
  const collapsedGroups=collapsedGroupsRaw?collapsedGroupsRaw.split(',').filter(Boolean):[];
  const toggleNavGroup=(label:string)=>setCollapsedGroupsRaw((collapsedGroups.includes(label)?collapsedGroups.filter(x=>x!==label):[...collapsedGroups,label]).join(','));
- const readPinnedPresets=():SmartFilterPreset[]=>{
+ const readAllSmartPresets=():SmartFilterPreset[]=>{
   try{
    const raw=localStorage.getItem('cinema-os-v2:library-smart-presets');
    if(!raw)return [];
    const outer:unknown=JSON.parse(raw);
    const list:unknown=typeof outer==='string'?JSON.parse(outer):outer;
-   return Array.isArray(list)?list.filter((item):item is SmartFilterPreset=>Boolean(item)&&typeof item==='object'&&typeof (item as SmartFilterPreset).id==='string'&&typeof (item as SmartFilterPreset).name==='string'&&Boolean((item as SmartFilterPreset).pinned)):[];
+   return Array.isArray(list)?list.filter((item):item is SmartFilterPreset=>Boolean(item)&&typeof item==='object'&&typeof (item as SmartFilterPreset).id==='string'&&typeof (item as SmartFilterPreset).name==='string'):[];
   }catch{return [];}
  };
- const [pinnedPresets,setPinnedPresets]=useState<SmartFilterPreset[]>(readPinnedPresets);
+ const [allSmartPresets,setAllSmartPresets]=useState<SmartFilterPreset[]>(readAllSmartPresets);
+ const pinnedPresets=useMemo(()=>allSmartPresets.filter(p=>Boolean(p.pinned)),[allSmartPresets]);
  const [pendingSmartPreset,setPendingSmartPreset]=useState<{preset:SmartFilterPreset;key:number}|null>(null);
  useEffect(()=>{
-  const sync=()=>setPinnedPresets(readPinnedPresets());
+  const sync=()=>setAllSmartPresets(readAllSmartPresets());
   window.addEventListener('avhub:smart-presets-changed',sync);
   window.addEventListener('storage',sync);
   return ()=>{window.removeEventListener('avhub:smart-presets-changed',sync);window.removeEventListener('storage',sync);};
@@ -438,7 +440,7 @@ function App(){
  {liveMode&&renamedUndoBatch.length>0&&<div className="toast" role="status" style={{bottom:toast||recycledNotice.length?'74px':'24px'}}><Check size={17}/>已按规则重命名 {renamedUndoBatch.length} 个文件<Button onClick={async()=>{const batch=[...renamedUndoBatch].reverse();setRenamedUndoBatch([]);let undone=0,failed=0;for(const item of batch){try{await fileOpLive({action:'rename',id:item.id,stem:item.oldStem});undone++;}catch{failed++;}}live.reload();notify(failed?`已撤销 ${undone} 项重命名，${failed} 项失败。`:`已撤销 ${undone} 个文件的重命名。`);}}>撤销本次重命名</Button><Button aria-label="关闭重命名提示" onClick={()=>setRenamedUndoBatch([])}><X size={14}/></Button></div>}
  {liveMode&&recycledNotice.length>0&&<div className="toast" role="status" style={{bottom:toast?'74px':'24px'}}><Trash2 size={17}/>已将 {recycledNotice.length===1?recycledNotice[0].title:`${recycledNotice.length} 个视频`} 移入系统回收站{recycledNotice.length===1&&<Button onClick={async()=>{const rec=recycledNotice[0];try{await fileOpLive({action:'restore-record',id:rec.id});setRecycledNotice([]);live.reload();notify(`已恢复「${rec.title}」。`);}catch(err){notify(err instanceof Error?err.message:'恢复失败');}}}>恢复视频</Button>}<Button onClick={()=>{setRecycledNotice([]);setRecycleRecordsOpen(true);}}>查看回收记录</Button><Button aria-label="关闭回收提示" onClick={()=>setRecycledNotice([])}><X size={14}/></Button></div>}
  {updateModal&&<UpdateModal info={updateModal} onClose={()=>setUpdateModal(null)} onOpenGitHub={()=>{void runLiveAppCommand('project-page').catch(err=>notify(err instanceof Error?err.message:'无法打开项目主页'));setUpdateModal(null);}}/>}
- {shortcutsOpen&&<Modal title="快捷键速查" onClose={()=>setShortcutsOpen(false)}><div className="shortcuts-modal-grid"><section><h3>浏览与详情页</h3><dl className="shortcuts-list"><div><dt>全局搜索与指令</dt><dd><kbd>Ctrl + K</kbd> / <kbd>/</kbd></dd></div><div><dt>老板键（隐身 + 停播 + 最小化）</dt><dd><kbd>Ctrl + Shift + H</kbd></dd></div><div><dt>收起 / 展开侧栏</dt><dd><kbd>Ctrl + B</kbd></dd></div><div><dt>返回上一页 / 前进下一页</dt><dd><kbd>Alt + ←/→</kbd> / <kbd>鼠标侧键</kbd></dd></div><div><dt>详情页切上一部 / 下一部</dt><dd><kbd>[</kbd> / <kbd>]</kbd></dd></div><div><dt>卡片中键直接播放</dt><dd><kbd>鼠标中键</kbd></dd></div><div><dt>媒体库键盘浏览</dt><dd><kbd>↑↓←→</kbd> / <kbd>Enter</kbd> / <kbd>Space</kbd></dd></div><div><dt>详情页收藏 / 标为已看</dt><dd><kbd>F</kbd> / <kbd>W</kbd></dd></div><div><dt>详情页片单 / 编辑资料</dt><dd><kbd>P</kbd> / <kbd>E</kbd></dd></div><div><dt>详情页立即播放</dt><dd><kbd>Shift + Enter</kbd></dd></div><div><dt>灯箱切图与缩放</dt><dd><kbd>←</kbd> / <kbd>→</kbd> / <kbd>滚轮</kbd></dd></div><div><dt>打开 / 关闭速查</dt><dd><kbd>?</kbd> / <kbd>Esc</kbd></dd></div></dl></section><section><h3>独立 MPV 播放窗口</h3><dl className="shortcuts-list"><div><dt>播放 / 暂停</dt><dd><kbd>Space</kbd> / <kbd>K</kbd> / <kbd>右键</kbd></dd></div><div><dt>快退 / 快进 5 秒</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd></div><div><dt>快退 / 快进 10 秒</dt><dd><kbd>J</kbd> / <kbd>L</kbd></dd></div><div><dt>音量（最高 150%）/ 静音</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>M</kbd></dd></div><div><dt>音频延迟微调（±0.1s）</dt><dd><kbd>Ctrl + Z</kbd> / <kbd>Ctrl + X</kbd></dd></div><div><dt>旋转画面</dt><dd><kbd>R</kbd> / <kbd>Shift + R</kbd></dd></div><div><dt>缩放与原分辨率截图</dt><dd><kbd>Ctrl + 滚轮</kbd> / <kbd>0</kbd> / <kbd>C</kbd></dd></div><div><dt>保存 / 跳转书签</dt><dd><kbd>B</kbd> / <kbd>Shift + B</kbd> / <kbd>Ctrl + B</kbd></dd></div><div><dt>切换内嵌章节 / 章节书签清单 / 回片头</dt><dd><kbd>Alt + ←/→</kbd> / <kbd>Shift + M</kbd> / <kbd>Home</kbd></dd></div><div><dt>A-B 片段循环 / 原画参数面板</dt><dd><kbd>Shift + L</kbd> / <kbd>I</kbd></dd></div><div><dt>切换音轨 / 字幕轨</dt><dd><kbd>A</kbd> / <kbd>Shift + V</kbd></dd></div><div><dt>鼠标侧键（可在设置切换）</dt><dd><kbd>侧键后退 / 前进</kbd></dd></div><div><dt>逐帧步进 / 画面镜像</dt><dd><kbd>,</kbd> / <kbd>.</kbd> / <kbd>H</kbd></dd></div><div><dt>画面比例切换 / 一键全还原</dt><dd><kbd>Shift + A</kbd> / <kbd>Ctrl + 0</kbd></dd></div><div><dt>对比度 / 亮度 / 饱和度微调</dt><dd><kbd>1·2</kbd> / <kbd>3·4</kbd> / <kbd>5·6</kbd></dd></div><div><dt>播放倍速 / 快捷循环 / 复位</dt><dd><kbd>[</kbd> / <kbd>]</kbd> / <kbd>Shift + S</kbd> / <kbd>Backspace</kbd></dd></div><div><dt>字幕显隐 / 延迟 / 缩放</dt><dd><kbd>V</kbd> / <kbd>Z·X</kbd> / <kbd>G·Shift+G</kbd></dd></div><div><dt>窗口置顶 / 全屏 / 睡眠定时 / 关闭</dt><dd><kbd>T</kbd> / <kbd>F</kbd> / <kbd>Ctrl + T</kbd> / <kbd>Q</kbd></dd></div></dl></section></div></Modal>}
+ {shortcutsOpen&&<Modal title="快捷键速查" onClose={()=>setShortcutsOpen(false)}><div className="shortcuts-modal-grid"><section><h3>浏览与详情页</h3><dl className="shortcuts-list"><div><dt>全局搜索与指令</dt><dd><kbd>Ctrl + K</kbd> / <kbd>/</kbd></dd></div><div><dt>老板键（隐身 + 停播 + 最小化）</dt><dd><kbd>Ctrl + Shift + H</kbd></dd></div><div><dt>收起 / 展开侧栏</dt><dd><kbd>Ctrl + B</kbd></dd></div><div><dt>返回上一页 / 前进下一页</dt><dd><kbd>Alt + ←/→</kbd> / <kbd>鼠标侧键</kbd></dd></div><div><dt>详情页切上一部 / 下一部</dt><dd><kbd>[</kbd> / <kbd>]</kbd></dd></div><div><dt>卡片中键直接播放</dt><dd><kbd>鼠标中键</kbd></dd></div><div><dt>媒体库键盘浏览</dt><dd><kbd>↑↓←→</kbd> / <kbd>Enter</kbd> / <kbd>Space</kbd></dd></div><div><dt>详情页收藏 / 标为已看</dt><dd><kbd>F</kbd> / <kbd>W</kbd></dd></div><div><dt>详情页片单 / 编辑资料</dt><dd><kbd>P</kbd> / <kbd>E</kbd></dd></div><div><dt>详情页立即播放</dt><dd><kbd>Shift + Enter</kbd></dd></div><div><dt>灯箱切图与缩放</dt><dd><kbd>←</kbd> / <kbd>→</kbd> / <kbd>滚轮</kbd></dd></div><div><dt>打开 / 关闭速查</dt><dd><kbd>?</kbd> / <kbd>Esc</kbd></dd></div></dl></section><section><h3>独立 MPV 播放窗口</h3><dl className="shortcuts-list"><div><dt>播放 / 暂停</dt><dd><kbd>Space</kbd> / <kbd>K</kbd> / <kbd>右键</kbd></dd></div><div><dt>快退 / 快进 5 秒</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd></div><div><dt>快退 / 快进 10 秒</dt><dd><kbd>J</kbd> / <kbd>L</kbd></dd></div><div><dt>音量（最高 150%）/ 静音</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>M</kbd></dd></div><div><dt>音频延迟微调（±0.1s）</dt><dd><kbd>Ctrl + Z</kbd> / <kbd>Ctrl + X</kbd></dd></div><div><dt>旋转画面</dt><dd><kbd>R</kbd> / <kbd>Shift + R</kbd></dd></div><div><dt>缩放与原分辨率截图</dt><dd><kbd>Ctrl + 滚轮</kbd> / <kbd>0</kbd> / <kbd>C</kbd></dd></div><div><dt>保存 / 跳转书签</dt><dd><kbd>B</kbd> / <kbd>Shift + B</kbd> / <kbd>Ctrl + B</kbd></dd></div><div><dt>切换内嵌章节 / 章节书签清单 / 回片头</dt><dd><kbd>Alt + ←/→</kbd> / <kbd>Shift + M</kbd> / <kbd>Home</kbd></dd></div><div><dt>A-B 片段循环 / 原画参数面板</dt><dd><kbd>Shift + L</kbd> / <kbd>I</kbd></dd></div><div><dt>切换音轨 / 字幕轨</dt><dd><kbd>A</kbd> / <kbd>Shift + V</kbd></dd></div><div><dt>鼠标侧键（可在设置切换）</dt><dd><kbd>侧键后退 / 前进</kbd></dd></div><div><dt>逐帧步进 / 画面镜像</dt><dd><kbd>,</kbd> / <kbd>.</kbd> / <kbd>H</kbd></dd></div><div><dt>画面比例切换 / 一键全还原</dt><dd><kbd>Shift + A</kbd> / <kbd>Ctrl + 0</kbd></dd></div><div><dt>对比度 / 亮度 / 饱和度微调</dt><dd><kbd>1·2</kbd> / <kbd>3·4</kbd> / <kbd>5·6</kbd></dd></div><div><dt>播放倍速 / 快捷循环 / 复位</dt><dd><kbd>[</kbd> / <kbd>]</kbd> / <kbd>Shift + S</kbd> / <kbd>Backspace</kbd></dd></div><div><dt>字幕显隐 / 延迟 / 缩放 / 位置</dt><dd><kbd>V</kbd> / <kbd>Z·X</kbd> / <kbd>G·Shift+G</kbd> / <kbd>Shift + ↑↓</kbd></dd></div><div><dt>窗口置顶 / 全屏 / 睡眠定时 / 关闭</dt><dd><kbd>T</kbd> / <kbd>F</kbd> / <kbd>Ctrl + T</kbd> / <kbd>Q</kbd></dd></div></dl></section></div></Modal>}
  {search&&(()=>{
   const q=searchQ.trim().toLowerCase();
   const mediaResults=(liveMode?(q?liveSearchItems.length?liveSearchItems:items.filter(m=>[m.title,m.mediaType==='jav'?m.number:'',...m.cast.flatMap(a=>[a.name,...a.aliases])].some(s=>matchesTextOrPinyin(s,q))).slice(0,8):liveSearchItems):items.filter(m=>[m.title,m.mediaType==='jav'?m.number:'',...m.cast.flatMap(a=>[a.name,...a.aliases]),...Object.entries(aliasMap).filter(([,id])=>m.cast.some(a=>a.id===id)).map(([alias])=>alias)].some(s=>matchesTextOrPinyin(s,q))).slice(0,8));
@@ -446,8 +448,20 @@ function App(){
   const playlistResults=q?playlists.filter(p=>matchesTextOrPinyin(p.name,q)).slice(0,4):[];
   const allGenres=liveMode&&live.facets?.genres?.length?live.facets.genres:Array.from(new Set(items.flatMap(m=>m.genres)));
   const tagResults=q?allGenres.filter(g=>matchesTextOrPinyin(g,q)).slice(0,5):[];
+  const builtinSmartPresets:SmartFilterPreset[]=[
+   {id:'builtin-4k-unwatched',name:'4K 未看',category:'all',query:'',mediaKind:'',resolution:'4K',genre:'',watch:'unwatched',status:'',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'',sort:'added',direction:'desc'},
+   {id:'builtin-4k-hdr',name:'4K HDR',category:'all',query:'',mediaKind:'',resolution:'4K',genre:'',watch:'',hdrOnly:'yes',status:'',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'',sort:'added',direction:'desc'},
+   {id:'builtin-5star',name:'5 星精选',category:'all',query:'',mediaKind:'',resolution:'',genre:'',watch:'',ratingFilter:'5',status:'',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'',sort:'added',direction:'desc'},
+   {id:'builtin-large-files',name:'大片 4–10GB',category:'all',query:'',mediaKind:'',resolution:'',genre:'',watch:'',sizeBand:'large',status:'',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'',sort:'size',direction:'desc'},
+   {id:'builtin-long-unwatched',name:'长片未看',category:'all',query:'',mediaKind:'',resolution:'',genre:'',watch:'unwatched',status:'',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'long',sort:'added',direction:'desc'},
+   {id:'builtin-unmatched',name:'待刮削',category:'all',query:'',mediaKind:'',resolution:'',genre:'',watch:'',status:'unmatched',actor:'',maker:'',label:'',series:'',date:'',format:'',durationBand:'',sort:'added',direction:'desc'},
+  ];
+  const combinedPresets=[...allSmartPresets,...builtinSmartPresets.filter(b=>!allSmartPresets.some(s=>s.name===b.name))];
+  const presetResults=q?combinedPresets.filter(p=>matchesTextOrPinyin(p.name,q)).slice(0,4):[];
+  const openSmartPreset=(preset:SmartFilterPreset)=>{setActor(null);go(preset.category||'all');setPendingSmartPreset({preset,key:Date.now()});};
   const cmdQuery=q.startsWith('>')?q.slice(1).trim():q;
   const allCommands=[
+   ...combinedPresets.map(p=>({id:`cmd-preset-${p.id}`,label:`智能视图：${p.name}`,keywords:`preset view 视图 筛选 ${p.name} ${p.resolution} ${p.hdrOnly?'hdr':''} ${p.watch==='unwatched'?'未看':''}`,run:()=>openSmartPreset(p)})),
    ...(liveMode?[
     {id:'cmd-scan',label:'扫描媒体库目录',keywords:'scan 扫描 刷新 目录',run:()=>{go('management');void live.startScan().catch(err=>notify(err instanceof Error?err.message:'启动扫描失败'));}},
     {id:'cmd-management',label:'打开媒体管理',keywords:'management 媒体管理 目录 统计 空间 标签',run:()=>go('management')},
@@ -467,9 +481,10 @@ function App(){
    {id:'cmd-settings',label:'打开应用设置',keywords:'settings 设置 偏好',run:()=>go('settings')},
   ];
   const cmdResults=(q.startsWith('>')||!q)?allCommands.filter(c=>!cmdQuery||`${c.label} ${c.keywords}`.toLowerCase().includes(cmdQuery)):allCommands.filter(c=>`${c.label} ${c.keywords}`.toLowerCase().includes(cmdQuery)).slice(0,3);
-  type SearchEntry={key:string;kind:'media';media:Media}|{key:string;kind:'actor';actor:Actor}|{key:string;kind:'playlist';playlist:(typeof playlists)[number]}|{key:string;kind:'tag';tag:string}|{key:string;kind:'cmd';label:string;run:()=>void};
+  type SearchEntry={key:string;kind:'media';media:Media}|{key:string;kind:'actor';actor:Actor}|{key:string;kind:'playlist';playlist:(typeof playlists)[number]}|{key:string;kind:'preset';preset:SmartFilterPreset}|{key:string;kind:'tag';tag:string}|{key:string;kind:'cmd';label:string;run:()=>void};
   const entries:SearchEntry[]=[
    ...(q.startsWith('>')?[]:mediaResults.map(m=>({key:`m:${m.id}`,kind:'media' as const,media:m}))),
+   ...(q.startsWith('>')?[]:presetResults.map(p=>({key:`sv:${p.id}`,kind:'preset' as const,preset:p}))),
    ...(q.startsWith('>')?[]:actorResults.map(a=>({key:`a:${a.id}`,kind:'actor' as const,actor:a}))),
    ...(q.startsWith('>')?[]:playlistResults.map(p=>({key:`p:${p.id}`,kind:'playlist' as const,playlist:p}))),
    ...(q.startsWith('>')?[]:tagResults.map(t=>({key:`t:${t}`,kind:'tag' as const,tag:t}))),
@@ -481,6 +496,7 @@ function App(){
    if(trimmed&&!trimmed.startsWith('>'))setRecentSearchesRaw([trimmed,...recentSearches.filter(x=>x!==trimmed)].slice(0,8).join('\n'));
    setSearch(false);
    if(entry.kind==='media'){if(shift)actions.play(entry.media);else actions.open(entry.media);}
+   else if(entry.kind==='preset'){openSmartPreset(entry.preset);}
    else if(entry.kind==='actor'){setActor(entry.actor);go('actors');}
    else if(entry.kind==='playlist'){go('playlists');}
    else if(entry.kind==='tag'){go('all');setLibraryQueries(prev=>({...prev,all:entry.tag}));}
@@ -511,6 +527,9 @@ function App(){
      if(entry.kind==='playlist'){
       const p=entry.playlist;
       return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><ListVideo size={16}/></span><span>{p.name}<small>播放片单 · {p.ids.length} 部作品</small></span><Badge>片单</Badge></button>;
+     }
+     if(entry.kind==='preset'){
+      return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><Bookmark size={16}/></span><span>{entry.preset.name}<small>一键套用筛选视图</small></span><Badge>智能视图</Badge></button>;
      }
      if(entry.kind==='tag'){
       return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><Search size={16}/></span><span>{entry.tag}<small>按标签筛选片库</small></span><Badge>标签</Badge></button>;
