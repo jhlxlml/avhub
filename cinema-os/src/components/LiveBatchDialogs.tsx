@@ -399,17 +399,18 @@ export function LiveRecycleRecordsModal({onChanged,onOpenPermissions,onClose,not
 }
 
 const RENAME_TEMPLATES=[
+ {label:'Emby / Jellyfin 标准',value:'{title} ({year}) [{resolution}]'},
+ {label:'全规格收藏',value:'{title} ({year}) [{resolution} {codec} {hdr}]'},
  {label:'番号 标题',value:'{number} {title}'},
- {label:'[番号] 标题',value:'[{number}] {title}'},
  {label:'番号 [演员] 标题',value:'{number} [{actor}] {title}'},
- {label:'[番号] 标题 - 演员',value:'[{number}] {title} - {actor}'},
- {label:'标题 (年份)',value:'{title} ({year})'},
+ {label:'[片商] 番号 标题',value:'[{maker}] {number} {title}'},
+ {label:'保留原名（仅清洗）',value:'{orig}'},
 ] as const;
 
 const WINDOWS_RESERVED_NAME=/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
-function sanitizeStem(raw:string){
- return raw.replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').replace(/[. ]+$/,'').trim().slice(0,160);
+function sanitizeStem(raw:string,maxLen=160){
+ return raw.replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').replace(/[. ]+$/,'').trim().slice(0,maxLen);
 }
 
 function resolutionTag(raw:string){
@@ -422,35 +423,58 @@ function resolutionTag(raw:string){
  return w>0?'SD':'';
 }
 
-export function renderRenameTemplate(template:string,m:Media){
+export function renderRenameTemplate(template:string,m:Media,options?:{findText?:string;replaceText?:string;maxLen?:number}){
  const number=m.mediaType==='jav'?m.number:'';
  const title=(m.localizedTitle||m.title||'').trim();
  const actor=m.cast.slice(0,2).map(a=>a.name).join(' ');
  const year=m.year?String(m.year):'';
  const maker=m.mediaType==='jav'?m.maker:'';
+ const label=m.mediaType==='jav'?m.label:'';
  const series=m.mediaType==='jav'?m.seriesName:'';
+ const date=m.mediaType==='jav'?m.releaseDate:'';
  const resolution=m.technical.resolution&&m.technical.resolution!=='未提供'?resolutionTag(m.technical.resolution):'';
- const replaced=template
+ const codec=m.technical.video&&m.technical.video!=='未提供'?m.technical.video.split('·')[0].trim().toUpperCase():'';
+ const hdr=/hdr|pq|hlg|smpte2084|dolby/i.test(m.technical.color||'')?'HDR':'';
+ const fn=m.filename||'';
+ const dot=fn.lastIndexOf('.');
+ const orig=dot>0?fn.slice(0,dot):fn;
+ let replaced=template
   .replace(/\{number\}/g,number)
   .replace(/\{title\}/g,title)
   .replace(/\{actor\}/g,actor)
   .replace(/\{year\}/g,year)
   .replace(/\{maker\}/g,maker)
+  .replace(/\{label\}/g,label)
   .replace(/\{series\}/g,series)
+  .replace(/\{date\}/g,date)
   .replace(/\{resolution\}/g,resolution)
+  .replace(/\{codec\}/g,codec)
+  .replace(/\{hdr\}/g,hdr)
+  .replace(/\{orig\}/g,orig);
+ if(options?.findText){
+  replaced=replaced.split(options.findText).join(options.replaceText??'');
+ }
+ replaced=replaced
   .replace(/\[\s*\]/g,'')
   .replace(/\(\s*\)/g,'')
+  .replace(/\s+\]/g,']')
+  .replace(/\[\s+/g,'[')
   .replace(/\s+-\s*$/g,'')
   .replace(/^\s*-\s+/g,'');
- return sanitizeStem(replaced);
+ return sanitizeStem(replaced,options?.maxLen??160);
 }
 
 export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media[];onDone:(summary:{ok:number;failed:number;errors:string[];renamed:{id:number;oldStem:string;newStem:string}[]})=>void;onClose:()=>void}){
  const [template,setTemplate]=useState(()=>{
   try{return localStorage.getItem('cinema-os-v2:rename-template')||'{number} {title}';}catch{return '{number} {title}';}
  });
+ const [findText,setFindText]=useState('');
+ const [replaceText,setReplaceText]=useState('');
+ const [autoTruncate,setAutoTruncate]=useState(true);
+ const [statusFilter,setStatusFilter]=useState<'all'|'ready'|'conflict'|'skip'>('all');
  const [excluded,setExcluded]=useState<Record<string,boolean>>({});
  const [busy,setBusy]=useState(false);
+ const [progress,setProgress]=useState({done:0,total:0});
  const [error,setError]=useState('');
 
  const updateTemplate=(next:string)=>{
@@ -466,10 +490,12 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
    const dot=filename.lastIndexOf('.');
    const oldStem=dot>0?filename.slice(0,dot):filename;
    const ext=dot>0?filename.slice(dot):'';
-   const nextStem=renderRenameTemplate(template,m);
+   const maxStem=autoTruncate?Math.max(40,Math.min(140,240-(m.folder.length+1+ext.length))):160;
+   const nextStem=renderRenameTemplate(template,m,{findText,replaceText,maxLen:maxStem});
+   const fullLen=m.folder.length+1+nextStem.length+ext.length;
    const key=`${m.folder.toLowerCase()}::${nextStem.toLowerCase()}${ext.toLowerCase()}`;
    if(nextStem&&!excluded[m.id])folderCounts.set(key,(folderCounts.get(key)??0)+1);
-   return {m,id,oldStem,ext,nextStem,key};
+   return {m,id,oldStem,ext,nextStem,fullLen,key};
   });
   return draft.map(row=>{
    let status:'ready'|'skip'|'conflict'='ready';
@@ -478,23 +504,27 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
    else if(!row.id||row.m.fileState==='missing'){status='skip';reason='文件缺失或不可用';}
    else if(!row.nextStem){status='conflict';reason='生成文件名为空';}
    else if(WINDOWS_RESERVED_NAME.test(row.nextStem)){status='conflict';reason='Windows 保留文件名';}
+   else if(row.fullLen>245){status='conflict';reason=`路径过长 (${row.fullLen} 字)`;}
    else if(row.nextStem===row.oldStem){status='skip';reason='与原名一致';}
    else if((folderCounts.get(row.key)??0)>1){status='conflict';reason='同目录重名冲突';}
    return {...row,status,reason};
   });
- },[mediaList,template,excluded]);
+ },[mediaList,template,findText,replaceText,autoTruncate,excluded]);
 
  const readyRows=previewRows.filter(r=>r.status==='ready');
  const conflictCount=previewRows.filter(r=>r.status==='conflict').length;
+ const skipCount=previewRows.filter(r=>r.status==='skip').length;
+ const visibleRows=statusFilter==='all'?previewRows:previewRows.filter(r=>r.status===statusFilter);
 
  const execute=async()=>{
   if(!readyRows.length||busy)return;
-  setBusy(true);setError('');
+  setBusy(true);setError('');setProgress({done:0,total:readyRows.length});
   let ok=0;
   const errors:string[]=[];
   const renamed:{id:number;oldStem:string;newStem:string}[]=[];
   try{
-   for(const row of readyRows){
+   for(let i=0;i<readyRows.length;i++){
+    const row=readyRows[i];
     try{
      await fileOpLive({action:'rename',id:row.id,stem:row.nextStem});
      ok++;
@@ -502,31 +532,45 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
     }catch(err){
      errors.push(`${row.oldStem}：${err instanceof Error?err.message:'重命名失败'}`);
     }
+    setProgress({done:i+1,total:readyRows.length});
    }
    onDone({ok,failed:errors.length,errors,renamed});
    onClose();
   }catch(err){
-   setError(err instanceof Error?err.message:'批量重命名失败');
+   setError(err instanceof Error?err.message:'批量整理命名失败');
   }finally{
    setBusy(false);
   }
  };
 
- return <Modal title={`按规则批量重命名（已选 ${mediaList.length} 项）`} onClose={onClose}>
+ return <Modal title={`智能片库整理引擎 · Dry-Run 预检（已选 ${mediaList.length} 项）`} onClose={()=>{if(!busy)onClose();}} wide>
   <div className="stack">
-   <Notice>扩展名锁定不变；严格遵守各目录「允许重命名」授权，未授权目录、保留名或同名冲突将自动拦截，不会覆盖现有文件，完成后支持一键撤销。</Notice>
+   <Notice>扩展名锁定不变；强制先 Dry-Run 差异预览并检测重名与 Windows 路径长度上限，严格遵守各目录「允许重命名」授权，不覆盖现有文件，完成后支持一键全部撤销。</Notice>
    <div className="actions">
     {RENAME_TEMPLATES.map(t=><Button key={t.label} type="button" aria-pressed={template===t.value} onClick={()=>updateTemplate(t.value)}>{t.label}</Button>)}
    </div>
-   <label>重命名模板（支持 {'{number}'} {'{title}'} {'{actor}'} {'{year}'} {'{maker}'} {'{series}'} {'{resolution}'}）
-    <input value={template} onChange={e=>updateTemplate(e.target.value)} maxLength={120} placeholder="例如：{number} [{actor}] {title}"/>
+   <label>归档命名模板（支持 {'{number}'} {'{title}'} {'{actor}'} {'{year}'} {'{maker}'} {'{label}'} {'{series}'} {'{date}'} {'{resolution}'} {'{codec}'} {'{hdr}'} {'{orig}'}）
+    <input value={template} onChange={e=>updateTemplate(e.target.value)} maxLength={140} placeholder="例如：{title} ({year}) [{resolution} {codec}]"/>
    </label>
+   <div className="clip-time-row">
+    <label>清洗查找文本（可选）<input value={findText} onChange={e=>setFindText(e.target.value)} maxLength={80} placeholder="如广告前缀或多余标记"/></label>
+    <label>替换为<input value={replaceText} onChange={e=>setReplaceText(e.target.value)} maxLength={80} placeholder="留空表示移除"/></label>
+   </div>
+   <div className="actions" style={{justifyContent:'space-between'}}>
+    <div className="tabs" role="tablist" aria-label="Dry-Run 状态筛选">
+     <Button aria-pressed={statusFilter==='all'} onClick={()=>setStatusFilter('all')}>全部 ({previewRows.length})</Button>
+     <Button aria-pressed={statusFilter==='ready'} onClick={()=>setStatusFilter('ready')}>可执行 ({readyRows.length})</Button>
+     <Button aria-pressed={statusFilter==='conflict'} onClick={()=>setStatusFilter('conflict')}>冲突拦截 ({conflictCount})</Button>
+     <Button aria-pressed={statusFilter==='skip'} onClick={()=>setStatusFilter('skip')}>跳过 ({skipCount})</Button>
+    </div>
+    <label className="checkbox-line"><input type="checkbox" checked={autoTruncate} onChange={e=>setAutoTruncate(e.target.checked)}/>超长路径自动安全截断</label>
+   </div>
    {error&&<Notice tone="error">{error}</Notice>}
    <div className="table-wrap" style={{maxHeight:'320px',overflowY:'auto'}}>
     <table>
-     <thead><tr><th>选</th><th>原文件名</th><th>预览新文件名</th><th>状态</th></tr></thead>
+     <thead><tr><th>选</th><th>原文件名</th><th>Dry-Run 预览新文件名</th><th>预检状态</th></tr></thead>
      <tbody>
-      {previewRows.map(row=><tr key={row.m.id}>
+      {visibleRows.map(row=><tr key={row.m.id}>
        <td><input type="checkbox" aria-label={`包含 ${row.oldStem}`} checked={!excluded[row.m.id]} onChange={e=>setExcluded(prev=>({...prev,[row.m.id]:!e.target.checked}))}/></td>
        <td><small>{row.oldStem}{row.ext}</small></td>
        <td><strong>{row.nextStem?`${row.nextStem}${row.ext}`:'—'}</strong></td>
@@ -536,9 +580,9 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
     </table>
    </div>
    <div className="dialog-actions">
-    <span className="muted-inline">可执行 {readyRows.length} 项{conflictCount?` · 冲突拦截 ${conflictCount} 项`:''}</span>
+    <span className="muted-inline">{busy?`正在执行 ${progress.done} / ${progress.total}…`:`可执行 ${readyRows.length} 项 · 跳过 ${skipCount} 项${conflictCount?` · 冲突拦截 ${conflictCount} 项`:''}`}</span>
     <Button type="button" disabled={busy} onClick={onClose}>取消</Button>
-    <Button type="button" className="primary" disabled={busy||!readyRows.length} onClick={()=>void execute()}>{busy?'重命名中…':`确认重命名 (${readyRows.length})`}</Button>
+    <Button type="button" className="primary" disabled={busy||!readyRows.length} onClick={()=>void execute()}>{busy?`执行中 (${progress.done}/${progress.total})…`:`确认归档重命名 (${readyRows.length})`}</Button>
    </div>
   </div>
  </Modal>;
