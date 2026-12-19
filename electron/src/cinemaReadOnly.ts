@@ -6,8 +6,9 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
+import {LanCompanionServer} from './lanCompanion';
 
-type PlaybackBridge=(action:'status'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -263,6 +264,20 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    if(!window.isMinimized())window.minimize();
   }
  };
+ const companion=new LanCompanionServer({
+  origin,
+  token,
+  playback:playback?(action,input)=>playback(action as Parameters<PlaybackBridge>[0],input):undefined,
+  onBossHide:triggerBossHide,
+ });
+ ipcMain.handle('cinema:companion',async(event,action:unknown)=>{
+  trusted(event);
+  if(action==='status')return companion.status();
+  if(action==='start')return companion.start();
+  if(action==='stop')return companion.stop();
+  if(action==='rotate-pin')return companion.rotatePin();
+  throw new Error('局域网伴侣操作无效');
+ });
  try{globalShortcut.register('CommandOrControl+Shift+H',triggerBossHide);}catch{}
  ipcMain.handle('cinema:app-command',async(event,command:unknown)=>{
   trusted(event);
@@ -781,7 +796,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   else if(cmd==='browser-forward')window.webContents.send('avhub:nav','forward');
  });
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-csv');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');});
+ window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}void companion.stop().catch(()=>{});requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-csv');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');ipcMain.removeHandler('cinema:companion');});
  void window.loadURL(entry);
  return window;
 }

@@ -538,6 +538,19 @@ export class IndependentPlayer{
       await s.client.command(['cycle','mute']);
       return {ok:true};
     }
+    if(action==='volume-delta'){
+      if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value)||Math.abs(request.value)>50)throw new Error('音量参数无效');
+      const p=s.client.playbackProperties??s.client.snapshot.properties;
+      const cur=typeof p.volume==='number'&&Number.isFinite(p.volume)?p.volume:100;
+      const next=Math.max(0,Math.min(150,Math.round(cur+request.value)));
+      await s.client.command(['set_property','volume',next]);
+      await this.toast(s,`音量 ${next}%`,1.4);
+      return {ok:true,volume:next};
+    }
+    if(action==='bookmark'){await this.bookmark(s);return {ok:true};}
+    if(action==='cycle-sub'){await this.cycleTrack(s,'sub');return {ok:true};}
+    if(action==='cycle-audio'){await this.cycleTrack(s,'audio');return {ok:true};}
+    if(action==='next'||action==='previous'){this.event(s,action);return {ok:true};}
     if(action==='screenshot')return this.capture(s);
     throw new Error('此操作由独立 MPV 窗口控制');
   }

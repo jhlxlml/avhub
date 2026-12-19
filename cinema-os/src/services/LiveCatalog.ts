@@ -36,6 +36,7 @@ declare global {
    cancelUpdateDownload?:()=>Promise<unknown>;
    revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
    onUpdateDownload?:(listener:(value:unknown)=>void)=>()=>void;
+   companion?:(action:'status'|'start'|'stop'|'rotate-pin')=>Promise<unknown>;
   };
  }
 }
@@ -755,6 +756,17 @@ export async function runLiveMediaAction(mediaId:number,action:'reveal'|'open'){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.mediaAction)throw new Error('文件定位桥接尚未就绪');
  return object(await bridge.mediaAction(mediaId,action));
+}
+export type LiveCompanionStatus={running:boolean;port:number|null;pin:string;urls:string[]};
+export async function runLiveCompanion(action:'status'|'start'|'stop'|'rotate-pin'):Promise<LiveCompanionStatus>{
+ if(!window.cinemaReadOnly?.companion)return {running:false,port:null,pin:'',urls:[]};
+ const o=object(await window.cinemaReadOnly.companion(action));
+ return {
+  running:o.running===true,
+  port:typeof o.port==='number'?o.port:null,
+  pin:text(o.pin),
+  urls:Array.isArray(o.urls)?o.urls.filter((u):u is string=>typeof u==='string'):[],
+ };
 }
 export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'){
  const bridge=window.cinemaReadOnly;

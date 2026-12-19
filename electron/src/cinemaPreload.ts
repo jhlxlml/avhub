@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  cancelUpdateDownload:():Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'cancel'}),
  revealDownloadedUpdate:(filePath:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'reveal',path:filePath}),
  onUpdateDownload:(listener:(value:unknown)=>void)=>subscribe('avhub:update-download',listener),
+ companion:(action:'status'|'start'|'stop'|'rotate-pin'):Promise<unknown>=>ipcRenderer.invoke('cinema:companion',action),
 });
 contextBridge.exposeInMainWorld('cinemaScraper',Object.freeze({
  command:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:scraper',input),

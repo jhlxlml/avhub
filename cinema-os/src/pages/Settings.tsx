@@ -3,7 +3,7 @@ import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,Re
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import {usePreference} from '../hooks/usePreference';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
-import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails} from '../services/LiveCatalog';
+import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
 import {THEMES} from '../theme';
@@ -34,6 +34,7 @@ const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:
  {tab:'播放',title:'原分辨率截图目录（C 键）',desc:'设置独立播放窗口截图保存路径',keywords:'截图 目录 路径 保存 原分辨率 c键'},
  {tab:'播放',title:'画质策略',desc:'原始文件无损直出，禁止静默有损转码',keywords:'画质 无损 原画 转码'},
  {tab:'播放',title:'默认首选音轨语言',desc:'自动匹配日语/中文/英语多音轨，不覆盖单部手动选择',keywords:'音轨 语言 日语 中文 英语 首选 音频 多音轨'},
+ {tab:'播放',title:'局域网伴侣与手机无线遥控',desc:'开启后可在同一 Wi-Fi 下用手机/平板浏览片库推播或无线遥控电脑 MPV（默认关闭）',keywords:'局域网 伴侣 手机 平板 遥控 投屏 推播 配对码 lan remote'},
  {tab:'字幕',title:'字幕字号',desc:'22px–38px，下次启动独立播放窗口生效',keywords:'字幕 字号 大小 字体 预览'},
  {tab:'字幕',title:'字幕颜色',desc:'纯净白 / 暖黄色 / 浅蓝色',keywords:'字幕 颜色 白色 黄色 蓝色'},
  {tab:'字幕',title:'字幕背景不透明度',desc:'0% 无底色，最高 85%',keywords:'字幕 背景 透明 不透明度 底色 对比度'},
@@ -100,6 +101,8 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [hoverPreview,setHoverPreview]=useState(()=>{try{return localStorage.getItem('cinema-os-hover-preview')!=='false';}catch{return true;}});
  const [preferredSubLang,setPreferredSubLang]=usePreference<'auto'|'zh'|'bilingual'|'ja'|'en'>('subtitle-preferred-lang','auto');
  const [preferredAudioLang,setPreferredAudioLang]=usePreference<'auto'|'ja'|'zh'|'en'>('audio-preferred-lang','auto');
+ const [companion,setCompanion]=useState<LiveCompanionStatus>({running:false,port:null,pin:'',urls:[]});
+ const [companionBusy,setCompanionBusy]=useState(false);
 
  useEffect(()=>{
   const valid=liveMode?(liveIds as readonly string[]):previewGroups;
@@ -125,6 +128,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
   }else if(group==='关于'){
    void getLiveDiagnostics(controller.signal).then(setDiagnostics).catch(()=>{});
   }else if(group==='播放'||group==='字幕'){
+   if(group==='播放')void runLiveCompanion('status').then(st=>{if(!controller.signal.aborted)setCompanion(st);}).catch(()=>{});
    void Promise.all([getLivePreferences(controller.signal),getLiveScreenshotSettings(controller.signal).catch(()=>null)]).then(([raw,shot])=>{
     const vals=raw.values&&typeof raw.values==='object'&&!Array.isArray(raw.values)?raw.values as Record<string,unknown>:{};
     const sec=typeof vals.mouseSeekSeconds==='number'&&Number.isFinite(vals.mouseSeekSeconds)?vals.mouseSeekSeconds:5;
@@ -263,6 +267,59 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
        <div className="setting-row"><div><h3>原分辨率截图目录（C 键）</h3><p>{serverPrefs.screenshotDir||serverPrefs.screenshotEffective||'默认应用截图目录'}</p></div><div className="actions"><Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const picked=await chooseLiveFolder('screenshots');if(picked){const saved=await saveLiveScreenshotSettings(picked);setServerPrefs(prev=>({...prev,screenshotDir:typeof saved.directory==='string'?saved.directory:picked,screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:picked}));notify('截图目录已更新。');}}catch(err){notify(err instanceof Error?err.message:'保存截图目录失败');}finally{setLiveBusy(false);}}}>选择目录</Button>{serverPrefs.screenshotDir&&<Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const saved=await saveLiveScreenshotSettings('');setServerPrefs(prev=>({...prev,screenshotDir:'',screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:typeof saved.default_directory==='string'?saved.default_directory:''}));notify('已恢复默认截图目录。');}catch(err){notify(err instanceof Error?err.message:'恢复默认截图目录失败');}finally{setLiveBusy(false);}}}>恢复默认</Button>}</div></div>
        <div className="setting-row"><div><h3>画质策略</h3><p>原始文件无损直出，禁止静默有损转码</p></div><Badge tone="green">原始无损</Badge></div>
        <div className="setting-row"><div><h3>默认首选音轨语言</h3><p>多音轨影片启动 MPV 时自动优先选择（不覆盖单部手动切换）</p></div><div className="segmented-inline" role="group" aria-label="默认首选音轨语言">{([['auto','自动'],['ja','日语'],['zh','中文'],['en','英语']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={preferredAudioLang===val} onClick={()=>{setPreferredAudioLang(val);notify(`首选音轨语言已设为「${label}」。`);}}>{label}</button>)}</div></div>
+      </div>
+     </div>
+
+     <div className="settings-group">
+      <h2 className="settings-group-title">局域网伴侣与手机无线遥控</h2>
+      <div className="settings-card">
+       <div className="setting-row">
+        <div>
+         <h3>局域网手机伴侣服务</h3>
+         <p>{companion.running?`已开启 · 端口 ${companion.port ?? ''} · 同一 Wi-Fi 下手机浏览器打开即可遥控 MPV 或选片推播`:'默认关闭，仅限同一局域网设备通过 6 位动态配对码访问，关闭应用自动停止'}</p>
+        </div>
+        <div className="actions">
+         <Badge tone={companion.running?'green':undefined}>{companion.running?'运行中':'未开启'}</Badge>
+         <Button className={companion.running?'danger':'primary'} disabled={companionBusy} onClick={async()=>{
+          setCompanionBusy(true);
+          try{
+           const next=await runLiveCompanion(companion.running?'stop':'start');
+           setCompanion(next);
+           notify(next.running?'局域网伴侣已开启，可用手机浏览器访问下方地址。':'局域网伴侣已停止。');
+          }catch(err){notify(err instanceof Error?err.message:'切换局域网伴侣失败');}
+          finally{setCompanionBusy(false);}
+         }}>{companion.running?'停止服务':'开启服务'}</Button>
+        </div>
+       </div>
+       {companion.running&&<>
+        <div className="setting-row">
+         <div><h3>6 位动态配对码</h3><p>防止同网段未授权访问，重置后已连接设备需重新验证</p></div>
+         <div className="actions">
+          <Badge tone="amber">{companion.pin}</Badge>
+          <Button disabled={companionBusy} onClick={async()=>{
+           setCompanionBusy(true);
+           try{
+            const next=await runLiveCompanion('rotate-pin');
+            setCompanion(next);
+            notify(`配对码已重置为 ${next.pin}。`);
+           }catch(err){notify(err instanceof Error?err.message:'重置配对码失败');}
+           finally{setCompanionBusy(false);}
+          }}><RefreshCw size={14}/>重置配对码</Button>
+         </div>
+        </div>
+        <div className="setting-row">
+         <div>
+          <h3>手机直连地址</h3>
+          <p>{companion.urls.length?companion.urls[0]:`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`}</p>
+         </div>
+         <div className="actions">
+          <Button onClick={()=>{
+           const target=companion.urls[0]||`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`;
+           void navigator.clipboard?.writeText(target).then(()=>notify('已复制手机直连地址（含配对码，打开即自动登录）。')).catch(()=>notify('无法写入剪贴板'));
+          }}>复制直连地址</Button>
+         </div>
+        </div>
+       </>}
       </div>
      </div>
     </>}
