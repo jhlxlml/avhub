@@ -304,6 +304,7 @@ class AiSubtitlesTests(unittest.TestCase):
 
         zip_buf = io.BytesIO()
         with zipfile.ZipFile(zip_buf, 'w') as zf:
+            zf.writestr('Release/main.exe', b'MZ-deprecated-stub')
             zf.writestr('Release/whisper-cli.exe', b'MZ-fake-exe')
             zf.writestr('Release/whisper.dll', b'MZ-fake-dll')
             zf.writestr('../evil.exe', b'ignored')
@@ -339,7 +340,14 @@ class AiSubtitlesTests(unittest.TestCase):
                 self.assertIsNotNone(st)
                 self.assertEqual(st['install']['job']['status'], 'completed')
                 self.assertTrue((data_dir / 'whisper' / 'engine' / 'cpu' / 'whisper-cli.exe').is_file())
+                self.assertFalse((data_dir / 'whisper' / 'engine' / 'cpu' / 'main.exe').exists())
                 self.assertFalse((data_dir / 'whisper' / 'engine' / 'evil.exe').exists())
+                # Even if a deprecated main.exe already exists next to whisper-cli.exe, ignore it
+                (data_dir / 'whisper' / 'engine' / 'cpu' / 'main.exe').write_bytes(b'MZ-deprecated')
+                st_again = mgr.status()
+                managed_engs = [e for e in st_again['engines'] if str(data_dir).lower() in e.get('path', '').lower()]
+                self.assertEqual(len(managed_engs), 1)
+                self.assertTrue(managed_engs[0]['path'].lower().endswith('whisper-cli.exe'))
                 self.assertTrue(any(e['id'] == 'whisper-cpp-cpu' and e['installed'] for e in st['install']['engines']))
 
                 mgr.start_install('model', 'ggml-small', url_override=f'http://127.0.0.1:{srv.server_port}/ggml-small.bin')

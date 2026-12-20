@@ -667,8 +667,11 @@ def _resolve_whisper_engine_asset(variant: str, release_api: str = _WHISPER_RELE
 def _extract_engine_zip(zip_path: Path, target_dir: Path) -> Path:
     target_dir.mkdir(parents=True, exist_ok=True)
     target_root = target_dir.resolve()
-    extracted_exe: Path | None = None
+    extracted_cli: Path | None = None
+    extracted_fallback: Path | None = None
     with zipfile.ZipFile(zip_path, 'r') as zf:
+        zip_names = {Path(info.filename).name.lower() for info in zf.infolist() if not info.is_dir()}
+        has_cli = 'whisper-cli.exe' in zip_names or 'whisper-cpp.exe' in zip_names
         for info in zf.infolist():
             if info.is_dir():
                 continue
@@ -676,16 +679,23 @@ def _extract_engine_zip(zip_path: Path, target_dir: Path) -> Path:
             low = name.lower()
             if not name or not (low.endswith('.exe') or low.endswith('.dll')):
                 continue
+            if has_cli and low == 'main.exe':
+                continue
             dest = (target_root / name).resolve()
             if dest.parent != target_root:
                 raise RuntimeError('压缩包内文件路径异常，已阻止解压')
             with zf.open(info, 'r') as src, open(dest, 'wb') as out:
                 shutil.copyfileobj(src, out, length=256 * 1024)
-            if low in {'whisper-cli.exe', 'main.exe', 'whisper-cpp.exe'}:
-                extracted_exe = dest
-    if not extracted_exe or not extracted_exe.is_file():
-        raise RuntimeError('压缩包中未找到 whisper-cli.exe 或 main.exe')
-    return extracted_exe
+            if low in {'whisper-cli.exe', 'whisper-cpp.exe'}:
+                extracted_cli = dest
+            elif low == 'main.exe':
+                extracted_fallback = dest
+    if extracted_cli and extracted_cli.is_file():
+        (target_root / 'main.exe').unlink(missing_ok=True)
+        return extracted_cli
+    if extracted_fallback and extracted_fallback.is_file():
+        return extracted_fallback
+    raise RuntimeError('压缩包中未找到 whisper-cli.exe 或 main.exe')
 
 
 def _stream_download(
@@ -774,6 +784,10 @@ def _scan_dir_for_whisper(root: Path) -> tuple[list[dict[str, str]], list[dict[s
             return
         has_model_bin = False
         has_ct2_meta = False
+        folder_has_cli = any(
+            not e.is_symlink() and e.is_file() and e.name.lower() in {'whisper-cli.exe', 'whisper-cpp.exe', 'whisper-cli'}
+            for e in entries
+        )
         subdirs: list[Path] = []
         for entry in entries:
             try:
@@ -790,7 +804,7 @@ def _scan_dir_for_whisper(root: Path) -> tuple[list[dict[str, str]], list[dict[s
                             seen_eng.add(rpath.lower())
                             engines.append({'id': eid, 'label': f'{lbl} ({root.name})', 'path': rpath})
                     elif low == 'main.exe' and 'whisper' in str(folder).lower():
-                        if 'const-me' in str(folder).lower():
+                        if folder_has_cli or 'const-me' in str(folder).lower():
                             continue
                         rpath = str(entry.resolve())
                         if rpath.lower() not in seen_eng:
@@ -876,17 +890,18 @@ def detect_ai_subtitle_engines(custom_dir: str = '', managed_dir: Path | None = 
 
     def _eng_rank(e: dict[str, str]) -> int:
         p = (e.get('path') or '').lower()
+        is_cli = p.endswith('whisper-cli.exe') or p.endswith('whisper-cpp.exe') or p.endswith('whisper-cli')
         if e['id'] == 'whisper-cpp' and 'cuda' in p:
-            return 0
+            return 0 if is_cli else 1
         if e['id'] == 'whisper-cpp' and 'vulkan' in p:
-            return 1
+            return 2 if is_cli else 3
         if e['id'] == 'faster-whisper-xxl':
-            return 2
-        if e['id'] == 'whisper-cpp':
-            return 3
-        if e['id'] == 'faster-whisper':
             return 4
-        return 5
+        if e['id'] == 'whisper-cpp':
+            return 5 if is_cli else 6
+        if e['id'] == 'faster-whisper':
+            return 7
+        return 8
 
     engines.sort(key=_eng_rank)
 
