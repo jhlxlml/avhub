@@ -345,7 +345,8 @@ class AiSubtitlesTests(unittest.TestCase):
                 # Even if a deprecated main.exe already exists next to whisper-cli.exe, ignore it
                 (data_dir / 'whisper' / 'engine' / 'cpu' / 'main.exe').write_bytes(b'MZ-deprecated')
                 st_again = mgr.status()
-                managed_engs = [e for e in st_again['engines'] if str(data_dir).lower() in e.get('path', '').lower()]
+                resolved_data = str(data_dir.resolve()).lower()
+                managed_engs = [e for e in st_again['engines'] if resolved_data in e.get('path', '').lower()]
                 self.assertEqual(len(managed_engs), 1)
                 self.assertTrue(managed_engs[0]['path'].lower().endswith('whisper-cli.exe'))
                 self.assertTrue(any(e['id'] == 'whisper-cpp-cpu' and e['installed'] for e in st['install']['engines']))
