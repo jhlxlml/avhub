@@ -460,5 +460,42 @@ class AiSubtitlesTests(unittest.TestCase):
             srv.server_close()
 
 
+    def test_subtitle_fulltext_search_incremental_and_dedup(self):
+        import sqlite3
+        from app.subtitle_search import search_subtitles
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / 'data'
+            sub_dir = data_dir / 'subtitles' / '101'
+            sub_dir.mkdir(parents=True)
+            (sub_dir / 'film.bilingual.srt').write_text(
+                '1\n00:01:20,000 --> 00:01:23,000\n今天天气真不错\n今日はいい天気\n\n'
+                '2\n00:05:10,000 --> 00:05:12,000\n谢谢光临\nありがとう\n',
+                encoding='utf-8',
+            )
+            (sub_dir / 'film.zh-cn.srt').write_text(
+                '1\n00:01:20,500 --> 00:01:23,000\n今天天气真不错\n',
+                encoding='utf-8',
+            )
+            conn = sqlite3.connect(':memory:')
+            conn.row_factory = sqlite3.Row
+            conn.execute('CREATE TABLE media(id INTEGER PRIMARY KEY, title TEXT, name TEXT, missing INTEGER DEFAULT 0)')
+            conn.execute('CREATE TABLE media_catalog_meta(media_id INTEGER PRIMARY KEY, localized_title TEXT)')
+            conn.execute("INSERT INTO media(id, title, name, missing) VALUES(101, 'Demo Film', 'demo.mp4', 0)")
+            conn.execute("INSERT INTO media_catalog_meta(media_id, localized_title) VALUES(101, '测试电影')")
+
+            hits = search_subtitles(conn, data_dir, '天气真不错', force_sync=True)
+            # Both bilingual & zh-cn hit around 80s -> deduplicated into 1 hit
+            self.assertEqual(len(hits), 1)
+            self.assertEqual(hits[0]['media_id'], 101)
+            self.assertEqual(hits[0]['title'], '测试电影')
+            self.assertGreaterEqual(hits[0]['start_sec'], 80.0)
+
+            hits_ja = search_subtitles(conn, data_dir, 'ありがとう', force_sync=True)
+            self.assertEqual(len(hits_ja), 1)
+            self.assertEqual(hits_ja[0]['start_sec'], 310.0)
+            conn.close()
+
+
 if __name__ == '__main__':
     unittest.main()

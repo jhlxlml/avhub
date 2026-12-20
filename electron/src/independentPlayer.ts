@@ -148,6 +148,21 @@ export class IndependentPlayer{
         else if(cmd==='toggle-ontop')void this.toggleOntop(s).catch(()=>{});
         else if(cmd==='ab-loop')void this.toggleAbLoop(s).catch(()=>{});
         else if(cmd==='speed-down'||cmd==='speed-up'||cmd==='speed-reset')void this.adjustSpeed(s,cmd).catch(()=>{});
+        else if(cmd==='set-intro'||cmd==='set-outro'){
+          const p=s.client.playbackProperties??s.client.snapshot.properties;
+          const pos=typeof p['time-pos']==='number'&&Number.isFinite(p['time-pos'])?Math.max(0,p['time-pos']):0;
+          const dur=typeof p.duration==='number'&&Number.isFinite(p.duration)&&p.duration>0?p.duration:0;
+          if(cmd==='set-intro'){
+            const sec=Math.max(0,Math.min(600,Math.floor(pos)));
+            this.event(s,'set-intro',String(sec));
+            const mm=Math.floor(sec/60),ss=sec%60;
+            void this.toast(s,`已将 ${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')} 设为本剧集跳过片头`,2.4);
+          }else if(dur>0){
+            const rem=Math.max(0,Math.min(600,Math.floor(dur-pos)));
+            this.event(s,'set-outro',String(rem));
+            void this.toast(s,`已设片尾剩余 ${rem} 秒自动切下一集`,2.4);
+          }
+        }
         else if(cmd==='next'||cmd==='previous')this.event(s,cmd);
       });
       client.snapshot.seekPolicy=prefs.values?.mpvSeekPolicy??'fast';

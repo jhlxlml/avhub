@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from . import startup_trace
 from . import catalog_schema
+from .subtitle_search import search_subtitles as search_indexed_subtitles
 from .ai_subtitles import (
     AiSubtitleManager,
     parse_subtitle_file,
@@ -2639,6 +2640,13 @@ class AiTranslateTestInput(BaseModel):
     llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
     llama_model: str = Field(default='', max_length=120)
     llama_api_key: str = Field(default='', max_length=240)
+
+
+@app.get('/api/subtitles/search')
+def search_media_subtitles(q: str = Query(..., min_length=1, max_length=200), limit: int = Query(20, ge=1, le=50)):
+    with connection() as db:
+        hits = search_indexed_subtitles(db, DATA, q, limit=limit)
+    return {'items': hits}
 
 
 @app.get('/api/subtitles/ai/status')

@@ -713,6 +713,16 @@ export type LiveAiInstallJob={id:string;kind:'engine'|'model';target_id:string;l
 export type LiveAiInstallCatalog={managed_dir:string;engines:LiveAiInstallItem[];models:LiveAiInstallItem[];job:LiveAiInstallJob|null;manual_links:{engine_releases:string;models_repo:string}};
 export type LiveAiSubtitleJob={id:string;media_id:number;title:string;language:string;model:string;status:'queued'|'extracting'|'transcribing'|'translating'|'completed'|'failed'|'cancelled';progress:number;message:string;output_name:string;output_path:string;error:string;failed_stage?:string;can_retry_translate?:boolean;elapsed_sec:number;segments:number;last_ts:number;duration:number};
 export type LiveAiSubtitleStatus={available:boolean;engine:string|null;engines:{id:string;label:string}[];local_models:LiveAiLocalModel[];custom_dir:string;detected_dirs:string[];hint:string;jobs:LiveAiSubtitleJob[];install?:LiveAiInstallCatalog};
+export type LiveSubtitleSearchHit={media_id:number;title:string;filename:string;start_sec:number;text:string};
+export async function searchLiveSubtitles(q:string,limit=12,signal?:AbortSignal):Promise<LiveSubtitleSearchHit[]>{
+ const o=object(await readLive(`/api/subtitles/search?q=${encodeURIComponent(q)}&limit=${limit}`,signal??new AbortController().signal));
+ return Array.isArray(o.items)?o.items.flatMap(it=>{
+  if(!it||typeof it!=='object'||Array.isArray(it))return [];
+  const r=it as Record<string,unknown>;
+  const mid=number(r.media_id);
+  return mid>0?[{media_id:mid,title:text(r.title),filename:text(r.filename),start_sec:number(r.start_sec),text:text(r.text)}]:[];
+ }):[];
+}
 export async function getLiveAiSubtitleStatus(signal?:AbortSignal):Promise<LiveAiSubtitleStatus>{
  const o=object(await readLive('/api/subtitles/ai/status',signal??new AbortController().signal));
  const engines=Array.isArray(o.engines)?o.engines.flatMap(e=>e&&typeof e==='object'&&!Array.isArray(e)?[{id:text((e as Record<string,unknown>).id),label:text((e as Record<string,unknown>).label)}]:[]):[];

@@ -408,36 +408,58 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
         </div>
        </div>
        <div className="setting-row">
-        <div><h3>个人偏好配置迁移</h3><p>导出或导入智能视图、片头/片尾跳过、重命名模板、主题与浏览习惯（不含任何媒体路径）</p></div>
+        <div><h3>多机工作流配置迁移</h3><p>一键导出/导入智能视图、AI 字幕与翻译设置（自动剔除 API Key）、字幕外观、MPV 操控习惯、重命名模板与主题（不含任何本机路径）</p></div>
         <div className="actions">
-         <Button onClick={()=>{
+         <Button onClick={async()=>{
           try{
            const entries:Record<string,string>={};
            for(let i=0;i<localStorage.length;i++){
             const k=localStorage.key(i);
-            if(k&&k.startsWith('cinema-os-v2:')){const v=localStorage.getItem(k);if(v!==null)entries[k]=v;}
+            if(k&&k.startsWith('cinema-os-v2:')){
+             let v=localStorage.getItem(k);
+             if(v===null)continue;
+             if(k==='cinema-os-v2:ai-sub-translate'){
+              try{const o=JSON.parse(v) as Record<string,unknown>;delete o.llamaApiKey;v=JSON.stringify(o);}catch{}
+             }
+             entries[k]=v;
+            }
            }
-           const blob=new Blob([JSON.stringify({schema:'avhub-preferences-v1',exportedAt:new Date().toISOString(),preferences:entries},null,2)],{type:'application/json;charset=utf-8'});
+           const portableKeys=['mpvSeekPolicy','subtitleAppearance','mouseSeekSeconds','keyboardSeekSeconds','keyboardLongSeekSeconds','mouseSideAction','playbackSpeed','scanIgnoreDirs','autoScanIntervalMinutes','appearance'] as const;
+           const srvPrefs:Record<string,unknown>={};
+           try{
+            const raw=await getLivePreferences(new AbortController().signal);
+            const vals=raw.values&&typeof raw.values==='object'&&!Array.isArray(raw.values)?raw.values as Record<string,unknown>:{};
+            portableKeys.forEach(pk=>{if(pk in vals&&vals[pk]!==undefined)srvPrefs[pk]=vals[pk];});
+           }catch{}
+           const blob=new Blob([JSON.stringify({schema:'avhub-preferences-v2',exportedAt:new Date().toISOString(),preferences:entries,serverPreferences:srvPrefs},null,2)],{type:'application/json;charset=utf-8'});
            const url=URL.createObjectURL(blob);
-           const a=document.createElement('a');a.href=url;a.download=`avhub-preferences-${new Date().toISOString().slice(0,10)}.json`;a.click();
+           const a=document.createElement('a');a.href=url;a.download=`avhub-workflow-${new Date().toISOString().slice(0,10)}.json`;a.click();
            setTimeout(()=>URL.revokeObjectURL(url),1000);
-           notify(`已导出 ${Object.keys(entries).length} 项个人偏好配置。`);
-          }catch{notify('导出个人偏好配置失败');}
+           notify(`已导出 ${Object.keys(entries).length} 项前端偏好与 ${Object.keys(srvPrefs).length} 项播放器/扫描配置（已自动剔除 API Key）。`);
+          }catch{notify('导出工作流配置失败');}
          }}><Download size={14}/>导出配置 (.json)</Button>
          <label className="button" style={{cursor:'pointer'}}><Upload size={14}/>导入配置<input type="file" accept="application/json,.json" hidden aria-label="导入个人偏好配置" onChange={e=>{
           const file=e.target.files?.[0];e.target.value='';
           if(!file)return;
           if(file.size>262144){notify('配置文件过大（上限 256 KB）。');return;}
           const reader=new FileReader();
-          reader.onload=()=>{
+          reader.onload=async()=>{
            try{
-            const parsed=JSON.parse(String(reader.result||'')) as {schema?:unknown;preferences?:unknown};
-            if(!parsed||parsed.schema!=='avhub-preferences-v1'||!parsed.preferences||typeof parsed.preferences!=='object'||Array.isArray(parsed.preferences))throw new Error('无效的 AVHub 配置文件格式');
-            const entries=Object.entries(parsed.preferences as Record<string,unknown>).filter(([k,v])=>k.startsWith('cinema-os-v2:')&&typeof v==='string'&&v.length<=65536).slice(0,60);
+            const parsed=JSON.parse(String(reader.result||'')) as {schema?:unknown;preferences?:unknown;serverPreferences?:unknown};
+            if(!parsed||(parsed.schema!=='avhub-preferences-v1'&&parsed.schema!=='avhub-preferences-v2')||!parsed.preferences||typeof parsed.preferences!=='object'||Array.isArray(parsed.preferences))throw new Error('无效的 AVHub 配置文件格式');
+            const entries=Object.entries(parsed.preferences as Record<string,unknown>).filter(([k,v])=>k.startsWith('cinema-os-v2:')&&typeof v==='string'&&v.length<=65536).slice(0,80);
             if(!entries.length)throw new Error('配置文件中未包含有效偏好项');
             entries.forEach(([k,v])=>localStorage.setItem(k,v as string));
-            notify(`已导入 ${entries.length} 项个人偏好配置，重新打开或刷新页面后全部生效。`);
-           }catch(err){notify(err instanceof Error?err.message:'导入个人偏好配置失败');}
+            window.dispatchEvent(new Event('avhub:smart-presets-changed'));
+            let srvCount=0;
+            if(parsed.serverPreferences&&typeof parsed.serverPreferences==='object'&&!Array.isArray(parsed.serverPreferences)){
+             const allowed=new Set(['mpvSeekPolicy','subtitleAppearance','mouseSeekSeconds','keyboardSeekSeconds','keyboardLongSeekSeconds','mouseSideAction','playbackSpeed','scanIgnoreDirs','autoScanIntervalMinutes','appearance']);
+             const patch:Record<string,unknown>={};
+             Object.entries(parsed.serverPreferences as Record<string,unknown>).forEach(([k,v])=>{if(allowed.has(k)&&v!==undefined){patch[k]=v;srvCount++;}});
+             if(srvCount>0)await saveLivePreferences(patch).catch(()=>{srvCount=0;});
+            }
+            notify(`已导入 ${entries.length} 项前端偏好${srvCount?`与 ${srvCount} 项播放器配置`:''}，智能视图已即时生效。`);
+           }catch(err){notify(err instanceof Error?err.message:'导入工作流配置失败');}
           };
           reader.readAsText(file,'utf-8');
          }}/></label>

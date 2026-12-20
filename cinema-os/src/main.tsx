@@ -6,7 +6,7 @@ import {ContextMenuHost} from './components/ContextMenu';
 import {FloatingPagination} from './components/FloatingPagination';
 import {createPreviewCatalog} from './services/PreviewCatalog';
 import {useLiveStore} from './services/LiveStore';
-import {clearAllLiveHistory,exportLiveNfo,exportLivePlaylist,fetchLiveActorCostars,fetchLiveRelatedMedia,fileOpLive,formatClock,getLiveAiSubtitleStatus,importLiveActorPortraits,importLivePlaylist,reingestLiveSidecar,retryLiveThumbnail,runLiveAppCommand,runLiveMediaAction,setLiveActorPortrait,startLiveAiSubtitle,toUploadableCoverDataUrl,updateLiveActor,type LiveActorCostar,type LiveAiSubtitleJob} from './services/LiveCatalog';
+import {clearAllLiveHistory,exportLiveNfo,exportLivePlaylist,fetchLiveActorCostars,fetchLiveRelatedMedia,fileOpLive,formatClock,getLiveAiSubtitleStatus,importLiveActorPortraits,importLivePlaylist,reingestLiveSidecar,retryLiveThumbnail,runLiveAppCommand,runLiveMediaAction,searchLiveSubtitles,setLiveActorPortrait,startLiveAiSubtitle,toUploadableCoverDataUrl,updateLiveActor,type LiveActorCostar,type LiveAiSubtitleJob,type LiveSubtitleSearchHit} from './services/LiveCatalog';
 import {bindFormFromMedia,bindFormFromRecord,buildBindCatalogPayload,extractRecordGenres,syncScrapedActorPortraits,syncScrapedCoverToLive,syncScrapedGalleryToLive} from './services/scraperBind';
 import {ActorAvatar} from './components/ActorAvatar';
 import {LiveBatchRecycleModal,LiveBatchRenameModal,LiveBulkEditModal,LiveRecentRecycleModal,LiveRecycleRecordsModal} from './components/LiveBatchDialogs';
@@ -480,6 +480,16 @@ function App(){
   window.addEventListener('avhub:ai-sub-changed',onChanged);
   return ()=>{alive=false;window.clearTimeout(timer);window.removeEventListener('avhub:ai-sub-changed',onChanged);};
  },[liveMode]);
+ const [searchSubHits,setSearchSubHits]=useState<LiveSubtitleSearchHit[]>([]);
+ useEffect(()=>{
+  const q=searchQ.trim();
+  if(!search||!liveMode||q.length<2||q.startsWith('>')){setSearchSubHits([]);return;}
+  const ctrl=new AbortController();
+  const timer=window.setTimeout(()=>{
+   void searchLiveSubtitles(q,8,ctrl.signal).then(hits=>{if(!ctrl.signal.aborted)setSearchSubHits(hits);}).catch(()=>{if(!ctrl.signal.aborted)setSearchSubHits([]);});
+  },220);
+  return ()=>{window.clearTimeout(timer);ctrl.abort();};
+ },[search,liveMode,searchQ]);
  useEffect(()=>{
   const sync=()=>setAllSmartPresets(readAllSmartPresets());
   window.addEventListener('avhub:smart-presets-changed',sync);
@@ -550,9 +560,10 @@ function App(){
    {id:'cmd-settings',label:'打开应用设置',keywords:'settings 设置 偏好',run:()=>go('settings')},
   ];
   const cmdResults=(q.startsWith('>')||!q)?allCommands.filter(c=>!cmdQuery||`${c.label} ${c.keywords}`.toLowerCase().includes(cmdQuery)):allCommands.filter(c=>`${c.label} ${c.keywords}`.toLowerCase().includes(cmdQuery)).slice(0,3);
-  type SearchEntry={key:string;kind:'media';media:Media}|{key:string;kind:'actor';actor:Actor}|{key:string;kind:'playlist';playlist:(typeof playlists)[number]}|{key:string;kind:'preset';preset:SmartFilterPreset}|{key:string;kind:'tag';tag:string}|{key:string;kind:'cmd';label:string;run:()=>void};
+  type SearchEntry={key:string;kind:'media';media:Media}|{key:string;kind:'subtitle';hit:LiveSubtitleSearchHit}|{key:string;kind:'actor';actor:Actor}|{key:string;kind:'playlist';playlist:(typeof playlists)[number]}|{key:string;kind:'preset';preset:SmartFilterPreset}|{key:string;kind:'tag';tag:string}|{key:string;kind:'cmd';label:string;run:()=>void};
   const entries:SearchEntry[]=[
    ...(q.startsWith('>')?[]:mediaResults.map(m=>({key:`m:${m.id}`,kind:'media' as const,media:m}))),
+   ...(q.startsWith('>')?[]:searchSubHits.map((hit,idx)=>({key:`sub:${hit.media_id}:${hit.start_sec}:${idx}`,kind:'subtitle' as const,hit}))),
    ...(q.startsWith('>')?[]:presetResults.map(p=>({key:`sv:${p.id}`,kind:'preset' as const,preset:p}))),
    ...(q.startsWith('>')?[]:actorResults.map(a=>({key:`a:${a.id}`,kind:'actor' as const,actor:a}))),
    ...(q.startsWith('>')?[]:playlistResults.map(p=>({key:`p:${p.id}`,kind:'playlist' as const,playlist:p}))),
@@ -565,6 +576,11 @@ function App(){
    if(trimmed&&!trimmed.startsWith('>'))setRecentSearchesRaw([trimmed,...recentSearches.filter(x=>x!==trimmed)].slice(0,8).join('\n'));
    setSearch(false);
    if(entry.kind==='media'){if(shift)actions.play(entry.media);else actions.open(entry.media);}
+   else if(entry.kind==='subtitle'){
+    const target=live.items.find(m=>m.nativeData?.mediaId===entry.hit.media_id);
+    if(target){void live.startPlay(target,entry.hit.start_sec);notify(`正在空降「${entry.hit.title}」${formatClock(entry.hit.start_sec)}…`);}
+    else{go('detail',`live:media:${entry.hit.media_id}`);notify(`已打开「${entry.hit.title}」（台词位置 ${formatClock(entry.hit.start_sec)}）`);}
+   }
    else if(entry.kind==='preset'){openSmartPreset(entry.preset);}
    else if(entry.kind==='actor'){setActor(entry.actor);go('actors');}
    else if(entry.kind==='playlist'){go('playlists');}
@@ -588,6 +604,10 @@ function App(){
      if(entry.kind==='media'){
       const m=entry.media;
       return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><SearchRowArt media={m} privateImage={privacy&&m.mediaType==='jav'}/><span>{privacy&&m.mediaType==='jav'?'隐私作品':m.mediaType==='jav'?`${m.number} · ${m.title}`:m.title}<small>{[m.year||'',m.provider||'',m.duration?`${m.duration} 分钟`:''].filter(Boolean).join(' · ')}</small></span><ArrowUpRight size={16}/></button>;
+     }
+     if(entry.kind==='subtitle'){
+      const h=entry.hit;
+      return <button key={entry.key} className={i===clampedIdx?'is-active':''} onMouseEnter={()=>setSearchIdx(i)} onClick={()=>runEntry(entry)}><span className="search-cmd-icon"><Play size={15} fill="currentColor"/></span><span>{privacy?'隐私台词命中':h.text}<small>{privacy?'隐私作品':h.title} · {formatClock(h.start_sec)}（点击空降播放）</small></span><Badge tone="green">台词</Badge></button>;
      }
      if(entry.kind==='actor'){
       const a=entry.actor;

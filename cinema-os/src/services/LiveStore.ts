@@ -278,6 +278,17 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     if(event.kind==='previous')void navigatePlayback('previous',active.mediaId,false);
     else if(event.kind==='next')void navigatePlayback('next',active.mediaId,false);
     else if(event.kind==='ended')void navigatePlayback('next',active.mediaId,true);
+    else if((event.kind==='set-intro'||event.kind==='set-outro')&&active.seriesId&&typeof detail==='string'){
+     const sec=Math.max(0,Math.min(600,Math.floor(Number(detail)||0)));
+     const key=event.kind==='set-intro'?'cinema-os-v2:series-intro-skip':'cinema-os-v2:series-outro-skip';
+     try{
+      const raw=localStorage.getItem(key);
+      const map=raw?JSON.parse(raw) as Record<string,number>:{};
+      if(sec>0)map[`series:${active.seriesId}`]=sec;
+      else delete map[`series:${active.seriesId}`];
+      localStorage.setItem(key,JSON.stringify(map));
+     }catch{}
+    }
    },
    onClosed:payload=>{
     if(switchingRef.current)return;
