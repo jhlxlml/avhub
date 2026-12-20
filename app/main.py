@@ -2258,7 +2258,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           size_band: Literal['small','medium','large','huge'] | None = None,
           hdr_only: Literal['yes'] | None = None,
           resolution: Literal['8K','4K','QHD','FHD','HD','SD'] | None = None,
-          has_subtitles: Literal['yes','no'] | None = None,
+          has_subtitles: Literal['yes','no','zh','foreign'] | None = None,
           has_note: Literal['yes'] | None = None,
           root_id: int | None = None, folder: str = '', recursive: bool = True, limit: int = Query(300, ge=1, le=1000),
           page: int | None = Query(None, ge=1), page_size: int = Query(48, ge=1, le=120),
@@ -2323,10 +2323,39 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
     elif size_band == 'huge': sql += " AND size>=10737418240"
     if hdr_only == 'yes':
         sql += " AND (video_color LIKE '%\"hdr\": true%' OR video_color LIKE '%\"hdr\":true%' OR video_color LIKE '%smpte2084%' OR video_color LIKE '%arib-std-b67%')"
-    if has_subtitles == 'yes':
-        sql += " AND subtitles IS NOT NULL AND subtitles != '' AND subtitles != '[]'"
-    elif has_subtitles == 'no':
-        sql += " AND (subtitles IS NULL OR subtitles = '' OR subtitles = '[]')"
+    if has_subtitles in {'yes', 'no', 'zh', 'foreign'}:
+        sub_root = DATA / 'subtitles'
+        any_att: list[int] = []
+        zh_att: list[int] = []
+        if sub_root.is_dir():
+            zh_pat = re.compile(r'(?:^|[._\-\s])(zh|chs|cht|zho|chi|cn|sc|tc|bilingual)(?:$|[._\-\s])|中文|简体|繁体|双语', re.I)
+            try:
+                for ent in sub_root.iterdir():
+                    if not ent.is_dir() or not ent.name.isdigit():
+                        continue
+                    mid = int(ent.name)
+                    try:
+                        files = [f.name for f in ent.iterdir() if f.is_file() and f.suffix.lower() in {'.srt', '.ass', '.ssa', '.vtt'}]
+                    except OSError:
+                        continue
+                    if files:
+                        any_att.append(mid)
+                        if any(zh_pat.search(fn) for fn in files):
+                            zh_att.append(mid)
+            except OSError:
+                pass
+        has_emb = "(subtitles IS NOT NULL AND subtitles != '' AND subtitles != '[]')"
+        emb_zh = "(subtitles LIKE '%\"zh%' OR subtitles LIKE '%\"chi%' OR subtitles LIKE '%\"zho%' OR subtitles LIKE '%\"chs%' OR subtitles LIKE '%\"cht%' OR subtitles LIKE '%中文%' OR subtitles LIKE '%简体%' OR subtitles LIKE '%繁体%' OR subtitles LIKE '%雙語%' OR subtitles LIKE '%双语%')"
+        any_clause = f"({has_emb} OR id IN ({','.join(map(str, any_att))}))" if any_att else has_emb
+        zh_clause = f"({emb_zh} OR id IN ({','.join(map(str, zh_att))}))" if zh_att else emb_zh
+        if has_subtitles == 'yes':
+            sql += f" AND {any_clause}"
+        elif has_subtitles == 'no':
+            sql += f" AND NOT {any_clause}"
+        elif has_subtitles == 'zh':
+            sql += f" AND {zh_clause}"
+        elif has_subtitles == 'foreign':
+            sql += f" AND {any_clause} AND NOT {zh_clause}"
     if rating_filter == '5':
         sql += " AND rating=5"
     elif rating_filter == '4plus':
