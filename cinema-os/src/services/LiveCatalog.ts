@@ -746,13 +746,27 @@ export async function getLiveAiSubtitleStatus(signal?:AbortSignal):Promise<LiveA
  }:undefined;
  return {available:o.available===true,engine:typeof o.engine==='string'?o.engine:null,engines,local_models,custom_dir:text(o.custom_dir),detected_dirs,hint:text(o.hint),jobs,install};
 }
-export type LiveAiTranslateOptions={translate_provider?:'none'|'llama_cpp'|'google';target_lang?:'zh-CN'|'zh-TW'|'en'|'ja';bilingual?:boolean;llama_url?:string;llama_model?:string;llama_api_key?:string;custom_prompt?:string;auto_set_default?:boolean};
+export type LiveAiTranslateOptions={translate_provider?:'none'|'llama_cpp'|'google';target_lang?:'zh-CN'|'zh-TW'|'en'|'ja';bilingual?:boolean;bilingual_ass?:boolean;llama_url?:string;llama_model?:string;llama_api_key?:string;custom_prompt?:string;auto_set_default?:boolean};
 export async function startLiveAiSubtitle(mediaId:number,language:'auto'|'ja'|'en'|'zh'|'ko'='auto',model='small',translate?:LiveAiTranslateOptions){
  return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/ai-generate`,{language,model,...(translate??{})}));
 }
-export async function startLiveSubtitleTranslate(mediaId:number,target:string|{embedded_index:number},options:{translate_provider:'llama_cpp'|'google';target_lang?:'zh-CN'|'zh-TW'|'en'|'ja';bilingual?:boolean;llama_url?:string;llama_model?:string;llama_api_key?:string;custom_prompt?:string;auto_set_default?:boolean}){
+export async function startLiveSubtitleTranslate(mediaId:number,target:string|{embedded_index:number},options:{translate_provider:'llama_cpp'|'google';target_lang?:'zh-CN'|'zh-TW'|'en'|'ja';bilingual?:boolean;bilingual_ass?:boolean;llama_url?:string;llama_model?:string;llama_api_key?:string;custom_prompt?:string;auto_set_default?:boolean}){
  const src=typeof target==='string'?{subtitle_path:target}:{embedded_index:target.embedded_index};
  return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/ai-translate`,{...src,...options}));
+}
+export type LiveSubtitleEntry={index:number;start_sec:number;end_sec:number;timecode:string;text:string};
+export type LiveSubtitleContent={name:string;path:string;is_attached:boolean;total:number;entries:LiveSubtitleEntry[]};
+export async function readLiveSubtitleContent(mediaId:number,subtitlePath:string,signal?:AbortSignal):Promise<LiveSubtitleContent>{
+ const o=object(await readLive(`/api/media/${mediaId}/subtitles/content?path=${encodeURIComponent(subtitlePath)}`,signal??new AbortController().signal));
+ const entries=Array.isArray(o.entries)?o.entries.flatMap(it=>{
+  if(!it||typeof it!=='object'||Array.isArray(it))return [];
+  const r=it as Record<string,unknown>;
+  return [{index:number(r.index),start_sec:number(r.start_sec),end_sec:number(r.end_sec),timecode:text(r.timecode),text:text(r.text)}];
+ }):[];
+ return {name:text(o.name),path:text(o.path),is_attached:o.is_attached===true,total:number(o.total),entries};
+}
+export async function saveLiveSubtitleEdit(mediaId:number,subtitlePath:string,entries:{timecode:string;text:string}[],offsetMs=0,setDefault=true){
+ return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/save-edit`,{subtitle_path:subtitlePath,entries,offset_ms:offsetMs,set_default:setDefault}));
 }
 export async function exportLiveSubtitle(mediaId:number,subtitlePath:string){
  const bridge=window.cinemaReadOnly;

@@ -13,6 +13,8 @@ from app.ai_subtitles import (
     format_srt_time,
     normalize_openai_endpoint,
     parse_srt,
+    render_bilingual_ass,
+    shift_srt_timecode,
     translate_srt_file,
 )
 
@@ -349,6 +351,59 @@ class AiSubtitlesTests(unittest.TestCase):
                 self.assertEqual(st['install']['job']['status'], 'completed')
                 self.assertTrue((data_dir / 'whisper' / 'models' / 'ggml-small.bin').is_file())
                 self.assertTrue(any(m['id'] == 'ggml-small' and m['installed'] for m in st['install']['models']))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+    def test_bilingual_ass_render_time_shift_and_missing_line_repair(self):
+        self.assertEqual(
+            shift_srt_timecode('00:00:01,500 --> 00:00:03,000', -500),
+            '00:00:01,000 --> 00:00:02,500',
+        )
+        ass_text = render_bilingual_ass([('00:00:01,000 --> 00:00:03,500', '你好世界', 'Hello world')])
+        self.assertIn('[V4+ Styles]', ass_text)
+        self.assertIn('Dialogue: 0,0:00:01.00,0:00:03.50,Primary,,0,0,0,,你好世界\\N{\\rSecondary}Hello world', ass_text)
+
+        calls = {'n': 0}
+
+        class _SkipOnceHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get('Content-Length', '0'))
+                _ = self.rfile.read(length)
+                calls['n'] += 1
+                # First call intentionally skips [2], repair pass translates [1]
+                reply = '[1] 你好' if calls['n'] == 1 else '[1] 谢谢'
+                body = json.dumps({'choices': [{'message': {'content': reply}}]}).encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):
+                pass
+
+        srv = HTTPServer(('127.0.0.1', 0), _SkipOnceHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / 'ja.srt'
+                dst_ass = Path(tmp) / 'ja.bilingual.ass'
+                dst_mono = Path(tmp) / 'ja.zh-cn.srt'
+                src.write_text('1\n00:00:00,000 --> 00:00:02,000\nこんにちは\n\n2\n00:00:02,000 --> 00:00:04,000\nありがとう\n', encoding='utf-8')
+                cnt = translate_srt_file(
+                    src, dst_ass, 'llama_cpp', 'zh-CN', True,
+                    f'http://127.0.0.1:{srv.server_port}', '', '', threading.Event(),
+                    mono_dst_srt=dst_mono, bilingual_ass=True,
+                )
+                self.assertEqual(cnt, 2)
+                self.assertEqual(calls['n'], 2)
+                ass_out = dst_ass.read_text(encoding='utf-8')
+                self.assertIn('谢谢\\N{\\rSecondary}ありがとう', ass_out)
+                mono_parsed = parse_srt(dst_mono.read_text(encoding='utf-8'))
+                self.assertEqual(mono_parsed[1][1], '谢谢')
         finally:
             srv.shutdown()
             srv.server_close()

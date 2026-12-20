@@ -54,6 +54,31 @@ def format_srt_time(seconds: float) -> str:
     return f'{h:02d}:{m:02d}:{s:02d},{ms:03d}'
 
 
+def srt_time_to_seconds(ts: str) -> float:
+    m = re.match(r'^(\d+):(\d{2}):(\d{2})[.,](\d{1,3})$', ts.strip())
+    if not m:
+        return 0.0
+    ms = int(m.group(4).ljust(3, '0')[:3])
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + ms / 1000.0
+
+
+def parse_timecode_bounds(tc: str) -> tuple[float, float]:
+    if '-->' not in tc:
+        return 0.0, 0.0
+    left, right = tc.split('-->', 1)
+    return srt_time_to_seconds(left), srt_time_to_seconds(right)
+
+
+def shift_srt_timecode(tc: str, offset_ms: int) -> str:
+    if not offset_ms or '-->' not in tc:
+        return tc
+    start, end = parse_timecode_bounds(tc)
+    delta = offset_ms / 1000.0
+    new_start = max(0.0, start + delta)
+    new_end = max(new_start + 0.05, end + delta)
+    return f'{format_srt_time(new_start)} --> {format_srt_time(new_end)}'
+
+
 def parse_srt(content: str) -> list[tuple[str, str]]:
     blocks = re.split(r'\r?\n\s*\r?\n', content.strip())
     entries: list[tuple[str, str]] = []
@@ -126,6 +151,51 @@ def render_srt(entries: list[tuple[str, str]]) -> str:
     for idx, (tc, text) in enumerate(entries, 1):
         out.append(f'{idx}\n{tc}\n{text}\n')
     return '\n'.join(out)
+
+
+def _srt_ts_to_ass(seconds: float) -> str:
+    cs_total = max(0, int(round(seconds * 100)))
+    h, rem = divmod(cs_total, 360_000)
+    m, rem = divmod(rem, 6_000)
+    s, cs = divmod(rem, 100)
+    return f'{h}:{m:02d}:{s:02d}.{cs:02d}'
+
+
+def _escape_ass_text(text: str) -> str:
+    return text.replace('{', '（').replace('}', '）').replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\\N').strip()
+
+
+def render_bilingual_ass(entries: list[tuple[str, str, str]]) -> str:
+    header = (
+        '[Script Info]\n'
+        'Title: AVHub Bilingual Subtitles\n'
+        'ScriptType: v4.00+\n'
+        'PlayResX: 1920\n'
+        'PlayResY: 1080\n'
+        'WrapStyle: 0\n'
+        'ScaledBorderAndShadow: yes\n\n'
+        '[V4+ Styles]\n'
+        'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, '
+        'Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, '
+        'Alignment, MarginL, MarginR, MarginV, Encoding\n'
+        'Style: Primary,Microsoft YaHei UI,56,&H00FFFFFF,&H000000FF,&H0014181C,&H64000000,-1,0,0,0,100,100,0,0,1,2.4,1.2,2,48,48,42,1\n'
+        'Style: Secondary,Microsoft YaHei UI,36,&H00CFD6D3,&H000000FF,&H0014181C,&H64000000,0,0,0,0,100,100,0,0,1,1.8,0.8,2,48,48,42,1\n\n'
+        '[Events]\n'
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+    )
+    lines: list[str] = [header]
+    for tc, primary, secondary in entries:
+        start_s, end_s = parse_timecode_bounds(tc)
+        p_txt = _escape_ass_text(primary)
+        s_txt = _escape_ass_text(secondary)
+        if not p_txt and not s_txt:
+            continue
+        if s_txt and s_txt.lower() != p_txt.lower():
+            body = f'{p_txt}\\N{{\\rSecondary}}{s_txt}'
+        else:
+            body = p_txt or s_txt
+        lines.append(f'Dialogue: 0,{_srt_ts_to_ass(start_s)},{_srt_ts_to_ass(end_s)},Primary,,0,0,0,,{body}\n')
+    return ''.join(lines)
 
 
 _HALLUCINATION_EXACT = {
@@ -371,6 +441,7 @@ def translate_srt_file(
     context_actors: list[str] | None = None,
     custom_prompt: str = '',
     checkpoint_path: Path | None = None,
+    bilingual_ass: bool = False,
 ) -> int:
     entries = parse_subtitle_file(src_srt)
     if not entries:
@@ -453,7 +524,45 @@ def translate_srt_file(
                 pass
         if on_progress:
             on_progress(min(total, start + len(chunk)), total)
-    dst_srt.write_text(render_srt(result_entries), encoding='utf-8')
+
+    # Auto-repair pass: if llama.cpp skipped any foreign-language lines, re-translate only those missed lines
+    if not cancel_ev.is_set() and provider == 'llama_cpp' and target_lang in {'zh-CN', 'zh-TW'} and len(mono_entries) == len(entries):
+        foreign_re = re.compile(r'[\u3040-\u30ff\uac00-\ud7af]|[A-Za-z]{4,}')
+        missed_indices = [
+            idx for idx, ((_, orig), (_, tr)) in enumerate(zip(entries, mono_entries))
+            if orig.strip() and tr.strip().lower() == orig.strip().lower() and foreign_re.search(orig)
+        ]
+        if 0 < len(missed_indices) <= 24:
+            for m_start in range(0, len(missed_indices), 8):
+                if cancel_ev.is_set():
+                    break
+                sub_idxs = missed_indices[m_start:m_start + 8]
+                sub_texts = [entries[i][1] for i in sub_idxs]
+                try:
+                    repaired = _translate_batch_llama_cpp(
+                        sub_texts,
+                        target_lang,
+                        llama_url,
+                        llama_model,
+                        llama_api_key,
+                        context_title=context_title,
+                        context_actors=context_actors,
+                        custom_prompt=custom_prompt,
+                    )
+                    for idx_i, rep in zip(sub_idxs, repaired):
+                        clean_rep = (rep or '').strip()
+                        tc, orig = entries[idx_i]
+                        if clean_rep and clean_rep.lower() != orig.strip().lower():
+                            mono_entries[idx_i] = (tc, clean_rep)
+                            result_entries[idx_i] = (tc, f'{clean_rep}\n{orig}' if bilingual else clean_rep)
+                except Exception:
+                    break
+
+    if bilingual and bilingual_ass and dst_srt.suffix.lower() == '.ass':
+        ass_rows = [(entries[i][0], mono_entries[i][1], entries[i][1]) for i in range(len(entries))]
+        dst_srt.write_text(render_bilingual_ass(ass_rows), encoding='utf-8')
+    else:
+        dst_srt.write_text(render_srt(result_entries), encoding='utf-8')
     if bilingual and mono_dst_srt is not None and mono_dst_srt != dst_srt:
         mono_dst_srt.write_text(render_srt(mono_entries), encoding='utf-8')
     if checkpoint_path is not None:
@@ -977,6 +1086,7 @@ class AiSubtitleManager:
         context_actors: list[str] | None = None,
         custom_prompt: str = '',
         auto_set_default: bool = True,
+        bilingual_ass: bool = False,
     ) -> dict[str, Any]:
         lang = language if language in ALLOWED_LANGUAGES else 'auto'
         t_prov = translate_provider if translate_provider in ALLOWED_TRANSLATE_PROVIDERS else 'none'
@@ -1001,6 +1111,7 @@ class AiSubtitleManager:
             'translate_provider': t_prov,
             'target_lang': t_lang,
             'bilingual': bool(bilingual),
+            'bilingual_ass': bool(bilingual_ass),
             'auto_set_default': bool(auto_set_default),
             'status': 'queued',
             'progress': 0,
@@ -1053,6 +1164,7 @@ class AiSubtitleManager:
         context_actors: list[str] | None = None,
         custom_prompt: str = '',
         auto_set_default: bool = True,
+        bilingual_ass: bool = False,
         source_video: Path | None = None,
         embedded_index: int | None = None,
         embedded_label: str = '',
@@ -1082,6 +1194,7 @@ class AiSubtitleManager:
             'translate_provider': translate_provider,
             'target_lang': t_lang,
             'bilingual': bool(bilingual),
+            'bilingual_ass': bool(bilingual_ass),
             'auto_set_default': bool(auto_set_default),
             'status': 'queued',
             'progress': 0,
@@ -1154,6 +1267,7 @@ class AiSubtitleManager:
                 t_prov = 'llama_cpp'
             t_lang = str(ov.get('target_lang') or job.get('target_lang') or 'zh-CN')
             bilingual = bool(ov['bilingual']) if 'bilingual' in ov and ov['bilingual'] is not None else bool(job.get('bilingual', True))
+            bilingual_ass = bool(ov['bilingual_ass']) if 'bilingual_ass' in ov and ov['bilingual_ass'] is not None else bool(job.get('bilingual_ass', False))
             auto_set_default = bool(ov['auto_set_default']) if 'auto_set_default' in ov and ov['auto_set_default'] is not None else bool(job.get('auto_set_default', True))
             llama_url = str(ov['llama_url']) if ov.get('llama_url') else str(job.get('_llama_url') or 'http://127.0.0.1:8080')
             llama_model = str(ov['llama_model']) if 'llama_model' in ov and ov['llama_model'] is not None else str(job.get('_llama_model') or '')
@@ -1176,6 +1290,7 @@ class AiSubtitleManager:
                 context_actors=context_actors,
                 custom_prompt=custom_prompt,
                 auto_set_default=auto_set_default,
+                bilingual_ass=bilingual_ass,
             )
         if mode == 'translate-embedded' and embedded_index is not None and source_video_raw and Path(source_video_raw).is_file():
             return self.enqueue_translate_existing(
@@ -1190,6 +1305,7 @@ class AiSubtitleManager:
                 context_actors=context_actors,
                 custom_prompt=custom_prompt,
                 auto_set_default=auto_set_default,
+                bilingual_ass=bilingual_ass,
                 source_video=Path(source_video_raw),
                 embedded_index=int(embedded_index),
                 embedded_label=embedded_label,
@@ -1232,6 +1348,7 @@ class AiSubtitleManager:
             t_prov = str(job.get('translate_provider') or 'none')
             t_lang = str(job.get('target_lang') or 'zh-CN')
             bilingual = bool(job.get('bilingual', True))
+            bilingual_ass = bool(job.get('bilingual_ass', False))
             auto_set_default = bool(job.get('auto_set_default', True))
             llama_url = str(job.get('_llama_url') or 'http://127.0.0.1:8080')
             llama_model = str(job.get('_llama_model') or '')
@@ -1289,7 +1406,8 @@ class AiSubtitleManager:
                 tmp_dir.mkdir(parents=True, exist_ok=True)
                 safe_stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', '_', raw_stem).strip(' .') or f'sub_{media_id}'
                 suffix = 'bilingual' if bilingual else t_lang.lower()
-                trans_name = f'{safe_stem[:118]}.{suffix}.srt'
+                ext = 'ass' if (bilingual and bilingual_ass) else 'srt'
+                trans_name = f'{safe_stem[:118]}.{suffix}.{ext}'
                 trans_path = out_dir / trans_name
                 mono_path = (out_dir / f'{safe_stem[:118]}.{t_lang.lower()}.srt') if bilingual else None
                 ckpt_path = _checkpoint_file(tmp_dir, trans_path)
@@ -1318,6 +1436,7 @@ class AiSubtitleManager:
                         context_actors=context_actors,
                         custom_prompt=custom_prompt,
                         checkpoint_path=ckpt_path,
+                        bilingual_ass=bilingual_ass,
                     )
                 except Exception as exc:
                     self._update(
@@ -1375,29 +1494,93 @@ class AiSubtitleManager:
         out_path = out_dir / out_name
 
         try:
-            self._update(job_id, status='extracting', progress=8, message='正在无损提取 16kHz 语音轨道…')
+            self._update(job_id, status='extracting', progress=2, message='正在高速提取 16kHz 语音轨道…')
             if self._custom_transcriber:
                 wav_path.write_bytes(b'RIFF')
             else:
                 ffmpeg = self._ffmpeg_fn()
                 if not ffmpeg:
                     raise RuntimeError('未找到 FFmpeg，无法提取音轨')
-                proc = subprocess.Popen(
-                    [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(source_path), '-vn', '-ac', '1', '-ar', '16000', '-f', 'wav', str(wav_path)],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-                )
-                while proc.poll() is None:
-                    if cancel_ev.is_set():
-                        proc.terminate()
+
+                def _fmt_ext_clock(sec: float) -> str:
+                    t = max(0, int(sec))
+                    h, rem = divmod(t, 3600)
+                    m, s = divmod(rem, 60)
+                    return f'{h}:{m:02d}:{s:02d}' if h else f'{m:02d}:{s:02d}'
+
+                def _run_extract(cmd: list[str]) -> tuple[int, str]:
+                    proc = subprocess.Popen(
+                        cmd,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                    )
+                    ext_state = {'sec': 0.0, 'speed': ''}
+
+                    def _prog_reader() -> None:
+                        if not proc.stdout:
+                            return
+                        for raw_ln in iter(proc.stdout.readline, b''):
+                            ln = raw_ln.decode('utf-8', errors='replace').strip()
+                            if ln.startswith('out_time_us='):
+                                try:
+                                    us = int(ln.split('=', 1)[1])
+                                    if us > 0:
+                                        ext_state['sec'] = us / 1_000_000.0
+                                except ValueError:
+                                    pass
+                            elif ln.startswith('speed='):
+                                spd = ln.split('=', 1)[1].strip()
+                                if spd and spd != 'N/A':
+                                    ext_state['speed'] = spd
+
+                    rt = threading.Thread(target=_prog_reader, daemon=True)
+                    rt.start()
+                    while proc.poll() is None:
+                        if cancel_ev.is_set():
+                            proc.terminate()
+                            rt.join(timeout=2)
+                            return -2, ''
+                        elapsed = max(1, int(time.time() - started_at))
+                        cur_sec = float(ext_state['sec'])
+                        if duration > 0 and cur_sec > 0:
+                            pct = min(19, max(2, 2 + int((cur_sec / duration) * 17)))
+                            spd_part = f' · {ext_state["speed"]}' if ext_state['speed'] else ''
+                            msg = f'正在提取音轨 {_fmt_ext_clock(cur_sec)} / {_fmt_ext_clock(duration)}{spd_part} · 已耗时 {elapsed}s'
+                        else:
+                            pct = min(18, 2 + elapsed // 2)
+                            msg = f'正在高速提取 16kHz 语音轨道（已耗时 {elapsed}s）…'
+                        self._update(job_id, progress=pct, elapsed_sec=elapsed, message=msg)
+                        time.sleep(0.4)
+                    rt.join(timeout=2)
+                    err_txt = (proc.stderr.read().decode('utf-8', errors='replace') if proc.stderr else '').strip()
+                    return proc.returncode if proc.returncode is not None else -1, err_txt
+
+                fast_cmd = [
+                    ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
+                    '-discard:v', 'all', '-i', str(source_path),
+                    '-vn', '-sn', '-dn', '-map', '0:a:0',
+                    '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+                    '-af', 'aresample=resampler=swr:filter_size=16',
+                    '-progress', 'pipe:1', '-nostats', '-f', 'wav', str(wav_path),
+                ]
+                rc, err_txt = _run_extract(fast_cmd)
+                if rc == -2:
+                    self._update(job_id, status='cancelled', message='已取消', finished_at=time.time())
+                    return
+                if rc != 0 or not wav_path.is_file() or wav_path.stat().st_size == 0:
+                    wav_path.unlink(missing_ok=True)
+                    fallback_cmd = [
+                        ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
+                        '-i', str(source_path), '-vn', '-sn', '-dn',
+                        '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+                        '-progress', 'pipe:1', '-nostats', '-f', 'wav', str(wav_path),
+                    ]
+                    rc, err_txt = _run_extract(fallback_cmd)
+                    if rc == -2:
                         self._update(job_id, status='cancelled', message='已取消', finished_at=time.time())
                         return
-                    elapsed = max(1, int(time.time() - started_at))
-                    self._update(job_id, progress=min(18, 8 + elapsed // 2), elapsed_sec=elapsed, message=f'正在提取 16kHz 语音轨道（已耗时 {elapsed}s）…')
-                    time.sleep(0.5)
-                if proc.returncode != 0 or not wav_path.is_file():
-                    err_txt = (proc.stderr.read().decode('utf-8', errors='replace') if proc.stderr else '').strip()
-                    raise RuntimeError(err_txt or 'FFmpeg 提取音轨失败')
+                    if rc != 0 or not wav_path.is_file() or wav_path.stat().st_size == 0:
+                        raise RuntimeError(err_txt or 'FFmpeg 提取音轨失败')
 
             if cancel_ev.is_set():
                 self._update(job_id, status='cancelled', message='已取消', finished_at=time.time())
@@ -1435,8 +1618,9 @@ class AiSubtitleManager:
                 prov_label = 'llama.cpp' if t_prov == 'llama_cpp' else 'Google 翻译'
                 self._update(job_id, status='translating', progress=76, message=f'语音识别完成，正在调用 {prov_label} 翻译字幕…')
                 suffix = 'bilingual' if bilingual else t_lang.lower()
+                ext = 'ass' if (bilingual and bilingual_ass) else 'srt'
                 trans_stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', '_', out_path.stem).strip(' .')[:118] or f'sub_{media_id}'
-                trans_name = f'{trans_stem}.{suffix}.srt'
+                trans_name = f'{trans_stem}.{suffix}.{ext}'
                 trans_path = out_dir / trans_name
                 mono_path = (out_dir / f'{trans_stem}.{t_lang.lower()}.srt') if bilingual else None
                 ckpt_path = _checkpoint_file(tmp_dir, trans_path)
@@ -1463,6 +1647,7 @@ class AiSubtitleManager:
                         context_actors=context_actors,
                         custom_prompt=custom_prompt,
                         checkpoint_path=ckpt_path,
+                        bilingual_ass=bilingual_ass,
                     )
                 except Exception as exc:
                     self._update(

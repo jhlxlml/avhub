@@ -2587,3 +2587,209 @@ html[data-color-scheme=light] .ai-sub-card {
     max-width: 100%;
   }
 }
+
+/* Subtitle Preview, Search & Quick-Fix Editor Modal */
+.sub-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sub-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 44%, var(--surface));
+}
+.sub-editor-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 240px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.sub-editor-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+.sub-editor-offset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sub-editor-offset-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.sub-editor-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sub-editor-select-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sub-editor-checkall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  cursor: pointer;
+}
+.sub-editor-del-btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.sub-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 48vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.sub-editor-row {
+  display: grid;
+  grid-template-columns: 24px 104px minmax(0, 1fr) 30px;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 40%, var(--surface));
+  transition: background var(--motion-fast);
+}
+.sub-editor-row:hover {
+  background: color-mix(in srgb, var(--surface-raised) 68%, var(--surface));
+}
+.sub-editor-row.is-selected {
+  background: color-mix(in srgb, var(--red) 11%, var(--surface));
+}
+.sub-editor-row.is-editing {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.sub-editor-checkcol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 4px;
+  cursor: pointer;
+}
+.sub-editor-row-del {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+}
+.sub-editor-row:hover .sub-editor-row-del,
+.sub-editor-row-del:focus-visible {
+  opacity: 1;
+}
+.sub-editor-row-del:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.sub-editor-timecol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sub-editor-idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+.sub-editor-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sub-editor-jump:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.sub-editor-clock {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.sub-editor-textcol {
+  min-width: 0;
+}
+.sub-editor-textbtn {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+.sub-editor-textcol textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.sub-editor-empty {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 38%, var(--surface));
+}

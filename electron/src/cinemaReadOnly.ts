@@ -67,6 +67,14 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    payload=undefined;
   }else if(method==='DELETE'&&/^\/api\/media\/[1-9]\d*\/subtitles\/attached\/[^/?#]+$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
+  }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/save-edit$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||typeof body.subtitle_path!=='string'||!body.subtitle_path.trim()||body.subtitle_path.length>2000||!Array.isArray(body.entries)||!body.entries.length||body.entries.length>6000)throw new Error('字幕保存参数无效');
+   const entries=body.entries.map(item=>{
+    if(!isObject(item)||typeof item.timecode!=='string'||typeof item.text!=='string'||item.timecode.length>80||item.text.length>1000)throw new Error('字幕条目格式无效');
+    return {timecode:item.timecode,text:item.text};
+   });
+   const offsetMs=typeof body.offset_ms==='number'&&Number.isInteger(body.offset_ms)&&body.offset_ms>=-600000&&body.offset_ms<=600000?body.offset_ms:0;
+   payload=JSON.stringify({subtitle_path:body.subtitle_path.trim(),entries,offset_ms:offsetMs,set_default:body.set_default!==false});
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/attach$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.name!=='string'||!body.name.trim()||body.name.length>240||typeof body.content_base64!=='string'||!body.content_base64||body.content_base64.length>22*1024*1024)throw new Error('字幕上传参数无效');
    payload=JSON.stringify({name:body.name.trim(),content_base64:body.content_base64});
@@ -80,6 +88,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
     translate_provider:tp,
     target_lang:tl,
     bilingual:body.bilingual!==false,
+    bilingual_ass:body.bilingual_ass===true,
     llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
     llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
     llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
@@ -97,6 +106,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
     translate_provider:String(body.translate_provider),
     target_lang:tl,
     bilingual:body.bilingual!==false,
+    bilingual_ass:body.bilingual_ass===true,
     llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
     llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
     llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
@@ -123,6 +133,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
     ...(b.translate_provider==='llama_cpp'||b.translate_provider==='google'?{translate_provider:b.translate_provider}:{}),
     ...(typeof b.target_lang==='string'&&['zh-CN','zh-TW','en','ja'].includes(b.target_lang)?{target_lang:b.target_lang}:{}),
     ...(typeof b.bilingual==='boolean'?{bilingual:b.bilingual}:{}),
+    ...(typeof b.bilingual_ass==='boolean'?{bilingual_ass:b.bilingual_ass}:{}),
     ...(typeof b.llama_url==='string'&&b.llama_url.trim()?{llama_url:b.llama_url.slice(0,300)}:{}),
     ...(typeof b.llama_model==='string'?{llama_model:b.llama_model.slice(0,120)}:{}),
     ...(typeof b.llama_api_key==='string'?{llama_api_key:b.llama_api_key.slice(0,240)}:{}),
@@ -828,7 +839,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','exclude_genre','actor','maker','label','series','date_from','favorite','watch_status','rating_filter','format_ext','duration_band','resolution','has_subtitles','has_note','size_band','hdr_only','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/gallery$/,[]],[/^\/api\/media\/[1-9]\d*\/cover-candidates$/,['at','count']],[/^\/api\/media\/[1-9]\d*\/hover-preview$/,[]],[/^\/api\/media\/[1-9]\d*\/playback-state$/,[]],[/^\/api\/bookmarks$/,['limit']],[/^\/api\/media\/[1-9]\d*\/bookmarks$/,[]],[/^\/api\/media\/[1-9]\d*\/chapters$/,[]],[/^\/api\/media\/[1-9]\d*\/versions$/,[]],[/^\/api\/media\/[1-9]\d*\/related$/,['limit']],[/^\/api\/library\/duplicates$/,[]],[/^\/api\/library\/stats$/,[]],[/^\/api\/library\/incomplete$/,['kind','limit']],[/^\/api\/library\/tags$/,[]],[/^\/api\/library\/largest$/,['watch_status','root_id','mode','limit']],[/^\/api\/storage\/preview-cache$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/actors\/[1-9]\d*\/costars$/,['limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/subtitles\/ai\/status$/,[]],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']],[/^\/actor-portraits\/[1-9]\d*$/,['v']],[/^\/gallery\/[1-9]\d*\/[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)$/,['v']],[/^\/bookmark-thumbs\/[1-9]\d*\/[1-9]\d*$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','exclude_genre','actor','maker','label','series','date_from','favorite','watch_status','rating_filter','format_ext','duration_band','resolution','has_subtitles','has_note','size_band','hdr_only','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/gallery$/,[]],[/^\/api\/media\/[1-9]\d*\/cover-candidates$/,['at','count']],[/^\/api\/media\/[1-9]\d*\/hover-preview$/,[]],[/^\/api\/media\/[1-9]\d*\/playback-state$/,[]],[/^\/api\/media\/[1-9]\d*\/subtitles\/content$/,['path']],[/^\/api\/bookmarks$/,['limit']],[/^\/api\/media\/[1-9]\d*\/bookmarks$/,[]],[/^\/api\/media\/[1-9]\d*\/chapters$/,[]],[/^\/api\/media\/[1-9]\d*\/versions$/,[]],[/^\/api\/media\/[1-9]\d*\/related$/,['limit']],[/^\/api\/library\/duplicates$/,[]],[/^\/api\/library\/stats$/,[]],[/^\/api\/library\/incomplete$/,['kind','limit']],[/^\/api\/library\/tags$/,[]],[/^\/api\/library\/largest$/,['watch_status','root_id','mode','limit']],[/^\/api\/storage\/preview-cache$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/actors\/[1-9]\d*\/costars$/,['limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/subtitles\/ai\/status$/,[]],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']],[/^\/actor-portraits\/[1-9]\d*$/,['v']],[/^\/gallery\/[1-9]\d*\/[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)$/,['v']],[/^\/bookmark-thumbs\/[1-9]\d*\/[1-9]\d*$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');

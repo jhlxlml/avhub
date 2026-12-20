@@ -7,6 +7,7 @@ export type AiSubTranslatePrefs={
  provider:'none'|'llama_cpp'|'google';
  targetLang:'zh-CN'|'zh-TW'|'en'|'ja';
  bilingual:boolean;
+ bilingualAss:boolean;
  llamaUrl:string;
  llamaModel:string;
  llamaApiKey:string;
@@ -128,6 +129,7 @@ export function AiSubtitleStudioModal({
      translate_provider:prov,
      target_lang:transPrefs.targetLang,
      bilingual:transPrefs.bilingual,
+     bilingual_ass:transPrefs.bilingualAss,
      llama_url:transPrefs.llamaUrl,
      llama_model:transPrefs.llamaModel,
      llama_api_key:transPrefs.llamaApiKey,
@@ -139,6 +141,7 @@ export function AiSubtitleStudioModal({
      translate_provider:effectiveProvider,
      target_lang:transPrefs.targetLang,
      bilingual:transPrefs.bilingual,
+     bilingual_ass:transPrefs.bilingualAss,
      llama_url:transPrefs.llamaUrl,
      llama_model:transPrefs.llamaModel,
      llama_api_key:transPrefs.llamaApiKey,
@@ -393,6 +396,10 @@ export function AiSubtitleStudioModal({
       <input type="checkbox" checked={transPrefs.bilingual} onChange={e=>onUpdateTransPrefs({bilingual:e.target.checked})}/>
       <span>双语字幕 + 纯译文单语轨<em>MPV 按 Shift+V 自由切换</em></span>
      </label>}
+     {showTranslateConfig&&transPrefs.bilingual&&<label className="ai-sub-toggle">
+      <input type="checkbox" checked={transPrefs.bilingualAss} onChange={e=>onUpdateTransPrefs({bilingualAss:e.target.checked})}/>
+      <span>精排双语 .ass<em>译文大字高亮 + 原文小字淡色</em></span>
+     </label>}
      <label className="ai-sub-toggle">
       <input type="checkbox" checked={transPrefs.autoSetDefault} onChange={e=>onUpdateTransPrefs({autoSetDefault:e.target.checked})}/>
       <span>完成后自动设为该影片默认字幕</span>
@@ -430,6 +437,7 @@ export function AiSubtitleStudioModal({
             translate_provider:prov,
             target_lang:transPrefs.targetLang,
             bilingual:transPrefs.bilingual,
+            bilingual_ass:transPrefs.bilingualAss,
             llama_url:transPrefs.llamaUrl,
             llama_model:transPrefs.llamaModel,
             llama_api_key:transPrefs.llamaApiKey,

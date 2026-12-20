@@ -403,13 +403,14 @@ function App(){
        if(g.lang==='ja'||g.lang==='en'||g.lang==='zh'||g.lang==='ko')genLang=g.lang;
        if(typeof g.model==='string'&&g.model&&(!st.local_models.length||st.local_models.some(lm=>lm.id===g.model)))genModel=g.model;
       }catch{}
-      let transOpts:{translate_provider:'none'|'llama_cpp'|'google';target_lang:'zh-CN'|'zh-TW'|'en'|'ja';bilingual:boolean;llama_url:string;llama_model:string;llama_api_key:string;custom_prompt:string;auto_set_default:boolean}={translate_provider:'none',target_lang:'zh-CN',bilingual:true,llama_url:'http://127.0.0.1:8080',llama_model:'',llama_api_key:'',custom_prompt:'',auto_set_default:true};
+      let transOpts:{translate_provider:'none'|'llama_cpp'|'google';target_lang:'zh-CN'|'zh-TW'|'en'|'ja';bilingual:boolean;bilingual_ass:boolean;llama_url:string;llama_model:string;llama_api_key:string;custom_prompt:string;auto_set_default:boolean}={translate_provider:'none',target_lang:'zh-CN',bilingual:true,bilingual_ass:true,llama_url:'http://127.0.0.1:8080',llama_model:'',llama_api_key:'',custom_prompt:'',auto_set_default:true};
       try{
        const t=JSON.parse(localStorage.getItem('cinema-os-v2:ai-sub-translate')||'{}') as Record<string,unknown>;
        transOpts={
         translate_provider:t.provider==='llama_cpp'||t.provider==='google'?t.provider:'none',
         target_lang:t.targetLang==='zh-TW'||t.targetLang==='en'||t.targetLang==='ja'?t.targetLang:'zh-CN',
         bilingual:t.bilingual!==false,
+        bilingual_ass:t.bilingualAss!==false,
         llama_url:typeof t.llamaUrl==='string'&&t.llamaUrl?t.llamaUrl:'http://127.0.0.1:8080',
         llama_model:typeof t.llamaModel==='string'?t.llamaModel:'',
         llama_api_key:typeof t.llamaApiKey==='string'?t.llamaApiKey:'',

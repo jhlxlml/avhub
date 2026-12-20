@@ -3,7 +3,14 @@ from __future__ import annotations
 import asyncio
 from . import startup_trace
 from . import catalog_schema
-from .ai_subtitles import AiSubtitleManager, test_translation_provider
+from .ai_subtitles import (
+    AiSubtitleManager,
+    parse_subtitle_file,
+    parse_timecode_bounds,
+    render_srt,
+    shift_srt_timecode,
+    test_translation_provider,
+)
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
 import hmac
@@ -2590,6 +2597,7 @@ class AiSubtitleInput(BaseModel):
     translate_provider: Literal['none', 'llama_cpp', 'google'] = 'none'
     target_lang: Literal['zh-CN', 'zh-TW', 'en', 'ja'] = 'zh-CN'
     bilingual: bool = True
+    bilingual_ass: bool = False
     llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
     llama_model: str = Field(default='', max_length=120)
     llama_api_key: str = Field(default='', max_length=240)
@@ -2656,6 +2664,7 @@ def start_ai_subtitle_job(media_id: int, body: AiSubtitleInput):
             translate_provider=body.translate_provider,
             target_lang=body.target_lang,
             bilingual=body.bilingual,
+            bilingual_ass=body.bilingual_ass,
             llama_url=body.llama_url,
             llama_model=body.llama_model,
             llama_api_key=body.llama_api_key,
@@ -2673,6 +2682,7 @@ class AiTranslateExistingInput(BaseModel):
     translate_provider: Literal['llama_cpp', 'google'] = 'llama_cpp'
     target_lang: Literal['zh-CN', 'zh-TW', 'en', 'ja'] = 'zh-CN'
     bilingual: bool = True
+    bilingual_ass: bool = False
     llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
     llama_model: str = Field(default='', max_length=120)
     llama_api_key: str = Field(default='', max_length=240)
@@ -2738,6 +2748,7 @@ def start_ai_translate_existing_job(media_id: int, body: AiTranslateExistingInpu
             translate_provider=body.translate_provider,
             target_lang=body.target_lang,
             bilingual=body.bilingual,
+            bilingual_ass=body.bilingual_ass,
             llama_url=body.llama_url,
             llama_model=body.llama_model,
             llama_api_key=body.llama_api_key,
@@ -2753,6 +2764,7 @@ class AiRetryTranslateInput(BaseModel):
     translate_provider: Literal['llama_cpp', 'google'] | None = None
     target_lang: Literal['zh-CN', 'zh-TW', 'en', 'ja'] | None = None
     bilingual: bool | None = None
+    bilingual_ass: bool | None = None
     llama_url: str | None = Field(default=None, max_length=300)
     llama_model: str | None = Field(default=None, max_length=120)
     llama_api_key: str | None = Field(default=None, max_length=240)
@@ -2781,6 +2793,74 @@ def cancel_ai_subtitle_job(job_id: str):
     if not res:
         raise HTTPException(404, '未找到字幕生成任务')
     return res
+
+
+def _resolve_verified_media_subtitle(media_id: int, raw_path: str) -> tuple[Path, bool]:
+    item = media_record(media_id)
+    allowed: list[Path] = []
+    if item.get('path') and not item.get('missing'):
+        src_video = Path(item['path'])
+        if src_video.is_file():
+            allowed += [Path(s['path']) for s in sidecar_subtitles(src_video) if isinstance(s, dict) and s.get('path')]
+            allowed += [Path(s['path']) for s in file_service.linked_subtitles(media_id, src_video) if isinstance(s, dict) and s.get('path')]
+    attached = [Path(s['path']) for s in attached_subtitles(media_id) if s.get('path')]
+    allowed += attached
+    req_resolved = str(Path(raw_path).resolve()).lower()
+    matched = next((p for p in allowed if p.is_file() and str(p.resolve()).lower() == req_resolved), None)
+    if not matched:
+        raise HTTPException(404, '所选字幕不在该影片的可用字幕列表中')
+    is_attached = any(str(p.resolve()).lower() == req_resolved for p in attached)
+    return matched, is_attached
+
+
+@app.get('/api/media/{media_id}/subtitles/content')
+def read_media_subtitle_content(media_id: int, path: str = Query(..., min_length=1, max_length=2000)):
+    matched, is_attached = _resolve_verified_media_subtitle(media_id, path)
+    entries = parse_subtitle_file(matched)
+    out = []
+    for idx, (tc, txt) in enumerate(entries[:6000], 1):
+        start_s, end_s = parse_timecode_bounds(tc)
+        out.append({'index': idx, 'start_sec': round(start_s, 3), 'end_sec': round(end_s, 3), 'timecode': tc, 'text': txt})
+    return {'name': matched.name, 'path': str(matched), 'is_attached': is_attached, 'total': len(entries), 'entries': out}
+
+
+class SubtitleEditEntryInput(BaseModel):
+    timecode: str = Field(min_length=5, max_length=80)
+    text: str = Field(max_length=1000)
+
+
+class SubtitleSaveEditInput(BaseModel):
+    subtitle_path: str = Field(min_length=1, max_length=2000)
+    entries: list[SubtitleEditEntryInput] = Field(min_length=1, max_length=6000)
+    offset_ms: int = Field(default=0, ge=-600000, le=600000)
+    set_default: bool = True
+
+
+@app.post('/api/media/{media_id}/subtitles/save-edit')
+def save_media_subtitle_edit(media_id: int, body: SubtitleSaveEditInput):
+    matched, is_attached = _resolve_verified_media_subtitle(media_id, body.subtitle_path)
+    out_dir = DATA / 'subtitles' / str(media_id)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if is_attached and matched.suffix.lower() == '.srt':
+        dest = matched
+    else:
+        stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', '_', matched.stem).strip(' .')[:118] or f'sub_{media_id}'
+        dest = out_dir / (f'{stem}.srt' if stem.endswith('.edited') else f'{stem}.edited.srt')
+    rows: list[tuple[str, str]] = []
+    for ent in body.entries:
+        txt = ent.text.strip()
+        if not txt:
+            continue
+        tc = shift_srt_timecode(ent.timecode.strip(), body.offset_ms)
+        rows.append((tc, txt))
+    if not rows:
+        raise HTTPException(400, '字幕内容不能为空')
+    tmp = dest.with_suffix(dest.suffix + '.tmp')
+    tmp.write_text(render_srt(rows), encoding='utf-8')
+    os.replace(tmp, dest)
+    if body.set_default:
+        _auto_set_default_subtitle(media_id, str(dest))
+    return {'ok': True, 'path': str(dest), 'name': dest.name, 'count': len(rows)}
 
 
 @app.get("/api/media/{media_id}/chapters")

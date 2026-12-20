@@ -410,6 +410,7 @@ export class IndependentPlayer{
   private formatExternalSubTitle(filePath:string){
     const base=path.basename(filePath);
     const low=base.toLowerCase();
+    if(low.endsWith('.bilingual.ass'))return `双语精排(ASS) · ${base}`;
     if(low.endsWith('.bilingual.srt'))return `双语字幕 · ${base}`;
     if(low.endsWith('.zh-cn.srt'))return `单语(简中) · ${base}`;
     if(low.endsWith('.zh-tw.srt'))return `单语(繁中) · ${base}`;
