@@ -75,7 +75,7 @@
     "react": "latest",
     "react-dom": "latest",
     "typescript": "latest",
-    "vite": "8.3.5"
+    "vite": "8.4.4"
   },
   "overrides": {
     "@electron/get": {
@@ -91,7 +91,8 @@
     "electron-winstaller": {
       "temp": "npm:tmp@0.2.7"
     },
-    "css-what": "8.1.0"
+    "css-what": "8.1.0",
+    "semver": "^7.8.6"
   },
   "build": {
     "appId": "local.avhub.desktop",
