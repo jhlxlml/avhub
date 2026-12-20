@@ -71,8 +71,64 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    if(!isObject(body)||typeof body.name!=='string'||!body.name.trim()||body.name.length>240||typeof body.content_base64!=='string'||!body.content_base64||body.content_base64.length>22*1024*1024)throw new Error('字幕上传参数无效');
    payload=JSON.stringify({name:body.name.trim(),content_base64:body.content_base64});
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/ai-generate$/.test(url.pathname)&&url.search===''){
-   if(!isObject(body)||(body.language!==undefined&&!['auto','ja','en','zh','ko'].includes(String(body.language)))||(body.model!==undefined&&!['tiny','base','small','medium','large-v3'].includes(String(body.model))))throw new Error('AI 字幕生成参数无效');
-   payload=JSON.stringify({language:typeof body.language==='string'?body.language:'auto',model:typeof body.model==='string'?body.model:'small'});
+   if(!isObject(body)||(body.language!==undefined&&!['auto','ja','en','zh','ko'].includes(String(body.language)))||(body.model!==undefined&&(typeof body.model!=='string'||!body.model.trim()||body.model.length>400)))throw new Error('AI 字幕生成参数无效');
+   const tp=typeof body.translate_provider==='string'&&['none','llama_cpp','google'].includes(body.translate_provider)?body.translate_provider:'none';
+   const tl=typeof body.target_lang==='string'&&['zh-CN','zh-TW','en','ja'].includes(body.target_lang)?body.target_lang:'zh-CN';
+   payload=JSON.stringify({
+    language:typeof body.language==='string'?body.language:'auto',
+    model:typeof body.model==='string'&&body.model.trim()?body.model.trim():'small',
+    translate_provider:tp,
+    target_lang:tl,
+    bilingual:body.bilingual!==false,
+    llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
+    llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
+    llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
+    custom_prompt:typeof body.custom_prompt==='string'?body.custom_prompt.slice(0,500):'',
+    auto_set_default:body.auto_set_default!==false,
+   });
+  }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/ai-translate$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||!['llama_cpp','google'].includes(String(body.translate_provider)))throw new Error('字幕翻译参数无效');
+   const hasEmbedded=typeof body.embedded_index==='number'&&Number.isInteger(body.embedded_index)&&body.embedded_index>=0;
+   const hasPath=typeof body.subtitle_path==='string'&&body.subtitle_path.trim().length>0&&body.subtitle_path.length<=2000;
+   if(!hasEmbedded&&!hasPath)throw new Error('请选择要翻译的外挂或内嵌字幕');
+   const tl=typeof body.target_lang==='string'&&['zh-CN','zh-TW','en','ja'].includes(body.target_lang)?body.target_lang:'zh-CN';
+   payload=JSON.stringify({
+    ...(hasEmbedded?{embedded_index:body.embedded_index}:{subtitle_path:String(body.subtitle_path).trim()}),
+    translate_provider:String(body.translate_provider),
+    target_lang:tl,
+    bilingual:body.bilingual!==false,
+    llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
+    llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
+    llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
+    custom_prompt:typeof body.custom_prompt==='string'?body.custom_prompt.slice(0,500):'',
+    auto_set_default:body.auto_set_default!==false,
+   });
+  }else if(method==='POST'&&url.pathname==='/api/subtitles/ai/install'&&url.search===''){
+   if(!isObject(body)||!['engine','model'].includes(String(body.kind))||typeof body.target_id!=='string'||!body.target_id.trim()||body.target_id.length>80)throw new Error('安装参数无效');
+   const mirror=body.mirror==='huggingface'?'huggingface':'hf-mirror';
+   payload=JSON.stringify({kind:String(body.kind),target_id:body.target_id.trim(),mirror});
+  }else if(method==='POST'&&url.pathname==='/api/subtitles/ai/install/cancel'&&url.search===''&&body===undefined){
+   payload=undefined;
+  }else if(method==='POST'&&url.pathname==='/api/subtitles/ai/test-translate'&&url.search===''){
+   if(!isObject(body)||!['llama_cpp','google'].includes(String(body.provider)))throw new Error('翻译测试参数无效');
+   payload=JSON.stringify({
+    provider:String(body.provider),
+    llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
+    llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
+    llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
+   });
+  }else if(method==='POST'&&/^\/api\/subtitles\/ai\/jobs\/[a-f0-9]{8,32}\/retry-translate$/.test(url.pathname)&&url.search===''){
+   const b=isObject(body)?body:{};
+   payload=JSON.stringify({
+    ...(b.translate_provider==='llama_cpp'||b.translate_provider==='google'?{translate_provider:b.translate_provider}:{}),
+    ...(typeof b.target_lang==='string'&&['zh-CN','zh-TW','en','ja'].includes(b.target_lang)?{target_lang:b.target_lang}:{}),
+    ...(typeof b.bilingual==='boolean'?{bilingual:b.bilingual}:{}),
+    ...(typeof b.llama_url==='string'&&b.llama_url.trim()?{llama_url:b.llama_url.slice(0,300)}:{}),
+    ...(typeof b.llama_model==='string'?{llama_model:b.llama_model.slice(0,120)}:{}),
+    ...(typeof b.llama_api_key==='string'?{llama_api_key:b.llama_api_key.slice(0,240)}:{}),
+    ...(typeof b.custom_prompt==='string'?{custom_prompt:b.custom_prompt.slice(0,500)}:{}),
+    ...(typeof b.auto_set_default==='boolean'?{auto_set_default:b.auto_set_default}:{}),
+   });
   }else if(method==='POST'&&/^\/api\/subtitles\/ai\/jobs\/[a-f0-9]{8,32}\/cancel$/.test(url.pathname)&&url.search===''&&body===undefined){
    payload=undefined;
   }else if(method==='PATCH'&&/^\/api\/media\/[1-9]\d*\/playback-state$/.test(url.pathname)&&url.search===''){
@@ -251,6 +307,11 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  ipcMain.handle('cinema:choose-folder',async(event,kind:unknown)=>{
   trusted(event);
+  if(kind==='whisper'){
+   const picked=await dialog.showOpenDialog(window,{title:'选择 PotPlayer 或本地 Whisper 引擎/模型目录',properties:['openDirectory']});
+   if(picked.canceled||!picked.filePaths.length)return {cancelled:true};
+   return {path:picked.filePaths[0]};
+  }
   if(!chooseFolder)throw new Error('目录选择桥接尚未就绪');
   return chooseFolder(window,kind==='screenshots'?'screenshots':'media');
  });
@@ -374,6 +435,32 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await writeFile(temp,bytes);
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath,count};
+ });
+ ipcMain.handle('cinema:export-subtitle',async(event,input:unknown)=>{
+  trusted(event);
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('字幕导出参数无效');
+  const req=input as {mediaId?:unknown;subtitlePath?:unknown};
+  if(typeof req.mediaId!=='number'||!Number.isInteger(req.mediaId)||req.mediaId<=0||typeof req.subtitlePath!=='string'||!req.subtitlePath.trim())throw new Error('字幕导出参数无效');
+  const response=await fetch(new URL(`/api/media/${req.mediaId}/playback-state`,origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error(`读取字幕列表失败（${response.status}）`);
+  const data=await response.json() as {external_subtitles?:unknown};
+  const subs=Array.isArray(data.external_subtitles)?data.external_subtitles:[];
+  const reqNorm=path.resolve(req.subtitlePath).toLowerCase();
+  const matched=subs.find((s):s is {path:string;name?:string}=>Boolean(s&&typeof s==='object'&&typeof (s as {path?:unknown}).path==='string'&&path.resolve((s as {path:string}).path).toLowerCase()===reqNorm));
+  if(!matched)throw new Error('所选字幕不在当前影片的可用字幕列表中');
+  const baseName=path.basename(matched.path);
+  const ext=path.extname(baseName).replace(/^\./,'').toLowerCase()||'srt';
+  const save=await dialog.showSaveDialog(window,{
+   title:'导出字幕文件',
+   defaultPath:baseName,
+   filters:[{name:`字幕文件 (.${ext})`,extensions:[ext,'srt','ass','vtt']}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const bytes=await readFile(matched.path);
+  const temp=`${save.filePath}.tmp-${Date.now()}`;
+  await writeFile(temp,bytes);
+  await rename(temp,save.filePath);
+  return {ok:true,path:save.filePath,name:path.basename(save.filePath)};
  });
  ipcMain.handle('cinema:export-playlist',async(event,input:unknown)=>{
   trusted(event);

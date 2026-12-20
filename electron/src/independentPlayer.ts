@@ -77,7 +77,7 @@ export class IndependentPlayer{
         s.client.command(['set_property','pause',paused]).catch(()=>{}),
         this.syncBookmarks(s),
       ]);
-      if(memory.audio!==null||memory.subtitle!==null||memory.delay!==0){
+      if(memory.audio!==null||memory.subtitle!==null||memory.delay!==0||externalSubtitles.length>0){
         void (async()=>{
           try{
             let tracks:any[]=[];
@@ -88,9 +88,7 @@ export class IndependentPlayer{
               if(Array.isArray(got)&&got.length>0){tracks=got;break;}
             }
             if(this.active!==s||s.mediaId!==mediaId||s.closing)return;
-            for(const [kind,choice] of [['audio',memory.audio],['sub',memory.subtitle]] as const){const id=nativeTrackChoice(tracks,kind,choice);if(id!==undefined)await s.client.command(['set_property',kind==='audio'?'aid':'sid',id]);}
-            if(memory.subtitle&&!memory.subtitle.startsWith('embedded:')&&externalSubtitles.includes(memory.subtitle))await s.client.command(['sub-add',memory.subtitle,'select']);
-            await s.client.command(['set_property','sub-delay',memory.delay]);
+            await this.restoreTracksAndSubtitles(s.client,tracks,memory,externalSubtitles);
           }catch{}
         })();
       }
@@ -168,13 +166,11 @@ export class IndependentPlayer{
       if(this.cancelled)throw new Error('独立播放启动已取消');
       const restore=async()=>{
         const tracks=await client.command(['get_property','track-list']) as any[];
-        for(const [kind,choice] of [['audio',memory.audio],['sub',memory.subtitle]] as const){const id=nativeTrackChoice(tracks,kind,choice);if(id!==undefined)await client.command(['set_property',kind==='audio'?'aid':'sid',id]);}
-        if(memory.subtitle&&!memory.subtitle.startsWith('embedded:')&&externalSubtitles.includes(memory.subtitle))await client.command(['sub-add',memory.subtitle,'select']);
-        await client.command(['set_property','sub-delay',memory.delay]);
+        await this.restoreTracksAndSubtitles(client,Array.isArray(tracks)?tracks:[],memory,externalSubtitles);
       };
       const audio=prefs.values?.audio||{volume:1,muted:false},style=subtitleStyle(prefs.values?.subtitleAppearance??defaultSubtitleAppearance);
       const savedRotate=[90,180,270].includes(Number(memory.rotate))?Number(memory.rotate):0;
-      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,...(savedRotate?[`--video-rotate=${savedRotate}`]:[]),'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0?restore:undefined,input,controller,!paused);
+      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,...(savedRotate?[`--video-rotate=${savedRotate}`]:[]),'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0||externalSubtitles.length>0?restore:undefined,input,controller,!paused);
       // OSD cannot render until the native output exists. Keep the source startup
       // budget while MPV is starting, then allow 2s for the actual controller.
       const uiStarted=performance.now(),uiDeadline=uiStarted+30000;let uiReady=false,outputReadyDeadline:number|undefined;
@@ -231,7 +227,8 @@ export class IndependentPlayer{
       if(s.ready){
         const tracks=Array.isArray(p['track-list'])?p['track-list']:[],audio=rememberedTrack(tracks,'audio',p.aid as number);
         const external=tracks.find((t:any)=>t.type==='sub'&&t.id===p.sid&&t.external)?.['external-filename'];
-        const subtitle=external&&s.externalSubtitles.includes(external)?external:rememberedTrack(tracks,'sub',p.sid===false?'no':p.sid as number|string);
+        const matchedExternal=typeof external==='string'?s.externalSubtitles.find(sub=>path.resolve(sub).toLowerCase()===path.resolve(external).toLowerCase()):undefined;
+        const subtitle=matchedExternal??rememberedTrack(tracks,'sub',p.sid===false?'no':p.sid as number|string);
         const rawRot=typeof p['video-rotate']==='number'?((Math.round(p['video-rotate'])%360)+360)%360:undefined;
         const rotate=rawRot!==undefined&&[0,90,180,270].includes(rawRot)?rawRot:undefined;
         const changes={...(audio!==undefined?{audio}:{}),...(subtitle!==undefined?{subtitle}:{}),...(typeof p['sub-delay']==='number'?{delay:p['sub-delay']}:{}),...(rotate!==undefined?{rotate}:{})};
@@ -410,6 +407,48 @@ export class IndependentPlayer{
     s.client.seek(0,Date.now());
     await this.toast(s,'已回到片头 00:00',1.8);
   }
+  private formatExternalSubTitle(filePath:string){
+    const base=path.basename(filePath);
+    const low=base.toLowerCase();
+    if(low.endsWith('.bilingual.srt'))return `双语字幕 · ${base}`;
+    if(low.endsWith('.zh-cn.srt'))return `单语(简中) · ${base}`;
+    if(low.endsWith('.zh-tw.srt'))return `单语(繁中) · ${base}`;
+    if(low.endsWith('.en.srt'))return `单语(EN) · ${base}`;
+    if(low.endsWith('.ja.srt'))return `单语(JA) · ${base}`;
+    if(/\.ai\.[a-z-]+\.srt$/i.test(low))return `AI 原语 · ${base}`;
+    return base;
+  }
+  private async restoreTracksAndSubtitles(client:MpvClient,tracks:any[],memory:any,externalSubtitles:string[]){
+    const audioId=nativeTrackChoice(tracks,'audio',memory.audio);
+    if(audioId!==undefined)await client.command(['set_property','aid',audioId]);
+    const wantSub=typeof memory.subtitle==='string'?memory.subtitle:null;
+    const wantNorm=wantSub&&!wantSub.startsWith('embedded:')?path.resolve(wantSub).toLowerCase():'';
+    const loadedByPath=new Map<string,number>();
+    for(const t of tracks){
+      if(t?.type==='sub'&&t.external&&typeof t['external-filename']==='string'&&typeof t.id==='number'){
+        loadedByPath.set(path.resolve(t['external-filename']).toLowerCase(),t.id);
+      }
+    }
+    // Load all external/attached/AI subtitles (e.g. bilingual + mono + original) so Shift+V & OSD can cycle freely
+    for(const subPath of externalSubtitles){
+      const norm=path.resolve(subPath).toLowerCase();
+      const isSelected=Boolean(wantNorm&&norm===wantNorm);
+      const existingId=loadedByPath.get(norm);
+      if(existingId!==undefined){
+        if(isSelected)await client.command(['set_property','sid',existingId]).catch(()=>{});
+        continue;
+      }
+      const mode=isSelected?'select':wantSub===''?'auto':'auto';
+      await client.command(['sub-add',subPath,mode,this.formatExternalSubTitle(subPath)]).catch(()=>{});
+    }
+    if(wantSub===''){
+      await client.command(['set_property','sid','no']).catch(()=>{});
+    }else if(wantSub&&wantSub.startsWith('embedded:')){
+      const subId=nativeTrackChoice(tracks,'sub',wantSub);
+      if(subId!==undefined)await client.command(['set_property','sid',subId]).catch(()=>{});
+    }
+    await client.command(['set_property','sub-delay',Number(memory.delay)||0]).catch(()=>{});
+  }
   private async cycleTrack(s:Session,kind:'audio'|'sub'){
     if(s.closing||s.stopped)return;
     const raw=await s.client.command(['get_property','track-list']).catch(()=>[]);
@@ -428,8 +467,10 @@ export class IndependentPlayer{
     }
     const next=tracks[(curIdx+1)%tracks.length];
     await s.client.command(['set_property',prop,next.id]).catch(()=>{});
-    const desc=[next.title,next.lang,next.codec].filter(Boolean).join(' · ')||`轨道 #${next.id}`;
-    await this.toast(s,`${kind==='audio'?'音轨':'字幕'}：${desc}`,2.2);
+    const desc=kind==='sub'&&next.external&&typeof next['external-filename']==='string'
+      ? (next.title||this.formatExternalSubTitle(next['external-filename']))
+      : [next.title,next.lang,next.codec].filter(Boolean).join(' · ')||`轨道 #${next.id}`;
+    await this.toast(s,`${kind==='audio'?'音轨':'字幕'}：${desc}`,2.4);
   }
   private async toggleOntop(s:Session){
     if(s.closing||s.stopped)return;

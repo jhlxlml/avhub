@@ -281,6 +281,12 @@ class ScanJobsTests(unittest.TestCase):
         self.assertEqual(len(all_bms['items']),1)
         self.assertEqual(all_bms['items'][0]['end_position'],30)
         self.assertEqual(all_bms['items'][0]['tag'],'名场面')
+        sub_file=self.source/'keep.srt'
+        sub_file.write_text('1\n00:00:00,000 --> 00:00:02,000\nHello\n',encoding='utf-8')
+        with patch.object(m.ai_subtitle_manager,'enqueue_translate_existing',return_value={'id':'job1','status':'queued'}) as mock_enq:
+            res_tr=m.start_ai_translate_existing_job(mid,m.AiTranslateExistingInput(subtitle_path=str(sub_file),translate_provider='llama_cpp'))
+            self.assertEqual(res_tr['id'],'job1')
+            mock_enq.assert_called_once()
         csv_with_note=m.export_library_csv().body.decode('utf-8-sig')
         self.assertIn('观影笔记',csv_with_note)
         self.assertIn('经典名场面备忘',csv_with_note)

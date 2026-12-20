@@ -6,7 +6,7 @@ declare global {
    read:(id:string,path:string)=>Promise<unknown>;
    mutate?:(method:string,path:string,body?:unknown)=>Promise<unknown>;
    fileOp?:(input:unknown)=>Promise<unknown>;
-   chooseFolder?:(kind?:'media'|'screenshots')=>Promise<unknown>;
+   chooseFolder?:(kind?:'media'|'screenshots'|'whisper')=>Promise<unknown>;
    mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
    appCommand?:(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder')=>Promise<unknown>;
    dataLocation?:()=>Promise<unknown>;
@@ -16,6 +16,7 @@ declare global {
    exportCsv?:()=>Promise<unknown>;
    exportPlaylist?:(id:number,name:string,format?:'m3u8'|'json')=>Promise<unknown>;
    exportClip?:(mediaId:number,start:number,end:number,defaultName?:string,ext?:string)=>Promise<unknown>;
+   exportSubtitle?:(mediaId:number,subtitlePath:string)=>Promise<unknown>;
    importPlaylist?:()=>Promise<unknown>;
    importActorPortraits?:()=>Promise<unknown>;
    importSubtitles?:()=>Promise<unknown>;
@@ -215,7 +216,7 @@ export async function fileOpLive(input:Record<string,unknown>){
  if(!bridge?.fileOp)throw new Error('文件操作桥接尚未就绪');
  return object(await bridge.fileOp(input));
 }
-export async function chooseLiveFolder(kind?:'media'|'screenshots'){
+export async function chooseLiveFolder(kind?:'media'|'screenshots'|'whisper'){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.chooseFolder)throw new Error('目录选择桥接尚未就绪');
  const res=object(await bridge.chooseFolder(kind));
@@ -706,20 +707,69 @@ export async function attachLiveSubtitle(mediaId:number){
 export async function uploadLiveSubtitleFile(mediaId:number,name:string,contentBase64:string){
  return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/attach`,{name,content_base64:contentBase64}));
 }
-export type LiveAiSubtitleJob={id:string;media_id:number;title:string;language:string;model:string;status:'queued'|'extracting'|'transcribing'|'completed'|'failed'|'cancelled';progress:number;message:string;output_name:string;output_path:string;error:string};
-export type LiveAiSubtitleStatus={available:boolean;engine:string|null;engines:{id:string;label:string}[];hint:string;jobs:LiveAiSubtitleJob[]};
+export type LiveAiLocalModel={id:string;name:string;format:'ct2'|'ggml'|string;path:string;parent_dir:string};
+export type LiveAiInstallItem={id:string;name:string;desc:string;size_label:string;installed:boolean;recommended?:boolean;variant?:string;filename?:string};
+export type LiveAiInstallJob={id:string;kind:'engine'|'model';target_id:string;label:string;mirror:string;status:'downloading'|'extracting'|'completed'|'failed'|'cancelled';progress:number;downloaded_bytes:number;total_bytes:number;message:string;error:string};
+export type LiveAiInstallCatalog={managed_dir:string;engines:LiveAiInstallItem[];models:LiveAiInstallItem[];job:LiveAiInstallJob|null;manual_links:{engine_releases:string;models_repo:string}};
+export type LiveAiSubtitleJob={id:string;media_id:number;title:string;language:string;model:string;status:'queued'|'extracting'|'transcribing'|'translating'|'completed'|'failed'|'cancelled';progress:number;message:string;output_name:string;output_path:string;error:string;failed_stage?:string;can_retry_translate?:boolean;elapsed_sec:number;segments:number;last_ts:number;duration:number};
+export type LiveAiSubtitleStatus={available:boolean;engine:string|null;engines:{id:string;label:string}[];local_models:LiveAiLocalModel[];custom_dir:string;detected_dirs:string[];hint:string;jobs:LiveAiSubtitleJob[];install?:LiveAiInstallCatalog};
 export async function getLiveAiSubtitleStatus(signal?:AbortSignal):Promise<LiveAiSubtitleStatus>{
  const o=object(await readLive('/api/subtitles/ai/status',signal??new AbortController().signal));
  const engines=Array.isArray(o.engines)?o.engines.flatMap(e=>e&&typeof e==='object'&&!Array.isArray(e)?[{id:text((e as Record<string,unknown>).id),label:text((e as Record<string,unknown>).label)}]:[]):[];
+ const local_models=Array.isArray(o.local_models)?o.local_models.flatMap(m=>{
+  if(!m||typeof m!=='object'||Array.isArray(m))return [];
+  const r=m as Record<string,unknown>;
+  const idVal=text(r.id),nameVal=text(r.name);
+  return idVal&&nameVal?[{id:idVal,name:nameVal,format:text(r.format),path:text(r.path),parent_dir:text(r.parent_dir)}]:[];
+ }):[];
+ const detected_dirs=Array.isArray(o.detected_dirs)?o.detected_dirs.filter((d):d is string=>typeof d==='string'):[];
  const jobs=Array.isArray(o.jobs)?o.jobs.flatMap(j=>{
   if(!j||typeof j!=='object'||Array.isArray(j))return [];
   const r=j as Record<string,unknown>;
-  return [{id:text(r.id),media_id:number(r.media_id),title:text(r.title),language:text(r.language),model:text(r.model),status:(text(r.status)||'queued') as LiveAiSubtitleJob['status'],progress:number(r.progress),message:text(r.message),output_name:text(r.output_name),output_path:text(r.output_path),error:text(r.error)}];
+  return [{id:text(r.id),media_id:number(r.media_id),title:text(r.title),language:text(r.language),model:text(r.model),status:(text(r.status)||'queued') as LiveAiSubtitleJob['status'],progress:number(r.progress),message:text(r.message),output_name:text(r.output_name),output_path:text(r.output_path),error:text(r.error),failed_stage:text(r.failed_stage),can_retry_translate:r.can_retry_translate===true,elapsed_sec:number(r.elapsed_sec),segments:number(r.segments),last_ts:number(r.last_ts),duration:number(r.duration)}];
  }):[];
- return {available:o.available===true,engine:typeof o.engine==='string'?o.engine:null,engines,hint:text(o.hint),jobs};
+ const rawInst=o.install&&typeof o.install==='object'&&!Array.isArray(o.install)?o.install as Record<string,unknown>:null;
+ const parseItems=(arr:unknown):LiveAiInstallItem[]=>Array.isArray(arr)?arr.flatMap(it=>{
+  if(!it||typeof it!=='object'||Array.isArray(it))return [];
+  const r=it as Record<string,unknown>;
+  const idVal=text(r.id);
+  return idVal?[{id:idVal,name:text(r.name),desc:text(r.desc),size_label:text(r.size_label),installed:r.installed===true,recommended:r.recommended===true,variant:text(r.variant)||undefined,filename:text(r.filename)||undefined}]:[];
+ }):[];
+ const rawJob=rawInst?.job&&typeof rawInst.job==='object'&&!Array.isArray(rawInst.job)?rawInst.job as Record<string,unknown>:null;
+ const rawLinks=rawInst?.manual_links&&typeof rawInst.manual_links==='object'&&!Array.isArray(rawInst.manual_links)?rawInst.manual_links as Record<string,unknown>:null;
+ const install:LiveAiInstallCatalog|undefined=rawInst?{
+  managed_dir:text(rawInst.managed_dir),
+  engines:parseItems(rawInst.engines),
+  models:parseItems(rawInst.models),
+  job:rawJob?{id:text(rawJob.id),kind:text(rawJob.kind)==='engine'?'engine':'model',target_id:text(rawJob.target_id),label:text(rawJob.label),mirror:text(rawJob.mirror),status:(text(rawJob.status)||'downloading') as LiveAiInstallJob['status'],progress:number(rawJob.progress),downloaded_bytes:number(rawJob.downloaded_bytes),total_bytes:number(rawJob.total_bytes),message:text(rawJob.message),error:text(rawJob.error)}:null,
+  manual_links:{engine_releases:text(rawLinks?.engine_releases),models_repo:text(rawLinks?.models_repo)},
+ }:undefined;
+ return {available:o.available===true,engine:typeof o.engine==='string'?o.engine:null,engines,local_models,custom_dir:text(o.custom_dir),detected_dirs,hint:text(o.hint),jobs,install};
 }
-export async function startLiveAiSubtitle(mediaId:number,language:'auto'|'ja'|'en'|'zh'|'ko'='auto',model:'tiny'|'base'|'small'|'medium'|'large-v3'='small'){
- return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/ai-generate`,{language,model}));
+export type LiveAiTranslateOptions={translate_provider?:'none'|'llama_cpp'|'google';target_lang?:'zh-CN'|'zh-TW'|'en'|'ja';bilingual?:boolean;llama_url?:string;llama_model?:string;llama_api_key?:string;custom_prompt?:string;auto_set_default?:boolean};
+export async function startLiveAiSubtitle(mediaId:number,language:'auto'|'ja'|'en'|'zh'|'ko'='auto',model='small',translate?:LiveAiTranslateOptions){
+ return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/ai-generate`,{language,model,...(translate??{})}));
+}
+export async function startLiveSubtitleTranslate(mediaId:number,target:string|{embedded_index:number},options:{translate_provider:'llama_cpp'|'google';target_lang?:'zh-CN'|'zh-TW'|'en'|'ja';bilingual?:boolean;llama_url?:string;llama_model?:string;llama_api_key?:string;custom_prompt?:string;auto_set_default?:boolean}){
+ const src=typeof target==='string'?{subtitle_path:target}:{embedded_index:target.embedded_index};
+ return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/ai-translate`,{...src,...options}));
+}
+export async function exportLiveSubtitle(mediaId:number,subtitlePath:string){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.exportSubtitle)throw new Error('字幕导出桥接尚未就绪');
+ return object(await bridge.exportSubtitle(mediaId,subtitlePath));
+}
+export async function startLiveAiSubtitleInstall(kind:'engine'|'model',targetId:string,mirror:'hf-mirror'|'huggingface'='hf-mirror'){
+ return object(await mutateLive('POST','/api/subtitles/ai/install',{kind,target_id:targetId,mirror}));
+}
+export async function cancelLiveAiSubtitleInstall(){
+ return object(await mutateLive('POST','/api/subtitles/ai/install/cancel'));
+}
+export async function testLiveAiTranslate(provider:'llama_cpp'|'google',llama_url='http://127.0.0.1:8080',llama_model='',llama_api_key=''){
+ return object(await mutateLive('POST','/api/subtitles/ai/test-translate',{provider,llama_url,llama_model,llama_api_key}));
+}
+export async function retryLiveAiSubtitleTranslate(jobId:string,options?:LiveAiTranslateOptions){
+ return object(await mutateLive('POST',`/api/subtitles/ai/jobs/${jobId}/retry-translate`,options??{}));
 }
 export async function cancelLiveAiSubtitle(jobId:string){
  return object(await mutateLive('POST',`/api/subtitles/ai/jobs/${jobId}/cancel`));

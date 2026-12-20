@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from . import startup_trace
 from . import catalog_schema
-from .ai_subtitles import AiSubtitleManager
+from .ai_subtitles import AiSubtitleManager, test_translation_provider
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
 import hmac
@@ -2529,17 +2529,111 @@ def delete_attached_subtitle(media_id: int, filename: str):
     return {'ok': True, 'name': filename}
 
 
-ai_subtitle_manager = AiSubtitleManager(lambda: DATA, lambda: executable('ffmpeg'))
+def _load_ai_whisper_dir() -> str:
+    try:
+        with read_connection() as db:
+            row = db.execute("SELECT value FROM preferences WHERE key='aiWhisperDir'").fetchone()
+        if row:
+            parsed = json.loads(row['value'])
+            if isinstance(parsed, str):
+                return parsed.strip()
+    except Exception:
+        pass
+    return ''
+
+
+def _auto_set_default_subtitle(media_id: int, output_path: str) -> None:
+    try:
+        target_res = str(Path(output_path).resolve()).lower()
+    except OSError:
+        return
+    with connection() as db:
+        row = db.execute('SELECT * FROM media WHERE id=?', (media_id,)).fetchone()
+        if not row:
+            return
+        item = row_dict(row)
+        if item.get('missing') or item.get('file_state', 'normal') != 'normal':
+            return
+        external = sidecar_subtitles(Path(item['path'])) + file_service.linked_subtitles(media_id, Path(item['path']), db) + attached_subtitles(media_id)
+        matched = next((t['path'] for t in external if t.get('path') and str(Path(t['path']).resolve()).lower() == target_res), None)
+        if not matched:
+            return
+        state = media_playback_state.read(db, item, external)
+        state['subtitle'] = matched
+        db.execute(
+            '''INSERT INTO preferences VALUES(?,?,?) ON CONFLICT(key) DO UPDATE
+               SET value=excluded.value,updated_at=excluded.updated_at WHERE preferences.updated_at<=excluded.updated_at''',
+            (f'playback.{media_id}', json.dumps(state), time.time() * 1000),
+        )
+
+
+def _media_actor_names(media_id: int) -> list[str]:
+    with read_connection() as db:
+        rows = db.execute(
+            'SELECT a.name FROM media_actors ma JOIN actors a ON a.id=ma.actor_id WHERE ma.media_id=? ORDER BY ma.position ASC, a.name ASC LIMIT 8',
+            (media_id,),
+        ).fetchall()
+    return [str(r['name']).strip() for r in rows if r['name'] and str(r['name']).strip()]
+
+
+ai_subtitle_manager = AiSubtitleManager(
+    lambda: DATA,
+    lambda: executable('ffmpeg'),
+    custom_dir_fn=_load_ai_whisper_dir,
+    on_complete=_auto_set_default_subtitle,
+)
 
 
 class AiSubtitleInput(BaseModel):
     language: Literal['auto', 'ja', 'en', 'zh', 'ko'] = 'auto'
-    model: Literal['tiny', 'base', 'small', 'medium', 'large-v3'] = 'small'
+    model: str = Field(default='small', min_length=1, max_length=400)
+    translate_provider: Literal['none', 'llama_cpp', 'google'] = 'none'
+    target_lang: Literal['zh-CN', 'zh-TW', 'en', 'ja'] = 'zh-CN'
+    bilingual: bool = True
+    llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
+    llama_model: str = Field(default='', max_length=120)
+    llama_api_key: str = Field(default='', max_length=240)
+    custom_prompt: str = Field(default='', max_length=500)
+    auto_set_default: bool = True
+
+
+class AiTranslateTestInput(BaseModel):
+    provider: Literal['llama_cpp', 'google'] = 'llama_cpp'
+    llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
+    llama_model: str = Field(default='', max_length=120)
+    llama_api_key: str = Field(default='', max_length=240)
 
 
 @app.get('/api/subtitles/ai/status')
 def ai_subtitle_status():
     return ai_subtitle_manager.status()
+
+
+class AiSubtitleInstallInput(BaseModel):
+    kind: Literal['engine', 'model']
+    target_id: str = Field(min_length=1, max_length=80)
+    mirror: Literal['hf-mirror', 'huggingface'] = 'hf-mirror'
+
+
+@app.post('/api/subtitles/ai/install')
+def start_ai_subtitle_install(body: AiSubtitleInstallInput):
+    try:
+        return ai_subtitle_manager.start_install(body.kind, body.target_id, body.mirror)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post('/api/subtitles/ai/install/cancel')
+def cancel_ai_subtitle_install():
+    return ai_subtitle_manager.cancel_install()
+
+
+@app.post('/api/subtitles/ai/test-translate')
+def test_ai_translate(body: AiTranslateTestInput):
+    try:
+        return test_translation_provider(body.provider, body.llama_url, body.llama_model, body.llama_api_key)
+    except Exception as exc:
+        raise HTTPException(400, f'翻译服务测试失败：{exc}') from exc
 
 
 @app.post('/api/media/{media_id}/subtitles/ai-generate')
@@ -2550,9 +2644,132 @@ def start_ai_subtitle_job(media_id: int, body: AiSubtitleInput):
     src = Path(item['path'])
     if not src.is_file():
         raise HTTPException(400, '原视频文件不存在')
+    actors = _media_actor_names(media_id)
     try:
-        return ai_subtitle_manager.enqueue(media_id, str(item.get('title') or item.get('name') or f'#{media_id}'), src, body.language, body.model)
-    except RuntimeError as exc:
+        return ai_subtitle_manager.enqueue(
+            media_id,
+            str(item.get('title') or item.get('name') or f'#{media_id}'),
+            src,
+            body.language,
+            body.model,
+            float(item.get('duration') or 0),
+            translate_provider=body.translate_provider,
+            target_lang=body.target_lang,
+            bilingual=body.bilingual,
+            llama_url=body.llama_url,
+            llama_model=body.llama_model,
+            llama_api_key=body.llama_api_key,
+            context_actors=actors,
+            custom_prompt=body.custom_prompt,
+            auto_set_default=body.auto_set_default,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class AiTranslateExistingInput(BaseModel):
+    subtitle_path: str = Field(default='', max_length=2000)
+    embedded_index: int | None = Field(default=None, ge=0)
+    translate_provider: Literal['llama_cpp', 'google'] = 'llama_cpp'
+    target_lang: Literal['zh-CN', 'zh-TW', 'en', 'ja'] = 'zh-CN'
+    bilingual: bool = True
+    llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
+    llama_model: str = Field(default='', max_length=120)
+    llama_api_key: str = Field(default='', max_length=240)
+    custom_prompt: str = Field(default='', max_length=500)
+    auto_set_default: bool = True
+
+
+@app.post('/api/media/{media_id}/subtitles/ai-translate')
+def start_ai_translate_existing_job(media_id: int, body: AiTranslateExistingInput):
+    item = media_record(media_id)
+    actors = _media_actor_names(media_id)
+    title = str(item.get('title') or item.get('name') or f'#{media_id}')
+    if body.embedded_index is not None:
+        if item.get('missing') or not item.get('path'):
+            raise HTTPException(400, '原视频文件不可用或磁盘离线')
+        src_video = Path(item['path'])
+        if not src_video.is_file():
+            raise HTTPException(400, '原视频文件不存在')
+        track = next((t for t in (item.get('subtitles') or []) if isinstance(t, dict) and t.get('index') == body.embedded_index), None)
+        if not track:
+            raise HTTPException(404, '内嵌字幕轨道不存在，请刷新媒体库后重试')
+        codec = str(track.get('codec') or '').lower()
+        if codec not in TEXT_SUBTITLE_CODECS:
+            raise HTTPException(422, '该内嵌字幕为图像字幕（如 PGS/VobSub），暂不支持直接文本翻译')
+        lbl = ' · '.join(p for p in [str(track.get('title') or '').strip(), str(track.get('language') or '').strip().upper()] if p) or f'内嵌轨 #{body.embedded_index}'
+        try:
+            return ai_subtitle_manager.enqueue_translate_existing(
+                media_id,
+                title,
+                translate_provider=body.translate_provider,
+                target_lang=body.target_lang,
+                bilingual=body.bilingual,
+                llama_url=body.llama_url,
+                llama_model=body.llama_model,
+                llama_api_key=body.llama_api_key,
+                context_actors=actors,
+                custom_prompt=body.custom_prompt,
+                auto_set_default=body.auto_set_default,
+                source_video=src_video,
+                embedded_index=body.embedded_index,
+                embedded_label=lbl,
+            )
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    if not body.subtitle_path.strip():
+        raise HTTPException(400, '请选择要翻译的外挂或内嵌字幕')
+    allowed: list[Path] = []
+    if item.get('path') and not item.get('missing'):
+        src_video = Path(item['path'])
+        if src_video.is_file():
+            allowed += [Path(s['path']) for s in sidecar_subtitles(src_video) if isinstance(s, dict) and s.get('path')]
+    allowed += [Path(s['path']) for s in attached_subtitles(media_id) if s.get('path')]
+    req_resolved = str(Path(body.subtitle_path).resolve()).lower()
+    matched = next((p for p in allowed if p.is_file() and str(p.resolve()).lower() == req_resolved), None)
+    if not matched:
+        raise HTTPException(404, '所选字幕不在该影片的外挂或私有字幕列表中')
+    try:
+        return ai_subtitle_manager.enqueue_translate_existing(
+            media_id,
+            title,
+            matched,
+            translate_provider=body.translate_provider,
+            target_lang=body.target_lang,
+            bilingual=body.bilingual,
+            llama_url=body.llama_url,
+            llama_model=body.llama_model,
+            llama_api_key=body.llama_api_key,
+            context_actors=actors,
+            custom_prompt=body.custom_prompt,
+            auto_set_default=body.auto_set_default,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class AiRetryTranslateInput(BaseModel):
+    translate_provider: Literal['llama_cpp', 'google'] | None = None
+    target_lang: Literal['zh-CN', 'zh-TW', 'en', 'ja'] | None = None
+    bilingual: bool | None = None
+    llama_url: str | None = Field(default=None, max_length=300)
+    llama_model: str | None = Field(default=None, max_length=120)
+    llama_api_key: str | None = Field(default=None, max_length=240)
+    custom_prompt: str | None = Field(default=None, max_length=500)
+    auto_set_default: bool | None = None
+
+
+@app.post('/api/subtitles/ai/jobs/{job_id}/retry-translate')
+def retry_ai_subtitle_translate(job_id: str, body: AiRetryTranslateInput | None = None):
+    if not re.fullmatch(r'[a-f0-9]{8,32}', job_id):
+        raise HTTPException(400, '任务编号无效')
+    try:
+        overrides = body.model_dump(exclude_none=True) if body is not None else {}
+        return ai_subtitle_manager.retry_translate(job_id, overrides)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (RuntimeError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc
 
 
