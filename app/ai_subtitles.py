@@ -594,7 +594,7 @@ INSTALLABLE_MODELS: list[dict[str, Any]] = [
     {'id': 'ggml-large-v3', 'filename': 'ggml-large-v3.bin', 'name': 'large-v3', 'size_label': '约 3.1 GB', 'desc': '最高准确度（建议 6GB+ 显存）'},
 ]
 
-_WHISPER_RELEASE_API = 'https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest'
+_WHISPER_RELEASES_API = 'https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=10'
 _ALLOWED_DOWNLOAD_HOSTS = {
     'github.com',
     'api.github.com',
@@ -608,18 +608,22 @@ _ALLOWED_DOWNLOAD_HOSTS = {
 }
 
 
-def _resolve_whisper_engine_asset(variant: str, release_api: str = _WHISPER_RELEASE_API) -> tuple[str, str]:
-    req = urllib.request.Request(release_api, headers={'User-Agent': 'AVHub/1.0', 'Accept': 'application/vnd.github+json'})
-    with urllib.request.urlopen(req, timeout=25) as resp:
-        data = json.loads(resp.read().decode('utf-8', errors='replace'))
-    assets = data.get('assets') if isinstance(data, dict) else None
-    if not isinstance(assets, list) or not assets:
-        raise RuntimeError('未从 GitHub Releases 获取到 whisper.cpp 预编译资产列表')
-    zips = [a for a in assets if isinstance(a, dict) and str(a.get('name', '')).lower().endswith('.zip') and str(a.get('browser_download_url', '')).startswith('https://')]
+def _pick_whisper_asset_from_list(assets: list[Any], variant: str) -> tuple[str, str] | None:
+    zips = [
+        a for a in assets
+        if isinstance(a, dict)
+        and str(a.get('name', '')).lower().endswith('.zip')
+        and str(a.get('browser_download_url', '')).startswith('https://')
+    ]
+    if not zips:
+        return None
     chosen = None
     if variant == 'cuda':
-        for kw in ('cublas-12', 'cublas-11', 'cublas', 'cuda'):
-            chosen = next((a for a in zips if kw in str(a['name']).lower() and 'x64' in str(a['name']).lower()), None)
+        for kw in ('cuda-12', 'cublas-12', 'cuda-11', 'cublas-11', 'cublas', 'cuda'):
+            chosen = next(
+                (a for a in zips if kw in str(a['name']).lower() and 'x64' in str(a['name']).lower() and 'arm64' not in str(a['name']).lower()),
+                None,
+            )
             if chosen:
                 break
     else:
@@ -628,10 +632,36 @@ def _resolve_whisper_engine_asset(variant: str, release_api: str = _WHISPER_RELE
             if chosen:
                 break
         if not chosen:
-            chosen = next((a for a in zips if 'bin-x64' in str(a['name']).lower() and 'cublas' not in str(a['name']).lower() and 'cuda' not in str(a['name']).lower()), None)
+            chosen = next(
+                (
+                    a for a in zips
+                    if 'bin-x64' in str(a['name']).lower()
+                    and 'arm64' not in str(a['name']).lower()
+                    and 'cublas' not in str(a['name']).lower()
+                    and 'cuda' not in str(a['name']).lower()
+                ),
+                None,
+            )
     if not chosen:
-        raise RuntimeError(f'未在最新 whisper.cpp 发布包中找到适配 Windows x64 ({variant}) 的预编译压缩包')
+        return None
     return str(chosen['browser_download_url']), str(chosen['name'])
+
+
+def _resolve_whisper_engine_asset(variant: str, release_api: str = _WHISPER_RELEASES_API) -> tuple[str, str]:
+    req = urllib.request.Request(release_api, headers={'User-Agent': 'AVHub/1.0', 'Accept': 'application/vnd.github+json'})
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        data = json.loads(resp.read().decode('utf-8', errors='replace'))
+    releases = data if isinstance(data, list) else ([data] if isinstance(data, dict) else [])
+    for rel in releases:
+        if not isinstance(rel, dict):
+            continue
+        assets = rel.get('assets')
+        if not isinstance(assets, list) or not assets:
+            continue
+        picked = _pick_whisper_asset_from_list(assets, variant)
+        if picked:
+            return picked
+    raise RuntimeError(f'未在最近的 whisper.cpp 发布包中找到适配 Windows x64 ({variant}) 的预编译压缩包')
 
 
 def _extract_engine_zip(zip_path: Path, target_dir: Path) -> Path:

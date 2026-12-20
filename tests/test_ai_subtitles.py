@@ -409,5 +409,48 @@ class AiSubtitlesTests(unittest.TestCase):
             srv.server_close()
 
 
+    def test_resolve_whisper_release_skips_empty_tag_and_picks_cuda12_x64(self):
+        from app.ai_subtitles import _resolve_whisper_engine_asset
+
+        fake_releases = [
+            {'tag_name': 'v1.9.6', 'assets': []},
+            {
+                'tag_name': 'b5907',
+                'assets': [
+                    {'name': 'whisper-bin-win-cuda-13.5-arm64.zip', 'browser_download_url': 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-13.5-arm64.zip'},
+                    {'name': 'whisper-bin-win-cuda-11.8.0-x64.zip', 'browser_download_url': 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-11.8.0-x64.zip'},
+                    {'name': 'whisper-bin-win-cuda-12.4.0-x64.zip', 'browser_download_url': 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip'},
+                    {'name': 'whisper-bin-x64.zip', 'browser_download_url': 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip'},
+                ],
+            },
+        ]
+
+        class _RelHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = json.dumps(fake_releases).encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):
+                pass
+
+        srv = HTTPServer(('127.0.0.1', 0), _RelHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url_cuda, name_cuda = _resolve_whisper_engine_asset('cuda', f'http://127.0.0.1:{srv.server_port}/releases')
+            self.assertEqual(name_cuda, 'whisper-bin-win-cuda-12.4.0-x64.zip')
+            self.assertIn('/b5907/', url_cuda)
+            url_cpu, name_cpu = _resolve_whisper_engine_asset('cpu', f'http://127.0.0.1:{srv.server_port}/releases')
+            self.assertEqual(name_cpu, 'whisper-bin-x64.zip')
+            self.assertIn('/b5907/', url_cpu)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()
