@@ -137,7 +137,9 @@ export class IndependentPlayer{
         if(cmd==='save-clip'&&args.length===4){const st=Number(args[2]),ed=Number(args[3]);if(Number.isFinite(st)&&Number.isFinite(ed)&&st>=0&&ed>st+0.5)void this.saveClip(s,Math.floor(st),Math.floor(ed)).catch(()=>{});return;}
         if(args.length!==2)return;
         if(cmd==='screenshot')void this.capture(s).catch(()=>{});
+        else if(cmd==='set-cover')void this.captureCover(s).catch(()=>{});
         else if(cmd==='bookmark')void this.bookmark(s).catch(()=>{});
+        else if(cmd==='bookmark-note')void this.bookmarkAndNote(s).catch(()=>{});
         else if(cmd==='next-bookmark')void this.jumpBookmark(s,1).catch(()=>{});
         else if(cmd==='prev-bookmark')void this.jumpBookmark(s,-1).catch(()=>{});
         else if(cmd==='next-chapter')void this.stepChapter(s,1).catch(()=>{});
@@ -264,8 +266,25 @@ export class IndependentPlayer{
   private capture(s:Session){
     if(s.capture)return s.capture;if(s.closing)return Promise.reject(new Error('独立播放正在关闭'));
     const task=(async()=>{
-      try{await s.client.command(['script-message-to','avhub_ui','capture','pending']);const result=await captureNativeFrame(this.deps,s);await s.client.command(['script-message-to','avhub_ui','capture','saved']).catch(()=>{});return result;}
+      try{await s.client.command(['script-message-to','avhub_ui','capture','pending']);const result=await captureNativeFrame(this.deps,s);await s.client.command(['script-message-to','avhub_ui','capture','saved']).catch(()=>{});this.event(s,'gallery-updated',String(s.mediaId));return result;}
       catch(error){await s.client.command(['script-message-to','avhub_ui','capture','error']).catch(()=>{});this.event(s,'error',error instanceof Error?error.message:'截图失败');throw error;}
+    })();s.capture=task;void task.finally(()=>{if(s.capture===task)s.capture=undefined;}).catch(()=>{});return task;
+  }
+  private captureCover(s:Session){
+    if(s.capture)return s.capture;if(s.closing)return Promise.reject(new Error('独立播放正在关闭'));
+    const task=(async()=>{
+      try{
+        await this.toast(s,'正在将当前帧设为封面…',1.8);
+        const result=await captureNativeFrame(this.deps,s,undefined,true);
+        await this.toast(s,'已将当前帧设为作品封面',2.4);
+        this.event(s,'cover-updated',String(s.mediaId));
+        return result;
+      }catch(error){
+        const msg=error instanceof Error?error.message:'设置封面失败';
+        await this.toast(s,msg,2.4,true);
+        this.event(s,'error',msg);
+        throw error;
+      }
     })();s.capture=task;void task.finally(()=>{if(s.capture===task)s.capture=undefined;}).catch(()=>{});return task;
   }
   private toast(s:Session,message:string,seconds=2.2,isError=false){
@@ -352,9 +371,32 @@ export class IndependentPlayer{
       await this.deps.api(`/api/media/${s.mediaId}/bookmarks`,'POST',{position:pos,label:`快捷书签 ${clock}`});
       await this.toast(s,`已保存精彩书签 ${clock}`,2.2);
       void this.syncBookmarks(s);
+      this.event(s,'media-synced',String(s.mediaId));
     }catch(error){
       await this.toast(s,'保存书签失败',2.2,true);
       this.event(s,'error',error instanceof Error?error.message:'保存书签失败');
+    }
+  }
+  private async bookmarkAndNote(s:Session){
+    if(s.closing||s.stopped)return;
+    const p=s.client.playbackProperties??s.client.snapshot.properties;
+    const rawPos=typeof p['time-pos']==='number'&&Number.isFinite(p['time-pos'])?p['time-pos']:0;
+    const pos=Math.max(0,Math.floor(rawPos));
+    const h=Math.floor(pos/3600),min=Math.floor((pos%3600)/60),sec=pos%60;
+    const clock=h>0?`${h}:${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+    try{
+      await this.deps.api(`/api/media/${s.mediaId}/bookmarks`,'POST',{position:pos,label:`观影速记 ${clock}`,tag:'笔记'});
+      const media=await this.deps.api(`/api/media/${s.mediaId}`) as {user_note?:string}|null;
+      const existing=typeof media?.user_note==='string'?media.user_note.trim():'';
+      const entry=`- [${clock}] 精彩瞬间`;
+      const nextNote=existing?(existing.includes(entry)?existing:`${existing}\n${entry}`):entry;
+      await this.deps.api(`/api/media/${s.mediaId}/user-note`,'PUT',{note:nextNote.slice(0,4000)});
+      await this.toast(s,`已打书签并记入观影笔记 ${clock}`,2.4);
+      void this.syncBookmarks(s);
+      this.event(s,'media-synced',String(s.mediaId));
+    }catch(error){
+      await this.toast(s,'记录书签与笔记失败',2.2,true);
+      this.event(s,'error',error instanceof Error?error.message:'记录书签与笔记失败');
     }
   }
   private async saveClip(s:Session,startPos:number,endPos:number){

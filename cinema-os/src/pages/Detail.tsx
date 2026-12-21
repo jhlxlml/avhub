@@ -35,6 +35,23 @@ export function Detail({media:rawMedia,privacy,actions,back,onActor,onBrowse,onC
   setUserNoteDraft(initial);setUserNoteSaved(initial);setNoteStatus('');setNoteEditing(!initial.trim());
  },[rawMedia.id,rawMedia.nativeData?.userNote]);
  useEffect(()=>{
+  const mediaId=rawMedia.nativeData?.mediaId;
+  if(!mediaId)return;
+  const onSynced=(ev:Event)=>{
+   const d=(ev as CustomEvent<{mediaId?:number;kind?:string}>).detail;
+   if(!d||d.mediaId!==mediaId)return;
+   if(d.kind==='gallery-updated'){
+    liveGalleryPathCache.delete(mediaId);
+    liveGalleryCache.delete(mediaId);
+   }else if(d.kind==='cover-updated'){
+    skippedAutoCovers.add(mediaId);
+    autoSyncedCovers.add(mediaId);
+   }
+  };
+  window.addEventListener('avhub:media-synced',onSynced);
+  return ()=>window.removeEventListener('avhub:media-synced',onSynced);
+ },[rawMedia.nativeData?.mediaId]);
+ useEffect(()=>{
   const el=noteInputRef.current;
   if(!el||!noteEditing)return;
   el.style.height='auto';

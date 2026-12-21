@@ -3048,17 +3048,18 @@ html[data-color-scheme=light] .ai-sub-card {
 .root-cold-bar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-top: 8px;
+  margin-top: 2px;
 }
 .root-label-input {
-  flex: 1 1 200px;
-  max-width: 300px;
-  height: 30px;
-  padding: 0 10px;
+  flex: 1 1 180px;
+  max-width: 280px;
+  height: 32px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: color-mix(in srgb, var(--bg) 48%, var(--surface));
   color: var(--text);
   font-size: 12.5px;
@@ -3067,6 +3068,99 @@ html[data-color-scheme=light] .ai-sub-card {
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 42%, transparent);
 }
+.root-cold-toggle {
+  margin: 0;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.root-cold-toggle:has(input:checked) {
+  color: var(--text);
+}
 .root-card.is-cold-offline {
   opacity: 0.86;
+}
+
+/* Management Page: Scan status spacing & compact completed banner + aligned root cards */
+.scan-status-panel {
+  margin-bottom: 16px;
+}
+.scan-status-panel.is-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: 12px;
+}
+.scan-compact-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 13px;
+}
+.scan-compact-icon {
+  color: color-mix(in srgb, #16a34a 82%, var(--text));
+  flex: 0 0 auto;
+}
+.scan-compact-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.scan-compact-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.scan-compact-dismiss:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.root-cards-grid {
+  gap: 16px;
+  align-items: stretch;
+}
+.root-card {
+  padding: 18px 20px;
+  gap: 12px;
+  height: 100%;
+}
+.root-card-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.root-card-title {
+  width: 100%;
+}
+.root-card-title strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+.root-card-actions {
+  gap: 7px;
+}
+.root-card-perms {
+  margin-top: auto;
+  padding-top: 12px;
+  gap: 8px 14px;
+}
+.scan-rules-panel {
+  margin-top: 16px;
 }

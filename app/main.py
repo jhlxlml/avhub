@@ -4014,11 +4014,12 @@ def reingest_root_sidecars(root_id: int):
 
 @app.get('/api/storage/preview-cache')
 def preview_cache_status():
-    def measure(folder: Path):
+    def measure(folder: Path, recursive: bool = False):
         if not folder.is_dir():
             return {'files': 0, 'bytes': 0}
         count, total = 0, 0
-        for p in folder.iterdir():
+        iterator = folder.rglob('*') if recursive else folder.iterdir()
+        for p in iterator:
             try:
                 if p.is_file() and not p.is_symlink():
                     count += 1
@@ -4030,20 +4031,23 @@ def preview_cache_status():
         'hover_previews': measure(DATA / 'hover-previews'),
         'storyboards': measure(DATA / 'storyboards'),
         'thumbs': measure(DATA / 'thumbs'),
+        'gallery': measure(DATA / 'gallery', recursive=True),
+        'native_captures': measure(DATA / 'native-captures', recursive=True),
+        'ai_temp': measure(DATA / 'ai-subtitles-tmp', recursive=True),
     }
 
 
 @app.post('/api/storage/preview-cache/clear')
 def clear_preview_cache():
     removed, freed = 0, 0
-    for name in ('hover-previews', 'storyboards'):
+    for name in ('hover-previews', 'storyboards', 'native-captures', 'ai-subtitles-tmp'):
         folder = (DATA / name).resolve()
         if not folder.is_dir():
             continue
-        for p in list(folder.iterdir()):
+        for p in list(folder.rglob('*')):
             try:
                 resolved = p.resolve()
-                if resolved.parent == folder and resolved.is_file() and not p.is_symlink():
+                if folder in resolved.parents and resolved.is_file() and not p.is_symlink():
                     sz = resolved.stat().st_size
                     resolved.unlink(missing_ok=True)
                     removed += 1
@@ -4110,7 +4114,7 @@ def library_duplicates():
     with read_connection() as db:
         rows = db.execute('''
             SELECT m.id, m.title, m.name, m.path, m.ext, m.size, m.duration, m.width, m.height,
-                   m.video_codec, COALESCE(c.normalized_number, '') AS catalog_normalized_number,
+                   m.video_codec, m.audio_codec, COALESCE(c.normalized_number, '') AS catalog_normalized_number,
                    COALESCE(c.number, '') AS catalog_number
             FROM media m
             LEFT JOIN media_catalog_meta c ON c.media_id = m.id
@@ -4120,22 +4124,39 @@ def library_duplicates():
     used: set[int] = set()
     groups = []
 
+    def count_managed_subs(mid: int) -> int:
+        sub_dir = DATA / 'subtitles' / str(mid)
+        if not sub_dir.is_dir():
+            return 0
+        try:
+            return sum(1 for p in sub_dir.iterdir() if p.is_file() and p.suffix.lower() in {'.srt', '.ass', '.ssa', '.vtt'})
+        except OSError:
+            return 0
+
     def format_entry(r):
+        mid = int(r['id'])
         w, h = int(r['width'] or 0), int(r['height'] or 0)
+        sz = int(r['size'] or 0)
+        dur = float(r['duration'] or 0)
+        bitrate = round((sz * 8.0) / dur / 1_000_000.0, 1) if (sz > 0 and dur > 1.0) else 0.0
+        sub_cnt = count_managed_subs(mid)
         short_edge = min(w, h) if (w > 0 and h > 0) else 0
         res = '8K' if short_edge >= 4320 else '4K' if short_edge >= 2160 else '2K' if short_edge >= 1440 else '1080P' if short_edge >= 1080 else '720P' if short_edge >= 720 else ('SD' if short_edge > 0 else '')
         return {
-            'id': int(r['id']),
+            'id': mid,
             'title': str(r['title'] or r['name'] or ''),
             'name': str(r['name'] or ''),
             'path': str(r['path'] or ''),
             'ext': str(r['ext'] or '').lstrip('.').upper(),
-            'size': int(r['size'] or 0),
-            'duration': round(float(r['duration'] or 0), 1),
+            'size': sz,
+            'duration': round(dur, 1),
             'width': w,
             'height': h,
             'resolution': res,
-            'video_codec': str(r['video_codec'] or ''),
+            'video_codec': str(r['video_codec'] or '').upper(),
+            'audio_codec': str(r['audio_codec'] or '').upper(),
+            'bitrate_mbps': bitrate,
+            'subtitle_count': sub_cnt,
             'number': str(r['catalog_number'] or r['catalog_normalized_number'] or ''),
             '_short': short_edge,
         }
@@ -4144,7 +4165,7 @@ def library_duplicates():
         if len(bucket) < 2:
             return
         entries = [format_entry(r) for r in bucket]
-        entries.sort(key=lambda x: (x['_short'], x['size'], -x['id']), reverse=True)
+        entries.sort(key=lambda x: (x['_short'], x['bitrate_mbps'], x['subtitle_count'], x['size'], -x['id']), reverse=True)
         for idx, item in enumerate(entries):
             item['recommended'] = idx == 0
             item.pop('_short', None)

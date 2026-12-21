@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle,ChevronDown,ChevronUp,Copy,RotateCcw} from 'lucide-react';
+import {Folder,FolderPlus,RefreshCw,Search,Trash2,X,FolderOpen,ArrowUpRight,AlertTriangle,ChevronDown,ChevronUp,Copy,RotateCcw,CheckCircle2} from 'lucide-react';
 import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
@@ -23,6 +23,7 @@ const opStateLabels:Record<string,string>={prepared:'操作未完成',completed:
 export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onClearScanErrors,onRetryScanErrors,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,onBatchScrape,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onClearScanErrors?:()=>Promise<unknown>;onRetryScanErrors?:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;onBatchScrape?:(items:Media[])=>void;notify:(msg:string)=>void}){
  const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'stats'|'space'|'tags'|'recycle'|'ops'>('roots');
  const [scanErrorsOpen,setScanErrorsOpen]=useState(false);
+ const [dismissedScanKey,setDismissedScanKey]=useState('');
  const [scanErrorFilter,setScanErrorFilter]=useState('');
  const [scanErrorQuery,setScanErrorQuery]=useState('');
  const [scanErrorBusy,setScanErrorBusy]=useState(false);
@@ -339,6 +340,19 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    {roots.length>0&&<Button className="primary" disabled={scanBusy} onClick={()=>void onStartScan().catch(err=>notify(err instanceof Error?err.message:'启动扫描失败'))}>扫描全部目录</Button>}
   </SectionTitle>
   {scan&&scan.status!=='idle'&&(()=>{
+   const scanKey=`${scan.status}:${scan.scanned}:${scan.total}:${scan.updated}:${scan.errors}`;
+   const isCompactDone=(scan.status==='completed'||scan.status==='cancelled')&&scan.errors===0;
+   if(isCompactDone&&dismissedScanKey===scanKey)return null;
+   if(isCompactDone){
+    return <div className="panel scan-status-panel is-compact" role="status">
+     <div className="scan-compact-left">
+      <CheckCircle2 size={16} className="scan-compact-icon"/>
+      <strong>{scan.status==='completed'?'上次扫描已完成':'上次扫描已取消'}</strong>
+      <span className="scan-compact-meta">已扫 {scan.scanned}/{scan.total} · 更新 {scan.updated} · 错误 0</span>
+     </div>
+     <button type="button" className="scan-compact-dismiss" aria-label="收起扫描状态" title="收起提示" onClick={()=>setDismissedScanKey(scanKey)}><X size={14}/></button>
+    </div>;
+   }
    const statusLabel=scanStatusLabels[scan.status]||scan.status;
    const errorItems=scan.errorItems??[];
    const errorSummary=scan.errorSummary??[];
@@ -441,8 +455,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       </div>
      </div>
      <div className="root-cold-bar">
-      <input className="root-label-input" maxLength={40} value={rm.label} placeholder="硬盘备注（如：8TB 归档盘 #2 / NAS）" aria-label={`目录 ${r.path} 硬盘备注`} onChange={e=>updateRootMeta(r.id,{label:e.target.value})}/>
-      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={rm.coldArchive} onChange={e=>updateRootMeta(r.id,{coldArchive:e.target.checked})}/><span>冷备归档盘（拔盘后静默保留资料与字幕浏览）</span></label>
+      <input className="root-label-input" maxLength={40} value={rm.label} placeholder="硬盘备注（如：8TB 归档盘 / NAS）" aria-label={`目录 ${r.path} 硬盘备注`} onChange={e=>updateRootMeta(r.id,{label:e.target.value})}/>
+      <label className="checkbox-line perm-toggle root-cold-toggle" title="开启后，拔出移动硬盘或 NAS 离线时将静默保留资料、封面与字幕浏览"><input type="checkbox" checked={rm.coldArchive} onChange={e=>updateRootMeta(r.id,{coldArchive:e.target.checked})}/><span>冷备归档盘</span></label>
      </div>
      <div className="root-card-perms">
       <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/><span>允许重命名</span></label>
@@ -638,8 +652,12 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
        <div className="dup-item-main">
         <div className="dup-item-title">
          <strong>{item.title}</strong>
-         {item.recommended&&<Badge>推荐保留</Badge>}
+         {item.recommended&&<Badge tone="green">推荐保留</Badge>}
          {item.resolution&&<span className="dup-spec-pill">{item.resolution}</span>}
+         {item.video_codec&&<span className="dup-spec-pill">{item.video_codec}</span>}
+         {item.audio_codec&&<span className="dup-spec-pill">{item.audio_codec}</span>}
+         {item.bitrate_mbps>0&&<span className="dup-spec-pill">{item.bitrate_mbps} Mbps</span>}
+         {item.subtitle_count>0&&<Badge tone="green">字幕 · {item.subtitle_count}</Badge>}
          {item.ext&&<span className="dup-spec-pill">{item.ext}</span>}
          {item.size>0&&<span className="dup-spec-pill">{formatBytes(item.size)}</span>}
         </div>

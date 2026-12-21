@@ -511,7 +511,7 @@ export async function applyLiveTagRule(keyword:string,tag:string,scope:'all'|'fi
  return object(await mutateLive('POST','/api/library/tags/apply-rule',{keyword,tag,scope,preview}));
 }
 export type LiveLargestItem={id:number;title:string;name:string;path:string;root_id:number|null;ext:string;size:number;duration:number;width:number;height:number;video_codec:string;watched:boolean;favorite:boolean;bitrate_mbps:number};
-export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number}};
+export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number};gallery:{files:number;bytes:number};native_captures:{files:number;bytes:number};ai_temp:{files:number;bytes:number}};
 export async function reingestLiveSidecar(mediaId:number){
  return object(await mutateLive('POST',`/api/media/${mediaId}/reingest-sidecar`));
 }
@@ -521,7 +521,7 @@ export async function reingestLiveRootSidecars(rootId:number){
 export async function fetchLivePreviewCache(signal?:AbortSignal):Promise<LivePreviewCacheStats>{
  const raw=object(await readLive('/api/storage/preview-cache',signal??new AbortController().signal));
  const bucket=(v:unknown)=>{const o=v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};return {files:number(o.files),bytes:number(o.bytes)};};
- return {hover_previews:bucket(raw.hover_previews),storyboards:bucket(raw.storyboards),thumbs:bucket(raw.thumbs)};
+ return {hover_previews:bucket(raw.hover_previews),storyboards:bucket(raw.storyboards),thumbs:bucket(raw.thumbs),gallery:bucket(raw.gallery),native_captures:bucket(raw.native_captures),ai_temp:bucket(raw.ai_temp)};
 }
 export async function clearLivePreviewCache(){
  return object(await mutateLive('POST','/api/storage/preview-cache/clear'));
@@ -538,7 +538,7 @@ export async function fetchLiveLargestMedia(watchStatus:'all'|'watched'|'unwatch
  });
  return {items,total_bytes:number(raw.total_bytes)};
 }
-export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;number:string;recommended:boolean};
+export type LiveDuplicateItem={id:number;title:string;name:string;path:string;ext:string;size:number;duration:number;width:number;height:number;resolution:string;video_codec:string;audio_codec:string;bitrate_mbps:number;subtitle_count:number;number:string;recommended:boolean};
 export type LiveDuplicateGroup={reason:string;label:string;reclaimable_bytes:number;items:LiveDuplicateItem[]};
 export type LiveDuplicatesReport={groups:LiveDuplicateGroup[];total_groups:number;total_items:number;reclaimable_bytes:number};
 export async function fetchLiveDuplicates(signal?:AbortSignal):Promise<LiveDuplicatesReport>{
@@ -550,7 +550,7 @@ export async function fetchLiveDuplicates(signal?:AbortSignal):Promise<LiveDupli
    if(!it||typeof it!=='object'||Array.isArray(it))return [];
    const r=it as Record<string,unknown>;
    if(typeof r.id!=='number')return [];
-   return [{id:r.id,title:text(r.title),name:text(r.name),path:text(r.path),ext:text(r.ext),size:number(r.size),duration:number(r.duration),width:number(r.width),height:number(r.height),resolution:text(r.resolution),video_codec:text(r.video_codec),number:text(r.number),recommended:Boolean(r.recommended)}];
+   return [{id:r.id,title:text(r.title),name:text(r.name),path:text(r.path),ext:text(r.ext),size:number(r.size),duration:number(r.duration),width:number(r.width),height:number(r.height),resolution:text(r.resolution),video_codec:text(r.video_codec),audio_codec:text(r.audio_codec),bitrate_mbps:number(r.bitrate_mbps),subtitle_count:number(r.subtitle_count),number:text(r.number),recommended:Boolean(r.recommended)}];
   }):[];
   return items.length>=2?[{reason:text(obj.reason),label:text(obj.label),reclaimable_bytes:number(obj.reclaimable_bytes),items}]:[];
  }):[];

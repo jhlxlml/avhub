@@ -388,7 +388,7 @@ render=function()
         hide_thumb_overlay()
     end
     if panel and visible then
-        local pw=math.min(274,W-36);local ph=470;local px,py=W-pw-18,math.max(8,H-ph-114)
+        local pw=math.min(274,W-36);local ph=504;local px,py=W-pw-18,math.max(8,H-ph-114)
         box('panel',px,py,pw,ph,'播放设置')
         round(px,py,pw,ph,14,panel_bg,8)
         menu_row('speed',py+10,'倍速',string.format('%g×',num('speed',1)))
@@ -437,15 +437,20 @@ render=function()
         box('set-outro',px+pw-76,py+384,62,34,'将当前位置设为跳过片尾')
         round(px+pw-146,py+388,62,26,7,hover_bg,20);round(px+pw-76,py+388,62,26,7,hover_bg,20)
         text(px+pw-115,py+401,'设片头',11.5,accent,5);text(px+pw-45,py+401,'设片尾',11.5,accent,5)
-        round(px+16,py+426,pw-32,1,0,muted,205)
+        text(px+18,py+435,pw<250 and '收藏' or '快捷收藏',13,white,4)
+        box('set-cover',px+pw-146,py+418,62,34,'将当前帧设为作品封面 · Shift+C')
+        box('bookmark-note',px+pw-76,py+418,62,34,'打书签并记入观影笔记 · N')
+        round(px+pw-146,py+422,62,26,7,hover_bg,20);round(px+pw-76,py+422,62,26,7,hover_bg,20)
+        text(px+pw-115,py+435,'设封面',11.5,accent,5);text(px+pw-45,py+435,'记笔记',11.5,accent,5)
+        round(px+16,py+460,pw-32,1,0,muted,205)
         local vp=mp.get_property_native('video-params',{})
         local vcodec=mp.get_property('video-format','')
         local infoParts={}
         if vp and vp.w and vp.h and vp.w>0 and vp.h>0 then infoParts[#infoParts+1]=string.format('%d×%d',vp.w,vp.h) end
         if vcodec and vcodec~='' then infoParts[#infoParts+1]=string.upper(vcodec) end
         local infoStr=#infoParts>0 and table.concat(infoParts,' · ') or '无损直出'
-        text(px+18,py+447,'原画播放',11.5,muted,4)
-        mono_text(px+pw-18,py+447,fit(infoStr,pw-100,11),11,muted,6)
+        text(px+18,py+481,'原画播放',11.5,muted,4)
+        mono_text(px+pw-18,py+481,fit(infoStr,pw-100,11),11,muted,6)
     end
     local hover=hit()
     if visible and hover and hover.label and hover.id~='timeline' and hover.id~='title' and hover.id~='panel' and not panel and not drag then
@@ -706,7 +711,7 @@ local function action(id)
         local np=id=='sub-pos-reset' and 100 or math.floor(clamp(num('sub-pos',100)+(id=='sub-pos-down' and 3 or -3),50,100)+0.5)
         mp.set_property_number('sub-pos',np)
         show_toast(string.format('字幕位置 %d%%',np),false,1.4)
-    elseif id=='set-intro' or id=='set-outro' then
+    elseif id=='set-intro' or id=='set-outro' or id=='set-cover' or id=='bookmark-note' then
         mp.commandv('script-message','avhub',id)
     elseif id=='rotate' or id=='rotate-bar' then rotate_video(90)
     elseif id=='status-rotate' then

@@ -28,7 +28,9 @@ ESC set fullscreen no
 q script-message-to avhub_ui close
 Q script-message-to avhub_ui close
 c script-message avhub screenshot
+C script-message avhub set-cover
 b script-message avhub bookmark
+n script-message avhub bookmark-note
 B script-message avhub next-bookmark
 Ctrl+b script-message avhub prev-bookmark
 Alt+LEFT script-message avhub prev-chapter
@@ -44,7 +46,6 @@ BS script-message avhub speed-reset
 s ignore
 S ignore
 Ctrl+s ignore
-C ignore
 PGUP script-message avhub previous
 PGDWN script-message avhub next
 MBTN_BACK ${sideBack}

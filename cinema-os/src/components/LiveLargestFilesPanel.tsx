@@ -35,20 +35,24 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
 
  const resLabel=(w:number,h:number)=>{const s=Math.min(w,h);return s>=4320?'8K':s>=2160?'4K':s>=1440?'2K':s>=1080?'1080P':s>=720?'720P':s>0?'SD':'-';};
 
- const clearableBytes=(cacheStats?.hover_previews.bytes??0)+(cacheStats?.storyboards.bytes??0);
- const clearableFiles=(cacheStats?.hover_previews.files??0)+(cacheStats?.storyboards.files??0);
+ const clearableBytes=(cacheStats?.hover_previews.bytes??0)+(cacheStats?.storyboards.bytes??0)+(cacheStats?.native_captures.bytes??0)+(cacheStats?.ai_temp.bytes??0);
+ const clearableFiles=(cacheStats?.hover_previews.files??0)+(cacheStats?.storyboards.files??0)+(cacheStats?.native_captures.files??0)+(cacheStats?.ai_temp.files??0);
+ const cacheBuckets=cacheStats?[
+  {label:'缩略图索引',files:cacheStats.thumbs.files,bytes:cacheStats.thumbs.bytes,clearable:false},
+  {label:'作品画廊',files:cacheStats.gallery.files,bytes:cacheStats.gallery.bytes,clearable:false},
+  {label:'时间轴预览',files:cacheStats.storyboards.files,bytes:cacheStats.storyboards.bytes,clearable:true},
+  {label:'悬停预览',files:cacheStats.hover_previews.files,bytes:cacheStats.hover_previews.bytes,clearable:true},
+  {label:'临时抓帧/AI 缓存',files:cacheStats.native_captures.files+cacheStats.ai_temp.files,bytes:cacheStats.native_captures.bytes+cacheStats.ai_temp.bytes,clearable:true},
+ ]:[];
+ const totalCacheBytes=cacheBuckets.reduce((s,b)=>s+b.bytes,0);
  const fmtDur=(sec:number)=>{const s=Math.max(0,Math.round(sec));const m=Math.floor(s/60);return m?`${m}:${String(s%60).padStart(2,'0')}`:`${s} 秒`;};
 
  return <>
   {cacheStats&&<article className="panel" style={{marginBottom:'14px'}}>
    <div className="section-heading">
     <div>
-     <h3>应用私有预览缓存</h3>
-     <p>
-      悬停预览 {cacheStats.hover_previews.files} 份（{formatBytes(cacheStats.hover_previews.bytes)||'0 B'}） ·
-      时间轴预览 {cacheStats.storyboards.files} 份（{formatBytes(cacheStats.storyboards.bytes)||'0 B'}） ·
-      缩略图索引 {cacheStats.thumbs.files} 张（{formatBytes(cacheStats.thumbs.bytes)||'0 B'}）
-     </p>
+     <h3>应用自有缓存治理 <Badge>{formatBytes(totalCacheBytes)||'0 B'}</Badge></h3>
+     <p>仅统计应用自有缓存目录，清理操作只移除可再生预览与临时抓帧，绝不触碰原视频、自定义封面与已保存字幕。</p>
     </div>
     <div className="actions">
      <Button disabled={clearingCache||clearableFiles===0} onClick={async()=>{
@@ -57,11 +61,26 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
        const res=await clearLivePreviewCache();
        const removed=Number(res.removed??0),freed=Number(res.freed_bytes??0);
        setTick(v=>v+1);
-       notify(removed>0?`已清理 ${removed} 份预览缓存，释放 ${formatBytes(freed)||'0 B'}（原片与封面未受影响）。`:'当前没有可清理的预览缓存。');
-      }catch(err){notify(err instanceof Error?err.message:'清理预览缓存失败');}
+       notify(removed>0?`已清理 ${removed} 份可再生缓存，释放 ${formatBytes(freed)||'0 B'}（原片、封面与字幕未受影响）。`:'当前没有可清理的可再生缓存。');
+      }catch(err){notify(err instanceof Error?err.message:'清理缓存失败');}
       finally{setClearingCache(false);}
-     }}><Trash2 size={14}/>{clearingCache?'清理中…':`清理预览缓存 (${formatBytes(clearableBytes)||'0 B'})`}</Button>
+     }}><Trash2 size={14}/>{clearingCache?'清理中…':`一键瘦身 (${formatBytes(clearableBytes)||'0 B'})`}</Button>
     </div>
+   </div>
+   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:'10px',marginTop:'10px'}}>
+    {cacheBuckets.map(b=>{
+     const pct=totalCacheBytes>0?Math.max(b.bytes>0?3:0,Math.round((b.bytes/totalCacheBytes)*100)):0;
+     return <div key={b.label} style={{padding:'10px 12px',borderRadius:'10px',background:'color-mix(in srgb, var(--bg) 42%, var(--surface))'}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'6px',fontSize:'12.5px'}}>
+       <strong>{b.label}</strong>
+       <span style={{color:'var(--muted)'}}>{formatBytes(b.bytes)||'0 B'}</span>
+      </div>
+      <div style={{height:'4px',borderRadius:'999px',background:'color-mix(in srgb, var(--text) 8%, transparent)',overflow:'hidden',margin:'7px 0 5px'}}>
+       <div style={{height:'100%',width:`${pct}%`,borderRadius:'999px',background:b.clearable?'var(--accent)':'color-mix(in srgb, var(--text) 35%, transparent)'}}/>
+      </div>
+      <small style={{fontSize:'11.5px',color:'var(--muted)'}}>{b.files} 个文件 · {b.clearable?'可安全清理':'常驻索引'}</small>
+     </div>;
+    })}
    </div>
   </article>}
   <SectionTitle title={mode==='short'?`疑似样本 / 极短片 ≤60s (${items.length})`:`空间占用排行 Top ${items.length || 50}`}>

@@ -288,6 +288,10 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
       else delete map[`series:${active.seriesId}`];
       localStorage.setItem(key,JSON.stringify(map));
      }catch{}
+    }else if(event.kind==='cover-updated'||event.kind==='gallery-updated'||event.kind==='media-synced'){
+     const targetId=Number(detail)||active.mediaId;
+     window.dispatchEvent(new CustomEvent('avhub:media-synced',{detail:{mediaId:targetId,kind:event.kind}}));
+     reload();
     }
    },
    onClosed:payload=>{
