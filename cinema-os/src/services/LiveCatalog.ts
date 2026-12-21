@@ -455,7 +455,7 @@ export async function loadLiveBookmarkThumb(path:string,signal:AbortSignal):Prom
  }
  return '';
 }
-export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;watched_hours:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[];monthly_activity:{month:string;count:number;hours:number}[];daily_activity:{date:string;count:number;hours:number}[];watched_actors:{id:number;name:string;count:number;hours:number}[];watched_tags:{tag:string;count:number}[];watched_makers:{maker:string;count:number}[];completeness:{unmatched:number;missing_cover:number;missing_overview:number;missing_actors:number}};
+export type LiveLibraryStats={total_items:number;total_bytes:number;total_duration_seconds:number;watched_count:number;favorite_count:number;in_progress_count:number;matched_count:number;watched_hours:number;resolutions:{key:string;label:string;count:number}[];formats:{ext:string;count:number}[];top_tags:{tag:string;count:number}[];top_actors:{id:number;name:string;count:number}[];media_types:{type:string;count:number}[];monthly_activity:{month:string;count:number;hours:number}[];daily_activity:{date:string;count:number;hours:number}[];yearly_heatmap:{date:string;count:number}[];watched_actors:{id:number;name:string;count:number;hours:number}[];watched_tags:{tag:string;count:number}[];watched_makers:{maker:string;count:number}[];completeness:{unmatched:number;missing_cover:number;missing_overview:number;missing_actors:number}};
 export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLibraryStats>{
  const raw=object(await readLive('/api/library/stats',signal??new AbortController().signal));
  const list=<T,>(v:unknown,map:(o:Record<string,unknown>)=>T|null)=>Array.isArray(v)?v.flatMap(it=>{if(!it||typeof it!=='object'||Array.isArray(it))return [];const mapped=map(it as Record<string,unknown>);return mapped?[mapped]:[];}):[];
@@ -475,6 +475,7 @@ export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLib
   media_types:list(raw.media_types,o=>({type:text(o.type),count:number(o.count)})),
   monthly_activity:list(raw.monthly_activity,o=>({month:text(o.month),count:number(o.count),hours:number(o.hours)})),
   daily_activity:list(raw.daily_activity,o=>({date:text(o.date),count:number(o.count),hours:number(o.hours)})),
+  yearly_heatmap:list(raw.yearly_heatmap,o=>({date:text(o.date),count:number(o.count)})),
   watched_actors:list(raw.watched_actors,o=>typeof o.id==='number'?{id:o.id,name:text(o.name),count:number(o.count),hours:number(o.hours)}:null),
   watched_tags:list(raw.watched_tags,o=>({tag:text(o.tag),count:number(o.count)})),
   watched_makers:list(raw.watched_makers,o=>({maker:text(o.maker),count:number(o.count)})),
@@ -714,6 +715,9 @@ export type LiveAiInstallCatalog={managed_dir:string;engines:LiveAiInstallItem[]
 export type LiveAiSubtitleJob={id:string;media_id:number;title:string;language:string;model:string;status:'queued'|'extracting'|'transcribing'|'translating'|'completed'|'failed'|'cancelled';progress:number;message:string;output_name:string;output_path:string;error:string;failed_stage?:string;can_retry_translate?:boolean;elapsed_sec:number;segments:number;last_ts:number;duration:number};
 export type LiveAiSubtitleStatus={available:boolean;engine:string|null;engines:{id:string;label:string}[];local_models:LiveAiLocalModel[];custom_dir:string;detected_dirs:string[];hint:string;jobs:LiveAiSubtitleJob[];install?:LiveAiInstallCatalog};
 export type LiveSubtitleSearchHit={media_id:number;title:string;filename:string;start_sec:number;text:string};
+export async function curateLiveMedia(mediaId:number,action:'translate_overview'|'suggest_tags'|'summarize_note',options:{llama_url?:string;llama_model?:string;llama_api_key?:string;apply?:boolean}={}){
+ return object(await mutateLive('POST',`/api/media/${mediaId}/ai-curate`,{action,...options}));
+}
 export async function searchLiveSubtitles(q:string,limit=12,signal?:AbortSignal):Promise<LiveSubtitleSearchHit[]>{
  const o=object(await readLive(`/api/subtitles/search?q=${encodeURIComponent(q)}&limit=${limit}`,signal??new AbortController().signal));
  return Array.isArray(o.items)?o.items.flatMap(it=>{

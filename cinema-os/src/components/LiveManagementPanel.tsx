@@ -42,6 +42,24 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [statsLoading,setStatsLoading]=useState(false);
  const [statsTick,setStatsTick]=useState(0);
  const [activityRange,setActivityRange]=useState<'30d'|'12m'>('30d');
+ const [rootMeta,setRootMeta]=useState<Record<string,{label:string;coldArchive:boolean}>>(()=>{
+  try{
+   const raw=localStorage.getItem('cinema-os-v2:root-archive-meta');
+   const o=raw?JSON.parse(raw) as Record<string,{label?:unknown;coldArchive?:unknown}>:null;
+   if(!o||typeof o!=='object')return {};
+   const out:Record<string,{label:string;coldArchive:boolean}>={};
+   Object.entries(o).forEach(([k,v])=>{if(v&&typeof v==='object')out[k]={label:typeof v.label==='string'?v.label.slice(0,40):'',coldArchive:v.coldArchive===true};});
+   return out;
+  }catch{return {};}
+ });
+ const updateRootMeta=(rootId:number,patch:Partial<{label:string;coldArchive:boolean}>)=>{
+  setRootMeta(prev=>{
+   const cur=prev[String(rootId)]??{label:'',coldArchive:false};
+   const next={...prev,[String(rootId)]:{...cur,...patch}};
+   try{localStorage.setItem('cinema-os-v2:root-archive-meta',JSON.stringify(next));}catch{}
+   return next;
+  });
+ };
  const [rootStatuses,setRootStatuses]=useState<Record<number,boolean>>({});
  const [localRev,setLocalRev]=useState(0);
  const [recycleQuery,setRecycleQuery]=useState('');
@@ -407,19 +425,24 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    {roots.map(r=>{
     const p=rootPerms[String(r.id)]??{rename:false,recycle:false,permanentDelete:false};
     const online=Object.hasOwn(rootStatuses,r.id)?rootStatuses[r.id]:r.available;
-    return <article className="panel root-card" key={r.id}>
+    const rm=rootMeta[String(r.id)]??{label:'',coldArchive:false};
+    return <article className={`panel root-card ${rm.coldArchive&&online===false?'is-cold-offline':''}`} key={r.id}>
      <div className="root-card-header">
       <div className="root-card-title">
        <span className={`root-card-icon ${online===false?'is-offline':''}`} aria-hidden="true"><Folder size={17}/></span>
-       <strong title={r.path}>{r.path}</strong>
-       {online!==null&&<Badge tone={online?'green':'amber'}>{online?'在线':'离线'}</Badge>}
+       <strong title={r.path}>{rm.label?`${rm.label} · ${r.path}`:r.path}</strong>
+       {online!==null&&<Badge tone={online?'green':rm.coldArchive?'neutral':'amber'}>{online?'在线':rm.coldArchive?'冷备离线 · 资料可浏览':'离线'}</Badge>}
       </div>
       <div className="root-card-actions">
-       <Button disabled={scanBusy} onClick={()=>void onStartScan(r.id).catch(err=>notify(err instanceof Error?err.message:'扫描目录失败'))}>扫描此目录</Button>
-       <Button disabled={scanBusy} onClick={()=>void reingestLiveRootSidecars(r.id).then(res=>{onReload();notify(`已重读该目录本地 .nfo 与封面：共核查 ${Number(res.processed??0)} 部，更新 ${Number(res.updated??0)} 部。`);}).catch(err=>notify(err instanceof Error?err.message:'重读本地 .nfo 失败'))}>重读 .nfo</Button>
+       <Button disabled={scanBusy||online===false} onClick={()=>void onStartScan(r.id).catch(err=>notify(err instanceof Error?err.message:'扫描目录失败'))}>扫描此目录</Button>
+       <Button disabled={scanBusy||online===false} onClick={()=>void reingestLiveRootSidecars(r.id).then(res=>{onReload();notify(`已重读该目录本地 .nfo 与封面：共核查 ${Number(res.processed??0)} 部，更新 ${Number(res.updated??0)} 部。`);}).catch(err=>notify(err instanceof Error?err.message:'重读本地 .nfo 失败'))}>重读 .nfo</Button>
        <Button onClick={()=>void onRelocateRoot(r.id).then(res=>{if(res)notify('目录已重定位。');}).catch(err=>notify(err instanceof Error?err.message:'重定位失败'))}>重定位</Button>
        <Button className="danger-ghost" onClick={()=>void onRemoveRoot(r.id).then(()=>notify('已从媒体库移除目录（原文件未删除）。')).catch(err=>notify(err instanceof Error?err.message:'移除目录失败'))}>移除目录</Button>
       </div>
+     </div>
+     <div className="root-cold-bar">
+      <input className="root-label-input" maxLength={40} value={rm.label} placeholder="硬盘备注（如：8TB 归档盘 #2 / NAS）" aria-label={`目录 ${r.path} 硬盘备注`} onChange={e=>updateRootMeta(r.id,{label:e.target.value})}/>
+      <label className="checkbox-line perm-toggle"><input type="checkbox" checked={rm.coldArchive} onChange={e=>updateRootMeta(r.id,{coldArchive:e.target.checked})}/><span>冷备归档盘（拔盘后静默保留资料与字幕浏览）</span></label>
      </div>
      <div className="root-card-perms">
       <label className="checkbox-line perm-toggle"><input type="checkbox" checked={p.rename} onChange={e=>void onSetPermission(r.id,e.target.checked,p.recycle,p.permanentDelete).catch(err=>notify(err instanceof Error?err.message:'权限设置失败'))}/><span>允许重命名</span></label>
@@ -712,6 +735,22 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
          })}
         </svg>
        </div>}
+       {statsData.yearly_heatmap.length>0&&(()=>{
+        const activeDays=statsData.yearly_heatmap.filter(d=>d.count>0).length;
+        const yearTotal=statsData.yearly_heatmap.reduce((s,d)=>s+d.count,0);
+        return <div className="yearly-heatmap-wrap">
+         <div className="yearly-heatmap-head">
+          <span>近 364 天观影热力日历</span>
+          <small>活跃 {activeDays} 天 · 累计 {yearTotal} 部</small>
+         </div>
+         <div className="yearly-heatmap-grid" role="img" aria-label={`近 364 天观影热力日历，活跃 ${activeDays} 天`}>
+          {statsData.yearly_heatmap.map(cell=>{
+           const lvl=cell.count<=0?0:cell.count===1?1:cell.count<=3?2:cell.count<=6?3:4;
+           return <span key={cell.date} className={`heatmap-cell lvl-${lvl}`} title={`${cell.date}：${cell.count} 部`}/>;
+          })}
+         </div>
+        </div>;
+       })()}
       </article>;
      })()}
      {(statsData.watched_actors.length>0||statsData.watched_tags.length>0||statsData.watched_makers.length>0)&&<div className="insights-three-col">

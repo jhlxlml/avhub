@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from . import startup_trace
 from . import catalog_schema
+from .ai_curator import curate_media_with_llama
 from .subtitle_search import search_subtitles as search_indexed_subtitles
 from .ai_subtitles import (
     AiSubtitleManager,
@@ -2642,6 +2643,52 @@ class AiTranslateTestInput(BaseModel):
     llama_api_key: str = Field(default='', max_length=240)
 
 
+class AiCurateInput(BaseModel):
+    action: Literal['translate_overview', 'suggest_tags', 'summarize_note']
+    llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
+    llama_model: str = Field(default='', max_length=120)
+    llama_api_key: str = Field(default='', max_length=240)
+    apply: bool = False
+
+
+@app.post('/api/media/{media_id}/ai-curate')
+def ai_curate_media(media_id: int, body: AiCurateInput):
+    item = media_record(media_id)
+    with read_connection() as db:
+        cat = db.execute('SELECT localized_title, overview FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
+    title = str((cat['localized_title'] if cat and cat['localized_title'] else '') or item.get('title') or item.get('name') or f'#{media_id}')
+    overview = str((cat['overview'] if cat and cat['overview'] else '') or '')
+    actors = _media_actor_names(media_id)
+    existing_tags = [str(t) for t in (item.get('tags') or []) if isinstance(t, str)]
+    try:
+        res = curate_media_with_llama(
+            body.action,
+            title,
+            overview,
+            actors,
+            existing_tags,
+            DATA,
+            media_id,
+            body.llama_url,
+            body.llama_model,
+            body.llama_api_key,
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(400, f'本地大模型调用失败：{exc}') from exc
+    if body.apply and body.action == 'translate_overview' and res.get('overview'):
+        now = time.time()
+        with connection() as db:
+            exists = db.execute('SELECT 1 FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
+            if exists:
+                db.execute('UPDATE media_catalog_meta SET overview=?, updated_at=? WHERE media_id=?', (res['overview'], now, media_id))
+            else:
+                db.execute('INSERT INTO media_catalog_meta(media_id, overview, updated_at) VALUES(?,?,?)', (media_id, res['overview'], now))
+        res['applied'] = True
+    return res
+
+
 @app.get('/api/subtitles/search')
 def search_media_subtitles(q: str = Query(..., min_length=1, max_length=200), limit: int = Query(20, ge=1, le=50)):
     with connection() as db:
@@ -3560,6 +3607,9 @@ def library_stats():
     today_date = now_dt.date()
     recent_days = [(today_date - _dt.timedelta(days=offset)).strftime('%Y-%m-%d') for offset in range(29, -1, -1)]
     recent_day_set = set(recent_days)
+    yearly_days = [(today_date - _dt.timedelta(days=offset)).strftime('%Y-%m-%d') for offset in range(363, -1, -1)]
+    yearly_day_set = set(yearly_days)
+    yearly_counts: dict[str, int] = {}
     for r in rows:
         lp = r['last_played']
         has_watched_activity = bool(r['watched']) or bool(lp)
@@ -3580,6 +3630,8 @@ def library_stats():
                         dbucket = daily_counts.setdefault(dk, [0.0, 0.0])
                         dbucket[0] += 1.0
                         dbucket[1] += float(r['duration'] or 0) / 3600.0
+                    if dk in yearly_day_set:
+                        yearly_counts[dk] = yearly_counts.get(dk, 0) + 1
             except (ValueError, OSError, OverflowError):
                 pass
         if r['watched']:
@@ -3656,6 +3708,7 @@ def library_stats():
         'media_types': [{'type': k, 'count': v} for k, v in sorted(type_counts.items(), key=lambda x: (-x[1], x[0]))],
         'monthly_activity': [{'month': mk, 'count': int(monthly_counts.get(mk, [0.0, 0.0])[0]), 'hours': round(monthly_counts.get(mk, [0.0, 0.0])[1], 1)} for mk in recent_months],
         'daily_activity': [{'date': dk, 'count': int(daily_counts.get(dk, [0.0, 0.0])[0]), 'hours': round(daily_counts.get(dk, [0.0, 0.0])[1], 1)} for dk in recent_days],
+        'yearly_heatmap': [{'date': dk, 'count': int(yearly_counts.get(dk, 0))} for dk in yearly_days],
         'watched_hours': round(watched_duration / 3600.0, 1),
         'watched_actors': [{'id': int(a['id']), 'name': str(a['name']), 'count': int(a['cnt']), 'hours': round(float(a['dur'] or 0) / 3600.0, 1)} for a in watched_actor_rows],
         'watched_tags': [{'tag': k, 'count': v} for k, v in sorted(watched_tag_counts.items(), key=lambda x: (-x[1], x[0]))[:10]],

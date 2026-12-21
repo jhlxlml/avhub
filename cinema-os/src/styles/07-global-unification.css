@@ -588,31 +588,162 @@ html[data-color-scheme=light] .scan-ignore-preset {
 
 /* F. Feature-Specific Layout & Polish */
 .detail-note-section {
-  margin-top: 20px;
+  margin-top: 22px;
+}
+.detail-note-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.detail-note-status.is-saved {
+  color: color-mix(in srgb, #16a34a 78%, var(--text));
+  background: color-mix(in srgb, #22c55e 12%, transparent);
+}
+.detail-note-status.is-dirty {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.detail-note-status.is-error {
+  color: var(--red, #e11d48);
+  background: color-mix(in srgb, #e11d48 12%, transparent);
 }
 .detail-note-card {
-  padding: 16px 18px;
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  transition: box-shadow var(--motion-fast);
 }
-.detail-note-input {
+.detail-note-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 18px;
+  bottom: 62px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  opacity: 0.72;
+  pointer-events: none;
+}
+.detail-note-card.is-editing:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent), var(--shadow-sm);
+}
+.detail-note-prose {
+  padding: 20px 24px 16px 26px;
+  cursor: text;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 92px;
+  transition: background var(--motion-fast);
+}
+.detail-note-prose:hover {
+  background: color-mix(in srgb, var(--text) 2.2%, transparent);
+}
+.detail-note-heading {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail-note-heading:first-child {
+  margin-top: 0;
+}
+.detail-note-para {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.detail-note-bullet {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13.8px;
+  line-height: 1.75;
+  color: var(--text);
+}
+.detail-note-dot {
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  margin-top: 10px;
+  background: color-mix(in srgb, var(--accent) 75%, var(--text));
+}
+.detail-note-card .detail-note-input,
+html[data-color-scheme=light] .detail-note-card .detail-note-input {
+  display: block;
   width: 100%;
-  min-height: 84px;
+  min-height: 136px;
+  max-height: 520px;
   resize: vertical;
-  padding: 11px 14px;
+  padding: 20px 24px 14px 26px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text);
+}
+.detail-note-card .detail-note-input:hover,
+.detail-note-card .detail-note-input:focus,
+html[data-color-scheme=light] .detail-note-card .detail-note-input:hover,
+html[data-color-scheme=light] .detail-note-card .detail-note-input:focus {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
 }
 .detail-note-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 10px;
+  padding: 12px 18px 13px 22px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  background: color-mix(in srgb, var(--bg) 28%, var(--surface));
   flex-wrap: wrap;
+}
+html[data-color-scheme=light] .detail-note-footer {
+  background: color-mix(in srgb, var(--bg) 42%, var(--surface));
 }
 .detail-note-hint {
   font-size: 12px;
   color: var(--muted);
+}
+.detail-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.detail-note-actions .button {
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.detail-note-card .button.detail-note-ai-btn {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.detail-note-card .button.detail-note-ai-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .detail-versions-strip {
@@ -2792,4 +2923,150 @@ html[data-color-scheme=light] .ai-sub-card {
   color: var(--muted);
   border-radius: 14px;
   background: color-mix(in srgb, var(--bg) 38%, var(--surface));
+}
+
+/* Immersive Gallery Wall View for Library */
+.poster-grid.is-gallery {
+  gap: 12px;
+}
+.poster-grid.is-gallery .media-card {
+  gap: 0;
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  padding: 0;
+  background: transparent;
+}
+.poster-grid.is-gallery .media-card .poster {
+  border-radius: 14px;
+}
+.poster-grid.is-gallery .media-card .card-provenance {
+  display: none;
+}
+.poster-grid.is-gallery .media-card .card-footer-live {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 4;
+  padding: 36px 12px 10px;
+  margin: 0;
+  background: linear-gradient(0deg, rgba(10, 14, 18, 0.90) 0%, rgba(10, 14, 18, 0.56) 62%, transparent 100%);
+  border-radius: 0 0 14px 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast);
+}
+.poster-grid.is-gallery .media-card:hover .card-footer-live,
+.poster-grid.is-gallery .media-card:focus-within .card-footer-live {
+  opacity: 1;
+  pointer-events: auto;
+}
+.poster-grid.is-gallery .media-card:hover .poster-duration,
+.poster-grid.is-gallery .media-card:hover .poster-remaining {
+  opacity: 0;
+}
+.poster-grid.is-gallery .media-card .card-tools {
+  top: 10px;
+  right: 10px;
+  bottom: auto;
+  left: auto;
+}
+.poster-grid.is-gallery .media-card .card-title {
+  color: #f3f6f4;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.poster-grid.is-gallery .media-card .card-meta-specs,
+.poster-grid.is-gallery .media-card .card-meta-live {
+  color: rgba(237, 241, 238, 0.82);
+}
+.poster-grid.is-gallery .media-card .card-res-pill,
+.poster-grid.is-gallery .media-card .card-rating-pill {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f3f6f4;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.poster-grid.is-gallery .media-card .more-trigger,
+.poster-grid.is-gallery .media-card .card-external-btn {
+  color: rgba(237, 241, 238, 0.86);
+  background: rgba(255, 255, 255, 0.12);
+}
+.poster-grid.is-gallery .media-card .more-trigger:hover,
+.poster-grid.is-gallery .media-card .card-external-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* 365-Day Viewing Activity Heatmap */
+.yearly-heatmap-wrap {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.yearly-heatmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.yearly-heatmap-head small {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.yearly-heatmap-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 11px);
+  grid-auto-flow: column;
+  grid-auto-columns: 11px;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.heatmap-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.heatmap-cell.lvl-1 {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.heatmap-cell.lvl-2 {
+  background: color-mix(in srgb, var(--accent) 52%, transparent);
+}
+.heatmap-cell.lvl-3 {
+  background: color-mix(in srgb, var(--accent) 76%, transparent);
+}
+.heatmap-cell.lvl-4 {
+  background: var(--accent);
+}
+
+/* Cold-Archive Root Disk Label Bar */
+.root-cold-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.root-label-input {
+  flex: 1 1 200px;
+  max-width: 300px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 48%, var(--surface));
+  color: var(--text);
+  font-size: 12.5px;
+}
+.root-label-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.root-card.is-cold-offline {
+  opacity: 0.86;
 }

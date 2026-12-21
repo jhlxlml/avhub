@@ -78,6 +78,15 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/attach$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.name!=='string'||!body.name.trim()||body.name.length>240||typeof body.content_base64!=='string'||!body.content_base64||body.content_base64.length>22*1024*1024)throw new Error('字幕上传参数无效');
    payload=JSON.stringify({name:body.name.trim(),content_base64:body.content_base64});
+  }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/ai-curate$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||!['translate_overview','suggest_tags','summarize_note'].includes(String(body.action)))throw new Error('AI 整理参数无效');
+   payload=JSON.stringify({
+    action:String(body.action),
+    llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
+    llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
+    llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
+    apply:body.apply===true,
+   });
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/ai-generate$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||(body.language!==undefined&&!['auto','ja','en','zh','ko'].includes(String(body.language)))||(body.model!==undefined&&(typeof body.model!=='string'||!body.model.trim()||body.model.length>400)))throw new Error('AI 字幕生成参数无效');
    const tp=typeof body.translate_provider==='string'&&['none','llama_cpp','google'].includes(body.translate_provider)?body.translate_provider:'none';
