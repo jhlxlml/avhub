@@ -4114,7 +4114,7 @@ def library_duplicates():
     with read_connection() as db:
         rows = db.execute('''
             SELECT m.id, m.title, m.name, m.path, m.ext, m.size, m.duration, m.width, m.height,
-                   m.video_codec, m.audio_codec, COALESCE(c.normalized_number, '') AS catalog_normalized_number,
+                   m.video_codec, m.audio_tracks, COALESCE(c.normalized_number, '') AS catalog_normalized_number,
                    COALESCE(c.number, '') AS catalog_number
             FROM media m
             LEFT JOIN media_catalog_meta c ON c.media_id = m.id
@@ -4132,6 +4132,15 @@ def library_duplicates():
             return sum(1 for p in sub_dir.iterdir() if p.is_file() and p.suffix.lower() in {'.srt', '.ass', '.ssa', '.vtt'})
         except OSError:
             return 0
+
+    def first_audio_codec(raw_tracks: Any) -> str:
+        try:
+            tracks = json.loads(raw_tracks) if isinstance(raw_tracks, str) else raw_tracks
+            if isinstance(tracks, list) and tracks and isinstance(tracks[0], dict):
+                return str(tracks[0].get('codec') or tracks[0].get('codec_name') or '').upper()
+        except Exception:
+            pass
+        return ''
 
     def format_entry(r):
         mid = int(r['id'])
@@ -4154,7 +4163,7 @@ def library_duplicates():
             'height': h,
             'resolution': res,
             'video_codec': str(r['video_codec'] or '').upper(),
-            'audio_codec': str(r['audio_codec'] or '').upper(),
+            'audio_codec': first_audio_codec(r['audio_tracks']),
             'bitrate_mbps': bitrate,
             'subtitle_count': sub_cnt,
             'number': str(r['catalog_number'] or r['catalog_normalized_number'] or ''),
