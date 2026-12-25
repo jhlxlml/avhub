@@ -160,3 +160,67 @@ def curate_media_with_llama(
         return {'action': action, 'summary': cleaned[:2000]}
 
     raise ValueError('不支持的 AI 整理操作')
+
+
+def parse_natural_query_with_llama(
+    natural_query: str,
+    llama_url: str,
+    llama_model: str = '',
+    llama_api_key: str = '',
+    available_genres: list[str] | None = None,
+) -> dict[str, Any]:
+    q = (natural_query or '').strip()
+    if not q:
+        raise ValueError('请输入自然语言找片描述')
+    genres_hint = '、'.join(g.strip() for g in (available_genres or [])[:40] if g and g.strip())
+    sys_p = (
+        '你是私人本地影库搜索条件解析器。把用户的中文或英文自然语言找片描述解析为严格 JSON 对象，只输出 JSON，不要 Markdown 代码块或任何解释。\n'
+        '可用字段（未提及的留空字符串 ""）：\n'
+        '- category: "" | "all" | "favorites" | "jav" | "movies" | "series"\n'
+        '- query: 剩余关键词（如片名/番号，已被下面结构化字段吸收的词不要重复放入）\n'
+        '- resolution: "" | "8K" | "4K" | "2K" | "1080P" | "720P"\n'
+        '- watch: "" | "unwatched" | "watched"\n'
+        '- subtitles: "" | "zh" | "yes" | "no" | "foreign"\n'
+        '- ratingFilter: "" | "5" | "4+" | "3+" | "unrated"\n'
+        '- hdrOnly: "" | "yes"\n'
+        '- durationBand: "" | "short" | "medium" | "long"\n'
+        '- genre: 题材或标签词\n'
+        '- actor: 演员姓名\n'
+        '- maker: 片商名\n'
+        '- date: "" 或 "YYYY-MM-DD"（如"2024年后"→"2024-01-01"）\n'
+        '- summary: 简短中文说明本次解析出的筛选意图（不超过 40 字）'
+    )
+    usr_p = f'用户找片描述：{q[:300]}' + (f'\n库内常见标签参考：{genres_hint}' if genres_hint else '')
+    raw = _call_llama_chat(sys_p, usr_p, llama_url, llama_model, llama_api_key, max_tokens=320)
+    m = re.search(r'\{[\s\S]*\}', raw)
+    if not m:
+        raise RuntimeError('本地大模型未返回可解析的筛选 JSON')
+    try:
+        parsed = json.loads(m.group(0))
+    except Exception as exc:
+        raise RuntimeError('本地大模型返回的筛选条件格式无效') from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError('本地大模型返回的筛选条件格式无效')
+
+    def pick(key: str, allowed: set[str]) -> str:
+        val = str(parsed.get(key) or '').strip()
+        return val if val in allowed else ''
+
+    date_val = str(parsed.get('date') or '').strip()
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date_val):
+        date_val = ''
+    return {
+        'category': pick('category', {'all', 'favorites', 'jav', 'movies', 'series'}) or 'all',
+        'query': str(parsed.get('query') or '').strip()[:80],
+        'resolution': pick('resolution', {'8K', '4K', '2K', '1080P', '720P'}),
+        'watch': pick('watch', {'unwatched', 'watched'}),
+        'subtitles': pick('subtitles', {'zh', 'yes', 'no', 'foreign'}),
+        'ratingFilter': pick('ratingFilter', {'5', '4+', '3+', 'unrated'}),
+        'hdrOnly': pick('hdrOnly', {'yes'}),
+        'durationBand': pick('durationBand', {'short', 'medium', 'long'}),
+        'genre': str(parsed.get('genre') or '').strip()[:40],
+        'actor': str(parsed.get('actor') or '').strip()[:60],
+        'maker': str(parsed.get('maker') or '').strip()[:60],
+        'date': date_val,
+        'summary': str(parsed.get('summary') or q).strip()[:80],
+    }

@@ -482,7 +482,7 @@ export async function fetchLiveLibraryStats(signal?:AbortSignal):Promise<LiveLib
   completeness:(()=>{const c=raw.completeness&&typeof raw.completeness==='object'&&!Array.isArray(raw.completeness)?raw.completeness as Record<string,unknown>:{};return {unmatched:number(c.unmatched),missing_cover:number(c.missing_cover),missing_overview:number(c.missing_overview),missing_actors:number(c.missing_actors)};})(),
  };
 }
-export async function fetchLiveIncompleteMedia(kind:'unmatched'|'cover'|'overview'|'actors',limit=60,signal:AbortSignal=new AbortController().signal):Promise<Media[]>{
+export async function fetchLiveIncompleteMedia(kind:'unmatched'|'cover'|'overview'|'actors'|'anomalous',limit=60,signal:AbortSignal=new AbortController().signal):Promise<Media[]>{
  const raw=object(await readLive(`/api/library/incomplete?kind=${kind}&limit=${Math.max(1,Math.min(120,limit))}`,signal));
  return array(raw.items??[]).flatMap(item=>{
   if(!item||typeof item!=='object'||Array.isArray(item))return [];
@@ -904,4 +904,7 @@ export async function getLiveRecycleRecords(signal:AbortSignal,page=1,q='',refre
  const params=new URLSearchParams({page:String(page),refresh:String(refresh)});
  if(q.trim())params.set('q',q.trim());
  return object(await readLive(`/api/recycle-records?${params.toString()}`,signal));
+}
+export async function parseLiveAiSearch(query:string,options?:{llama_url?:string;llama_model?:string;llama_api_key?:string}){
+ return object(await mutateLive('POST','/api/library/ai-search-parse',{query,...(options??{})}));
 }

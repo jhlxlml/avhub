@@ -310,7 +310,7 @@ def _translate_batch_llama_cpp(
     if ctx_bits:
         sys_parts.append('影片背景信息（仅供理解语境与人名参考，无需翻译）：' + '；'.join(ctx_bits) + '。')
     if custom_prompt.strip():
-        sys_parts.append(f'用户补充术语/风格要求：{custom_prompt.strip()[:500]}')
+        sys_parts.append(f'用户补充术语/风格要求：{custom_prompt.strip()[:1500]}')
     system_prompt = ''.join(sys_parts)
     if prev_context:
         prev_lines = '\n'.join(
@@ -1180,7 +1180,7 @@ class AiSubtitleManager:
             '_llama_model': llama_model,
             '_llama_api_key': llama_api_key,
             '_context_actors': list(context_actors or []),
-            '_custom_prompt': (custom_prompt or '').strip()[:500],
+            '_custom_prompt': (custom_prompt or '').strip()[:1500],
         }
         with self._lock:
             self._jobs[job_id] = job
@@ -1264,7 +1264,7 @@ class AiSubtitleManager:
             '_llama_model': llama_model,
             '_llama_api_key': llama_api_key,
             '_context_actors': list(context_actors or []),
-            '_custom_prompt': (custom_prompt or '').strip()[:500],
+            '_custom_prompt': (custom_prompt or '').strip()[:1500],
         }
         with self._lock:
             self._jobs[job_id] = job

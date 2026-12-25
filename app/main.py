@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from . import startup_trace
 from . import catalog_schema
-from .ai_curator import curate_media_with_llama
+from .ai_curator import curate_media_with_llama, parse_natural_query_with_llama
 from .subtitle_search import search_subtitles as search_indexed_subtitles
 from .ai_subtitles import (
     AiSubtitleManager,
@@ -1680,11 +1680,17 @@ def _build_nfo_xml(row: dict, actors: list[str]) -> str:
     if duration > 0:
         add(root, 'runtime', max(1, round(duration / 60)))
     add(root, 'plot', row.get('overview'))
+    if row.get('user_note'):
+        add(root, 'outline', row.get('user_note'))
+        add(root, 'avhub_note', row.get('user_note'))
     add(root, 'studio', row.get('studio') or row.get('maker'))
     add(root, 'label', row.get('label'))
     add(root, 'director', row.get('director'))
     if row.get('rating') is not None and int(row['rating']) > 0:
         add(root, 'userrating', min(10, int(row['rating']) * 2))
+    if row.get('watched'):
+        add(root, 'watched', 'true')
+        add(root, 'playcount', 1)
     if is_episode:
         if row.get('season') is not None:
             add(root, 'season', int(row['season']))
@@ -1714,6 +1720,18 @@ def _build_nfo_xml(row: dict, actors: list[str]) -> str:
             add(video, 'height', int(row['height']))
         if duration > 0:
             add(video, 'durationinseconds', int(round(duration)))
+        try:
+            a_tracks = json.loads(row.get('audio_tracks') or '[]') if isinstance(row.get('audio_tracks'), str) else (row.get('audio_tracks') or [])
+            if isinstance(a_tracks, list):
+                for tr in a_tracks[:4]:
+                    if isinstance(tr, dict):
+                        audio_el = ET.SubElement(details, 'audio')
+                        add(audio_el, 'codec', tr.get('codec') or tr.get('codec_name'))
+                        if tr.get('channels'):
+                            add(audio_el, 'channels', int(tr['channels']))
+                        add(audio_el, 'language', tr.get('language'))
+        except Exception:
+            pass
     ET.indent(root, space='  ')
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + ET.tostring(root, encoding='unicode') + '\n'
 
@@ -1746,7 +1764,7 @@ def export_nfo_archive(only_matched: bool = False, media_ids: str = ''):
         where = ' AND '.join(clauses)
         rows = db.execute(
             f'''SELECT m.id, m.path, m.root_id, m.name, m.title, m.kind, m.season, m.episode,
-                       m.duration, m.width, m.height, m.video_codec, m.rating, m.tags,
+                       m.duration, m.width, m.height, m.video_codec, m.audio_tracks, m.rating, m.watched, m.user_note, m.tags,
                        c.media_type, c.metadata_status, c.number, c.maker, c.label, c.studio,
                        c.director, c.release_date, c.overview, c.original_title, c.localized_title, c.year
                 FROM media m
@@ -2632,7 +2650,7 @@ class AiSubtitleInput(BaseModel):
     llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
     llama_model: str = Field(default='', max_length=120)
     llama_api_key: str = Field(default='', max_length=240)
-    custom_prompt: str = Field(default='', max_length=500)
+    custom_prompt: str = Field(default='', max_length=1500)
     auto_set_default: bool = True
 
 
@@ -2687,6 +2705,45 @@ def ai_curate_media(media_id: int, body: AiCurateInput):
                 db.execute('INSERT INTO media_catalog_meta(media_id, overview, updated_at) VALUES(?,?,?)', (media_id, res['overview'], now))
         res['applied'] = True
     return res
+
+
+class AiSearchParseInput(BaseModel):
+    query: str = Field(..., min_length=1, max_length=300)
+    llama_url: str = Field(default='http://127.0.0.1:8080', max_length=256)
+    llama_model: str = Field(default='', max_length=120)
+    llama_api_key: str = Field(default='', max_length=256)
+
+
+@app.post('/api/library/ai-search-parse')
+def ai_search_parse(body: AiSearchParseInput):
+    genres: list[str] = []
+    with read_connection() as db:
+        rows = db.execute('SELECT tags FROM media WHERE missing=0 AND tags IS NOT NULL LIMIT 300').fetchall()
+    seen_g: set[str] = set()
+    for r in rows:
+        try:
+            for t in json.loads(r['tags'] or '[]'):
+                if isinstance(t, str) and t.strip() and t.strip() not in seen_g:
+                    seen_g.add(t.strip())
+                    genres.append(t.strip())
+                    if len(genres) >= 40:
+                        break
+        except Exception:
+            continue
+        if len(genres) >= 40:
+            break
+    try:
+        return parse_natural_query_with_llama(
+            body.query,
+            body.llama_url,
+            body.llama_model,
+            body.llama_api_key,
+            available_genres=genres,
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(400, f'本地大模型语义解析失败：{exc}') from exc
 
 
 @app.get('/api/subtitles/search')
@@ -2770,7 +2827,7 @@ class AiTranslateExistingInput(BaseModel):
     llama_url: str = Field(default='http://127.0.0.1:8080', max_length=300)
     llama_model: str = Field(default='', max_length=120)
     llama_api_key: str = Field(default='', max_length=240)
-    custom_prompt: str = Field(default='', max_length=500)
+    custom_prompt: str = Field(default='', max_length=1500)
     auto_set_default: bool = True
 
 
@@ -2852,7 +2909,7 @@ class AiRetryTranslateInput(BaseModel):
     llama_url: str | None = Field(default=None, max_length=300)
     llama_model: str | None = Field(default=None, max_length=120)
     llama_api_key: str | None = Field(default=None, max_length=240)
-    custom_prompt: str | None = Field(default=None, max_length=500)
+    custom_prompt: str | None = Field(default=None, max_length=1500)
     auto_set_default: bool | None = None
 
 
@@ -3723,9 +3780,14 @@ def library_stats():
 
 
 @app.get('/api/library/incomplete')
-def library_incomplete(kind: Literal['unmatched', 'cover', 'overview', 'actors'] = 'unmatched', limit: int = Query(default=60, ge=1, le=120)):
+def library_incomplete(kind: Literal['unmatched', 'cover', 'overview', 'actors', 'anomalous'] = 'unmatched', limit: int = Query(default=60, ge=1, le=120)):
     with read_connection() as db:
-        if kind == 'cover':
+        if kind == 'anomalous':
+            rows = db.execute(
+                "SELECT * FROM media WHERE missing=0 AND (COALESCE(size,0)=0 OR COALESCE(duration,0)<=0 OR COALESCE(width,0)<=0 OR COALESCE(video_codec,'')='') ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        elif kind == 'cover':
             rows = db.execute(
                 "SELECT * FROM media WHERE missing=0 AND COALESCE(thumbnail,'')='' AND COALESCE(custom_cover,'')='' ORDER BY created_at DESC LIMIT ?",
                 (limit,),

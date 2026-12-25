@@ -5,7 +5,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from app.ai_curator import curate_media_with_llama
+from app.ai_curator import curate_media_with_llama, parse_natural_query_with_llama
 
 
 class AiCuratorTests(unittest.TestCase):
@@ -14,6 +14,7 @@ class AiCuratorTests(unittest.TestCase):
             '<think>thinking</think>这是一段自然流畅的中文简介。',
             '科幻, 悬疑, 治愈、高燃, 已有标签',
             '• 节奏紧凑，悬念层层递进\n• 视觉与配乐极具沉浸感',
+            '{"category":"all","query":"","resolution":"4K","watch":"unwatched","subtitles":"zh","ratingFilter":"5","hdrOnly":"yes","durationBand":"long","genre":"悬疑","actor":"Alice","maker":"","date":"2024-01-01","summary":"2024年后未看4K中字5星悬疑长片"}',
         ]
         idx = {'i': 0}
         seen_prompts: list[str] = []
@@ -63,6 +64,17 @@ class AiCuratorTests(unittest.TestCase):
                     'summarize_note', 'Starlight', 'A journey across stars.', ['Alice'], ['已有标签'], data_dir, 77, url
                 )
                 self.assertIn('节奏紧凑', r3['summary'])
+
+                r4 = parse_natural_query_with_llama(
+                    '2024年后Alice主演未看的4K中文字幕5星悬疑长片', url, available_genres=['悬疑', '科幻']
+                )
+                self.assertEqual(r4['resolution'], '4K')
+                self.assertEqual(r4['watch'], 'unwatched')
+                self.assertEqual(r4['subtitles'], 'zh')
+                self.assertEqual(r4['ratingFilter'], '5')
+                self.assertEqual(r4['hdrOnly'], 'yes')
+                self.assertEqual(r4['actor'], 'Alice')
+                self.assertEqual(r4['date'], '2024-01-01')
         finally:
             srv.shutdown()
             srv.server_close()

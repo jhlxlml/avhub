@@ -16,6 +16,18 @@ export function LiveTagsPanel({active,revision,onReload,onExploreQuery,notify}:{
  const [ruleTag,setRuleTag]=useState('');
  const [ruleScope,setRuleScope]=useState<'all'|'filename'|'path'|'title'>('all');
  const [rulePreview,setRulePreview]=useState<{keyword:string;tag:string;scope:string;matched:number;samples:{id:number;title:string;name:string}[]}|null>(null);
+ const [savedRules,setSavedRules]=useState<{keyword:string;tag:string;scope:'all'|'filename'|'path'|'title'}[]>(()=>{
+  try{
+   const raw=JSON.parse(localStorage.getItem('cinema-os-v2:auto-tag-rules')||'[]') as unknown;
+   return Array.isArray(raw)?raw.filter((r):r is {keyword:string;tag:string;scope:'all'|'filename'|'path'|'title'}=>Boolean(r)&&typeof r==='object'&&typeof (r as {keyword?:unknown}).keyword==='string'&&typeof (r as {tag?:unknown}).tag==='string').slice(0,40):[];
+  }catch{return [];}
+ });
+ const [runRulesOnScan,setRunRulesOnScan]=useState<boolean>(()=>{try{return localStorage.getItem('cinema-os-v2:auto-tag-rules-on-scan')==='1';}catch{return false;}});
+ const persistRules=(next:{keyword:string;tag:string;scope:'all'|'filename'|'path'|'title'}[])=>{
+  const trimmed=next.slice(0,40);
+  setSavedRules(trimmed);
+  try{localStorage.setItem('cinema-os-v2:auto-tag-rules',JSON.stringify(trimmed));}catch{}
+ };
 
  useEffect(()=>{
   if(!active)return;
@@ -78,6 +90,12 @@ export function LiveTagsPanel({active,revision,onReload,onExploreQuery,notify}:{
      }catch(err){notify(err instanceof Error?err.message:'预览匹配失败');}
      finally{setBusy(false);}
     }}>预览命中</Button>
+    <Button disabled={busy||!ruleKeyword.trim()||!ruleTag.trim()||savedRules.length>=40} onClick={()=>{
+     const kw=ruleKeyword.trim(),tg=ruleTag.trim();
+     if(!kw||!tg)return;
+     persistRules([...savedRules.filter(r=>!(r.keyword===kw&&r.tag===tg&&r.scope===ruleScope)),{keyword:kw,tag:tg,scope:ruleScope}]);
+     notify(`已保存自动归类规则：「${kw}」→ 标签「${tg}」。`);
+    }}>存为规则</Button>
     {rulePreview&&rulePreview.matched>0&&<Button className="primary" disabled={busy} onClick={async()=>{
      setBusy(true);
      try{
@@ -94,6 +112,28 @@ export function LiveTagsPanel({active,revision,onReload,onExploreQuery,notify}:{
     {rulePreview.matched===0?<span>未找到包含「{rulePreview.keyword}」且尚未打标「{rulePreview.tag}」的作品。</span>:<>
      <span>预计命中 <strong>{rulePreview.matched}</strong> 部作品{rulePreview.samples.length?`（样例：${rulePreview.samples.slice(0,4).map(s=>s.title||s.name).join('、')}${rulePreview.matched>4?' 等':''}）`:''}</span>
     </>}
+   </div>}
+   {savedRules.length>0&&<div style={{marginTop:'12px',paddingTop:'12px',borderTop:'1px solid color-mix(in srgb, var(--text) 7%, transparent)',display:'flex',flexDirection:'column',gap:'8px'}}>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'10px',flexWrap:'wrap'}}>
+     <label className="checkbox-line perm-toggle" style={{margin:0,fontSize:'12.5px'}}>
+      <input type="checkbox" checked={runRulesOnScan} onChange={e=>{setRunRulesOnScan(e.target.checked);try{localStorage.setItem('cinema-os-v2:auto-tag-rules-on-scan',e.target.checked?'1':'0');}catch{}notify(e.target.checked?'已开启：每次扫描完成后自动运行全部归类规则。':'已关闭扫描后自动归类。');}}/>
+      <span>每次扫描完成后自动运行已保存规则 ({savedRules.length})</span>
+     </label>
+     <Button disabled={busy} onClick={async()=>{
+      setBusy(true);
+      try{
+       let totalUpdated=0;
+       for(const r of savedRules){
+        try{const res=await applyLiveTagRule(r.keyword,r.tag,r.scope,false);totalUpdated+=Number(res.updated??0);}catch{}
+       }
+       setTick(v=>v+1);onReload();
+       notify(totalUpdated>0?`已执行 ${savedRules.length} 条归类规则，共为 ${totalUpdated} 部作品补打标签。`:`已执行 ${savedRules.length} 条归类规则，暂无新增需补标作品。`);
+      }finally{setBusy(false);}
+     }}><Sparkles size={13}/>立即执行全部规则</Button>
+    </div>
+    <div className="tag-row">
+     {savedRules.map(r=><span className="tag-chip" key={`${r.scope}:${r.keyword}:${r.tag}`}><span>{r.keyword} → #{r.tag}</span><button type="button" aria-label={`移除规则 ${r.keyword}`} onClick={()=>persistRules(savedRules.filter(x=>!(x.keyword===r.keyword&&x.tag===r.tag&&x.scope===r.scope)))}><X size={12}/></button></span>)}
+    </div>
    </div>}
   </article>
   <div className="inline-search-box tags-search-bar">

@@ -6,7 +6,7 @@ import {ContextMenuHost} from './components/ContextMenu';
 import {FloatingPagination} from './components/FloatingPagination';
 import {createPreviewCatalog} from './services/PreviewCatalog';
 import {useLiveStore} from './services/LiveStore';
-import {clearAllLiveHistory,curateLiveMedia,exportLiveNfo,exportLivePlaylist,fetchLiveActorCostars,fetchLiveRelatedMedia,fileOpLive,formatClock,getLiveAiSubtitleStatus,importLiveActorPortraits,importLivePlaylist,reingestLiveSidecar,retryLiveThumbnail,runLiveAppCommand,runLiveMediaAction,searchLiveSubtitles,setLiveActorPortrait,startLiveAiSubtitle,toUploadableCoverDataUrl,updateLiveActor,type LiveActorCostar,type LiveAiSubtitleJob,type LiveSubtitleSearchHit} from './services/LiveCatalog';
+import {applyLiveTagRule,clearAllLiveHistory,curateLiveMedia,exportLiveNfo,exportLivePlaylist,fetchLiveActorCostars,fetchLiveRelatedMedia,fileOpLive,formatClock,getLiveAiSubtitleStatus,importLiveActorPortraits,importLivePlaylist,parseLiveAiSearch,reingestLiveSidecar,retryLiveThumbnail,runLiveAppCommand,runLiveMediaAction,searchLiveSubtitles,setLiveActorPortrait,startLiveAiSubtitle,toUploadableCoverDataUrl,updateLiveActor,type LiveActorCostar,type LiveAiSubtitleJob,type LiveSubtitleSearchHit} from './services/LiveCatalog';
 import {bindFormFromMedia,bindFormFromRecord,buildBindCatalogPayload,extractRecordGenres,syncScrapedActorPortraits,syncScrapedCoverToLive,syncScrapedGalleryToLive} from './services/scraperBind';
 import {ActorAvatar} from './components/ActorAvatar';
 import {LiveBatchRecycleModal,LiveBatchRenameModal,LiveBulkEditModal,LiveRecentRecycleModal,LiveRecycleRecordsModal} from './components/LiveBatchDialogs';
@@ -68,6 +68,8 @@ function App(){
  const portraitCancelRef=useRef(false);
  const [aiCurateBatch,setAiCurateBatch]=useState<{label:string;done:number;total:number;ok:number;skipped:number;failed:number}|null>(null);
  const aiCurateCancelRef=useRef(false);
+ const [aiSearchBusy,setAiSearchBusy]=useState(false);
+ const lastAutoRuleScanRef=useRef('');
  const [actorYearFilter,setActorYearFilter]=useState<number|null>(null);
  const [bookmarksOpen,setBookmarksOpen]=useState(false);
  const [mergeActorOpen,setMergeActorOpen]=useState(false);
@@ -499,6 +501,25 @@ function App(){
  };
  const liveNavCount=(id:string)=>!liveMode?0:id==='continue'?live.homeContinue.length:id==='favorites'?live.homeFavorites.length:id==='playlists'?live.playlists.length:id==='actors'?live.actors.length:0;
  const isScanningNow=Boolean(liveMode&&live.scan&&['discovering','scanning','running'].includes(live.scan.status));
+ useEffect(()=>{
+  if(!liveMode||!live.scan||live.scan.status!=='completed')return;
+  const sig=`${live.scan.scanned}:${live.scan.updated}:${live.scan.total}`;
+  if(lastAutoRuleScanRef.current===sig)return;
+  lastAutoRuleScanRef.current=sig;
+  try{
+   if(localStorage.getItem('cinema-os-v2:auto-tag-rules-on-scan')!=='1')return;
+   const raw=JSON.parse(localStorage.getItem('cinema-os-v2:auto-tag-rules')||'[]') as unknown;
+   const rules=Array.isArray(raw)?raw.filter((r):r is {keyword:string;tag:string;scope:'all'|'filename'|'path'|'title'}=>Boolean(r)&&typeof r==='object'&&typeof (r as {keyword?:unknown}).keyword==='string'&&typeof (r as {tag?:unknown}).tag==='string'):[];
+   if(!rules.length)return;
+   void (async()=>{
+    let totalUpdated=0;
+    for(const r of rules){
+     try{const res=await applyLiveTagRule(r.keyword,r.tag,r.scope||'all',false);totalUpdated+=Number(res.updated??0);}catch{}
+    }
+    if(totalUpdated>0){live.reload();notify(`扫描完成，自动归类规则已为 ${totalUpdated} 部作品补打标签。`);}
+   })();
+  }catch{}
+ },[liveMode,live.scan?.status,live.scan?.scanned,live.scan?.updated]);
  const collapsedGroups=collapsedGroupsRaw?collapsedGroupsRaw.split(',').filter(Boolean):[];
  const toggleNavGroup=(label:string)=>setCollapsedGroupsRaw((collapsedGroups.includes(label)?collapsedGroups.filter(x=>x!==label):[...collapsedGroups,label]).join(','));
  const readAllSmartPresets=():SmartFilterPreset[]=>{
@@ -665,7 +686,47 @@ function App(){
       const picked=entries[clampedIdx];
       if(picked)runEntry(picked,e.shiftKey);
      }
-    }}/>{searchQ&&<button type="button" className="search-clear-btn" aria-label="清空全局搜索" onClick={()=>{setSearchQ('');setSearchIdx(0);searchInput.current?.focus();}}><X size={15}/></button>}<kbd>ESC</kbd></div>
+    }}/>{liveMode&&searchQ.trim().length>=2&&!searchQ.trim().startsWith('>')&&<Button type="button" disabled={aiSearchBusy} style={{flexShrink:0,minHeight:'30px',padding:'4px 10px',fontSize:'12px'}} title="用本地 llama.cpp 将自然语言描述解析为精准媒体库筛选条件" onClick={async()=>{
+     if(aiSearchBusy)return;
+     let llamaUrl='http://127.0.0.1:8080',llamaModel='',llamaApiKey='';
+     try{
+      const t=JSON.parse(localStorage.getItem('cinema-os-v2:ai-sub-translate')||'{}') as Record<string,unknown>;
+      if(typeof t.llamaUrl==='string'&&t.llamaUrl)llamaUrl=t.llamaUrl;
+      if(typeof t.llamaModel==='string')llamaModel=t.llamaModel;
+      if(typeof t.llamaApiKey==='string')llamaApiKey=t.llamaApiKey;
+     }catch{}
+     setAiSearchBusy(true);
+     try{
+      const res=await parseLiveAiSearch(searchQ.trim(),{llama_url:llamaUrl,llama_model:llamaModel,llama_api_key:llamaApiKey});
+      const preset:SmartFilterPreset={
+       id:`ai-search-${Date.now()}`,
+       name:String(res.summary||searchQ.trim()),
+       category:String(res.category||'all'),
+       query:String(res.query||''),
+       mediaKind:'',
+       resolution:String(res.resolution||''),
+       genre:String(res.genre||''),
+       watch:String(res.watch||''),
+       subtitles:String(res.subtitles||''),
+       ratingFilter:String(res.ratingFilter||''),
+       hdrOnly:String(res.hdrOnly||''),
+       status:'',
+       actor:String(res.actor||''),
+       maker:String(res.maker||''),
+       label:'',
+       series:'',
+       date:String(res.date||''),
+       format:'',
+       durationBand:String(res.durationBand||''),
+       sort:'added',
+       direction:'desc',
+      };
+      setSearch(false);
+      openSmartPreset(preset);
+      notify(`AI 语义找片已应用：${String(res.summary||searchQ.trim())}`);
+     }catch(err){notify(err instanceof Error?err.message:'AI 语义找片失败，请确认本地 llama.cpp 已启动');}
+     finally{setAiSearchBusy(false);}
+    }}><Sparkles size={13}/>{aiSearchBusy?'解析中…':'AI 语义找片'}</Button>}{searchQ&&<button type="button" className="search-clear-btn" aria-label="清空全局搜索" onClick={()=>{setSearchQ('');setSearchIdx(0);searchInput.current?.focus();}}><X size={15}/></button>}<kbd>ESC</kbd></div>
     {!q&&recentSearches.length>0&&<div className="search-history-strip" role="group" aria-label="最近搜索"><span className="muted-inline">最近搜索</span>{recentSearches.map(term=><button key={term} type="button" className="insights-chip" onClick={()=>{setSearchQ(term);setSearchIdx(0);searchInput.current?.focus();}}><span>{term}</span></button>)}<button type="button" className="text-button" onClick={()=>setRecentSearchesRaw('')}>清空</button></div>}
     <div className="search-results">{entries.map((entry,i)=>{
      if(entry.kind==='media'){

@@ -70,6 +70,25 @@ export function AiSubtitleStudioModal({
  const [testState,setTestState]=useState<{tone:'idle'|'ok'|'error';text:string}>({tone:'idle',text:''});
  const [exportMsg,setExportMsg]=useState('');
  const [installOpen,setInstallOpen]=useState(false);
+ const [glossary,setGlossary]=useState<{src:string;dst:string}[]>(()=>{
+  try{
+   const raw=JSON.parse(localStorage.getItem('cinema-os-v2:ai-sub-glossary')||'[]') as unknown;
+   return Array.isArray(raw)?raw.filter((x):x is {src:string;dst:string}=>Boolean(x)&&typeof x==='object'&&typeof (x as {src?:unknown}).src==='string'&&typeof (x as {dst?:unknown}).dst==='string'&&Boolean((x as {src:string}).src.trim())&&Boolean((x as {dst:string}).dst.trim())).slice(0,30):[];
+  }catch{return [];}
+ });
+ const [glSrc,setGlSrc]=useState('');
+ const [glDst,setGlDst]=useState('');
+ const saveGlossary=(next:{src:string;dst:string}[])=>{
+  const trimmed=next.slice(0,30);
+  setGlossary(trimmed);
+  try{localStorage.setItem('cinema-os-v2:ai-sub-glossary',JSON.stringify(trimmed));}catch{}
+ };
+ const effectiveCustomPrompt=(()=>{
+  const base=transPrefs.customPrompt.trim();
+  if(!glossary.length)return base;
+  const lines=glossary.map(g=>`${g.src} => ${g.dst}`).join('；');
+  return `${base?`${base}\n`:''}【必须严格统一的专有名词译名表】${lines}`.slice(0,1500);
+ })();
  const [installAutoOpened,setInstallAutoOpened]=useState(false);
  const [installMirror,setInstallMirror]=useState<'hf-mirror'|'huggingface'>(()=>{
   try{return localStorage.getItem('cinema-os-v2:ai-sub-mirror')==='huggingface'?'huggingface':'hf-mirror';}catch{return 'hf-mirror';}
@@ -133,7 +152,7 @@ export function AiSubtitleStudioModal({
      llama_url:transPrefs.llamaUrl,
      llama_model:transPrefs.llamaModel,
      llama_api_key:transPrefs.llamaApiKey,
-     custom_prompt:transPrefs.customPrompt,
+     custom_prompt:effectiveCustomPrompt,
      auto_set_default:transPrefs.autoSetDefault,
     });
    }else{
@@ -145,7 +164,7 @@ export function AiSubtitleStudioModal({
      llama_url:transPrefs.llamaUrl,
      llama_model:transPrefs.llamaModel,
      llama_api_key:transPrefs.llamaApiKey,
-     custom_prompt:transPrefs.customPrompt,
+     custom_prompt:effectiveCustomPrompt,
      auto_set_default:transPrefs.autoSetDefault,
     });
    }
@@ -374,6 +393,16 @@ export function AiSubtitleStudioModal({
         <input type="password" value={transPrefs.llamaApiKey} onChange={e=>onUpdateTransPrefs({llamaApiKey:e.target.value})} placeholder="可选"/>
        </label>
       </div>
+      <div className="ai-sub-field" style={{marginTop:'8px'}}>
+       <span>专有名词 / 人名译名锁定表（全局共享，分批翻译时保持前后统一 · {glossary.length}/30）</span>
+       <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}>
+        <input style={{flex:'1 1 120px'}} value={glSrc} maxLength={40} placeholder="原词（如：あずさ / 義父）" onChange={e=>setGlSrc(e.target.value)}/>
+        <span style={{color:'var(--muted)',fontSize:'12px'}}>→</span>
+        <input style={{flex:'1 1 120px'}} value={glDst} maxLength={40} placeholder="锁定译名（如：梓 / 公公）" onChange={e=>setGlDst(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();const s=glSrc.trim(),d=glDst.trim();if(!s||!d)return;saveGlossary([...glossary.filter(x=>x.src!==s),{src:s,dst:d}]);setGlSrc('');setGlDst('');}}}/>
+        <Button type="button" disabled={!glSrc.trim()||!glDst.trim()||glossary.length>=30} onClick={()=>{const s=glSrc.trim(),d=glDst.trim();if(!s||!d)return;saveGlossary([...glossary.filter(x=>x.src!==s),{src:s,dst:d}]);setGlSrc('');setGlDst('');}}>添加词条</Button>
+       </div>
+       {glossary.length>0&&<div className="tag-row" style={{marginTop:'6px'}}>{glossary.map(g=><span className="tag-chip" key={g.src}><span>{g.src} → {g.dst}</span><button type="button" aria-label={`移除词条 ${g.src}`} onClick={()=>saveGlossary(glossary.filter(x=>x.src!==g.src))}>×</button></span>)}</div>}
+      </div>
      </div>}
 
      <div className="ai-sub-test-row">
@@ -441,7 +470,7 @@ export function AiSubtitleStudioModal({
             llama_url:transPrefs.llamaUrl,
             llama_model:transPrefs.llamaModel,
             llama_api_key:transPrefs.llamaApiKey,
-            custom_prompt:transPrefs.customPrompt,
+            custom_prompt:effectiveCustomPrompt,
             auto_set_default:transPrefs.autoSetDefault,
            });
            window.dispatchEvent(new Event('avhub:ai-sub-changed'));

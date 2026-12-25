@@ -4,7 +4,7 @@ import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
-import {exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,reingestLiveRootSidecars,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
+import {exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -75,6 +75,27 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [stateData,setStateData]=useState<{items:FileStateItem[];total:number;page:number;pages:number}>({items:[],total:0,page:1,pages:1});
  const [statePicked,setStatePicked]=useState<number[]>([]);
  const [stateBusy,setStateBusy]=useState(false);
+ const [anomalousItems,setAnomalousItems]=useState<Media[]>([]);
+ const [failedThumbs,setFailedThumbs]=useState<{items:{media_id:number;title:string;last_error:string}[];total:number}>({items:[],total:0});
+ const [healthBusy,setHealthBusy]=useState(false);
+ const [healthTick,setHealthTick]=useState(0);
+ useEffect(()=>{
+  if(!active||tab!=='states')return;
+  const ctrl=new AbortController();
+  void Promise.all([
+   fetchLiveIncompleteMedia('anomalous',40,ctrl.signal).then(res=>{if(!ctrl.signal.aborted)setAnomalousItems(res);}).catch(()=>{}),
+   getLiveFailedThumbnails(ctrl.signal).then(res=>{
+    if(ctrl.signal.aborted)return;
+    const rawItems=Array.isArray(res.items)?res.items.flatMap(x=>{
+     if(!x||typeof x!=='object'||Array.isArray(x))return [];
+     const o=x as Record<string,unknown>;
+     return typeof o.media_id==='number'?[{media_id:o.media_id,title:String(o.title??`#${o.media_id}`),last_error:String(o.last_error??'')}]:[];
+    }):[];
+    setFailedThumbs({items:rawItems,total:Number(res.total??rawItems.length)});
+   }).catch(()=>{}),
+  ]);
+  return ()=>ctrl.abort();
+ },[active,tab,revision,healthTick]);
  const [confirmForgetIds,setConfirmForgetIds]=useState<number[]>([]);
  const [stateHint,setStateHint]=useState<{text:string;needsScan:boolean}|null>(null);
  const [stateRev,setStateRev]=useState(0);
@@ -611,6 +632,59 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
    })}
   </div>}
   <FloatingPagination page={stateData.page} pages={stateData.pages} total={stateData.total} pageSize={30} visibleCount={visibleStateItems.length} disabled={stateBusy} label="文件状态分页" onPageChange={p=>{setStatePage(p);window.scrollTo(0,0);}}/>
+
+  <article className="panel" style={{marginTop:'16px',padding:'16px 18px'}}>
+   <div className="section-heading">
+    <div>
+     <h3>媒体健康巡检 <Badge tone={anomalousItems.length+failedThumbs.total>0?'amber':'green'}>{anomalousItems.length+failedThumbs.total>0?`${anomalousItems.length+failedThumbs.total} 项需关注`:'全部健康'}</Badge></h3>
+     <p>自动检测 0 字节、缺视频轨、无法探测时长的异常媒体，以及缩略图抽帧失败记录；所有操作均只读核查或重建应用自有缩略图缓存。</p>
+    </div>
+    <div className="actions">
+     {failedThumbs.items.length>0&&<Button className="primary" disabled={healthBusy} onClick={async()=>{
+      setHealthBusy(true);
+      let ok=0;
+      try{
+       for(const ft of failedThumbs.items){
+        try{await retryLiveThumbnail(ft.media_id);ok++;}catch{}
+       }
+       setHealthTick(v=>v+1);onReload();
+       notify(`已为 ${ok}/${failedThumbs.items.length} 部影片重新发起缩略图抽帧。`);
+      }finally{setHealthBusy(false);}
+     }}><RefreshCw size={14}/>批量重抽失败缩略图 ({failedThumbs.total})</Button>}
+     <Button disabled={healthBusy} onClick={()=>setHealthTick(v=>v+1)}><RefreshCw size={14}/>重新巡检</Button>
+    </div>
+   </div>
+   {(anomalousItems.length>0||failedThumbs.items.length>0)&&<div className="stack" style={{marginTop:'12px',gap:'8px'}}>
+    {anomalousItems.map(item=><div key={`anom-${item.id}`} className="dup-item-row">
+     <div className="dup-item-main">
+      <div className="dup-item-title">
+       <strong>{item.title}</strong>
+       <Badge tone="amber">元数据/流异常</Badge>
+       {item.fileSizeBytes===0&&<span className="dup-spec-pill">0 B</span>}
+       {!item.duration&&<span className="dup-spec-pill">无时长</span>}
+      </div>
+      <small className="dup-item-path" title={item.folder}>{item.filename}</small>
+     </div>
+     <div className="actions">
+      {onOpenMedia&&item.nativeData?.mediaId&&<Button onClick={()=>onOpenMedia(item.nativeData!.mediaId)}>查看详情<ArrowUpRight size={14}/></Button>}
+      {item.nativeData?.mediaId&&<Button title="定位文件" onClick={()=>void runLiveMediaAction(item.nativeData!.mediaId,'reveal').catch(err=>notify(err instanceof Error?err.message:'无法定位文件'))}><FolderOpen size={14}/></Button>}
+     </div>
+    </div>)}
+    {failedThumbs.items.map(ft=><div key={`thumb-${ft.media_id}`} className="dup-item-row">
+     <div className="dup-item-main">
+      <div className="dup-item-title">
+       <strong>{ft.title}</strong>
+       <Badge tone="amber">缩略图失败</Badge>
+      </div>
+      {ft.last_error&&<small className="dup-item-path">{ft.last_error}</small>}
+     </div>
+     <div className="actions">
+      <Button disabled={healthBusy} onClick={async()=>{try{await retryLiveThumbnail(ft.media_id);setHealthTick(v=>v+1);notify(`已重新排队抽帧「${ft.title}」。`);}catch(err){notify(err instanceof Error?err.message:'重抽缩略图失败');}}}>重抽缩略图</Button>
+      {onOpenMedia&&<Button onClick={()=>onOpenMedia(ft.media_id)}>详情<ArrowUpRight size={14}/></Button>}
+     </div>
+    </div>)}
+   </div>}
+  </article>
 
   {sourceChanges.length>0&&<>
    <SectionTitle title={`来源变更待确认 (${sourceChanges.length})`}/>

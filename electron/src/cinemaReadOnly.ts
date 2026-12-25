@@ -78,6 +78,14 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/attach$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||typeof body.name!=='string'||!body.name.trim()||body.name.length>240||typeof body.content_base64!=='string'||!body.content_base64||body.content_base64.length>22*1024*1024)throw new Error('字幕上传参数无效');
    payload=JSON.stringify({name:body.name.trim(),content_base64:body.content_base64});
+  }else if(method==='POST'&&url.pathname==='/api/library/ai-search-parse'&&url.search===''){
+   if(!isObject(body)||typeof body.query!=='string'||!body.query.trim()||body.query.length>300)throw new Error('AI 语义找片参数无效');
+   payload=JSON.stringify({
+    query:body.query.trim(),
+    llama_url:typeof body.llama_url==='string'&&body.llama_url.trim()?body.llama_url.trim().slice(0,256):'http://127.0.0.1:8080',
+    llama_model:typeof body.llama_model==='string'?body.llama_model.trim().slice(0,120):'',
+    llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.trim().slice(0,256):'',
+   });
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/ai-curate$/.test(url.pathname)&&url.search===''){
    if(!isObject(body)||!['translate_overview','suggest_tags','summarize_note'].includes(String(body.action)))throw new Error('AI 整理参数无效');
    payload=JSON.stringify({
@@ -101,7 +109,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
     llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
     llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
     llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
-    custom_prompt:typeof body.custom_prompt==='string'?body.custom_prompt.slice(0,500):'',
+    custom_prompt:typeof body.custom_prompt==='string'?body.custom_prompt.slice(0,1500):'',
     auto_set_default:body.auto_set_default!==false,
    });
   }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/ai-translate$/.test(url.pathname)&&url.search===''){
@@ -119,7 +127,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
     llama_url:typeof body.llama_url==='string'?body.llama_url.slice(0,300):'http://127.0.0.1:8080',
     llama_model:typeof body.llama_model==='string'?body.llama_model.slice(0,120):'',
     llama_api_key:typeof body.llama_api_key==='string'?body.llama_api_key.slice(0,240):'',
-    custom_prompt:typeof body.custom_prompt==='string'?body.custom_prompt.slice(0,500):'',
+    custom_prompt:typeof body.custom_prompt==='string'?body.custom_prompt.slice(0,1500):'',
     auto_set_default:body.auto_set_default!==false,
    });
   }else if(method==='POST'&&url.pathname==='/api/subtitles/ai/install'&&url.search===''){
@@ -146,7 +154,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
     ...(typeof b.llama_url==='string'&&b.llama_url.trim()?{llama_url:b.llama_url.slice(0,300)}:{}),
     ...(typeof b.llama_model==='string'?{llama_model:b.llama_model.slice(0,120)}:{}),
     ...(typeof b.llama_api_key==='string'?{llama_api_key:b.llama_api_key.slice(0,240)}:{}),
-    ...(typeof b.custom_prompt==='string'?{custom_prompt:b.custom_prompt.slice(0,500)}:{}),
+    ...(typeof b.custom_prompt==='string'?{custom_prompt:b.custom_prompt.slice(0,1500)}:{}),
     ...(typeof b.auto_set_default==='boolean'?{auto_set_default:b.auto_set_default}:{}),
    });
   }else if(method==='POST'&&/^\/api\/subtitles\/ai\/jobs\/[a-f0-9]{8,32}\/cancel$/.test(url.pathname)&&url.search===''&&body===undefined){

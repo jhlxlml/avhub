@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
-import {ArrowUpRight,Film,Play,Search,Shuffle,X} from 'lucide-react';
+import {ArrowUpRight,Film,Play,Scissors,Search,Shuffle,X} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice} from './ui';
-import {formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark,type LiveMediaQuery} from '../services/LiveCatalog';
+import {exportLiveClip,formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark,type LiveMediaQuery} from '../services/LiveCatalog';
 import type {Actor,Media} from '../types/catalog';
 
 export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt,onPlayQueue,onClose}:{revision:number;privacy:boolean;onOpenDetail:(mediaId:number)=>void;onPlayAt:(mediaId:number,position:number)=>Promise<void>;onPlayQueue?:(items:LiveGlobalBookmark[],shuffle?:boolean)=>Promise<void>;onClose:()=>void}){
@@ -11,6 +11,8 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
  const [clipsOnly,setClipsOnly]=useState(false);
  const [activeTag,setActiveTag]=useState('');
  const [loading,setLoading]=useState(true);
+ const [clipNotice,setClipNotice]=useState('');
+ const [exportingId,setExportingId]=useState<number|null>(null);
 
  useEffect(()=>{
   const controller=new AbortController();
@@ -61,6 +63,7 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
     {clipCount>0&&<button type="button" className="insights-chip" aria-pressed={clipsOnly} onClick={()=>setClipsOnly(v=>!v)}><span>仅区间片段 ({clipCount})</span></button>}
     {allTags.map(t=><button key={t} type="button" className="insights-chip" aria-pressed={activeTag===t} onClick={()=>setActiveTag(prev=>prev===t?'':t)}><span>#{t}</span></button>)}
    </div>}
+   {clipNotice&&<Notice tone={clipNotice.includes('失败')?'error':'info'}>{clipNotice}</Notice>}
    {loading?<p className="tab-context">正在加载高光书签…</p>:!filtered.length?<Empty title={items.length?'没有匹配的片段':'暂无高光书签'}>在详情页添加片段，或在 MPV 播放窗口按 B 存书签、按 Alt+B 标记起止高光区间。</Empty>:<div className="global-bookmark-grid">
     {filtered.map(bm=>{
      const thumb=!privacy?thumbs[bm.id]:'';
@@ -74,7 +77,10 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
        </div>
       </button>
       <div className="global-bookmark-info">
-       <button type="button" className="text-button global-bookmark-title" onClick={()=>onOpenDetail(bm.media_id)}>{privacy?'已隐藏影片':bm.media_title}</button>
+       <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'6px'}}>
+        <button type="button" className="text-button global-bookmark-title" onClick={()=>onOpenDetail(bm.media_id)}>{privacy?'已隐藏影片':bm.media_title}</button>
+        {isClip&&!bm.missing&&!privacy&&<button type="button" className="text-button" disabled={exportingId===bm.id} title="无损流拷贝导出该区间短片 (-c copy)" aria-label="无损导出该区间片段" style={{display:'inline-flex',alignItems:'center',gap:'3px',fontSize:'11.5px',flexShrink:0}} onClick={async()=>{setExportingId(bm.id);setClipNotice('');try{const res=await exportLiveClip(bm.media_id,bm.position,bm.end_position!,`${bm.media_title.replace(/[\\/:*?"<>|]/g,'_').slice(0,40)}_${Math.floor(bm.position)}s-${Math.floor(bm.end_position!)}s`);if(!res.cancelled&&typeof res.path==='string')setClipNotice(`已无损导出短片至 ${res.path}`);}catch(err){setClipNotice(err instanceof Error?err.message:'无损导出片段失败');}finally{setExportingId(null);}}}><Scissors size={12}/>{exportingId===bm.id?'导出中…':'无损剪辑'}</button>}
+       </div>
        <small>{bm.tag?`#${bm.tag} · `:''}{bm.label||`时间点 ${formatClock(bm.position)}`}</small>
       </div>
      </article>;
