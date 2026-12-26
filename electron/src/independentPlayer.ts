@@ -647,6 +647,10 @@ export class IndependentPlayer{
       return {ok:true,volume:next};
     }
     if(action==='bookmark'){await this.bookmark(s);return {ok:true};}
+    if(action==='ab-loop'){await this.toggleAbLoop(s);return {ok:true};}
+    if(action==='frame-step'){if(s.stopped)throw new Error('播放窗口已关闭');await s.client.command(['frame-step']);return {ok:true};}
+    if(action==='frame-back-step'){if(s.stopped)throw new Error('播放窗口已关闭');await s.client.command(['frame-back-step']);return {ok:true};}
+    if(action==='speed-down'||action==='speed-up'||action==='speed-reset'){await this.adjustSpeed(s,action);return {ok:true};}
     if(action==='cycle-sub'){await this.cycleTrack(s,'sub');return {ok:true};}
     if(action==='cycle-audio'){await this.cycleTrack(s,'audio');return {ok:true};}
     if(action==='next'||action==='previous'){this.event(s,action);return {ok:true};}

@@ -5,7 +5,7 @@ import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
 import {VersionCompareModal,type CompareVersionItem} from './VersionCompareModal';
-import {exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
+import {exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -34,6 +34,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [autoScanInterval,setAutoScanInterval]=useState<number>(0);
  const [scanPrefsBusy,setScanPrefsBusy]=useState(false);
  const [dupReport,setDupReport]=useState<LiveDuplicatesReport|null>(null);
+ const [dupFilter,setDupFilter]=useState<'all'|'large'|'number'|'exact'>('all');
  const [dupLoading,setDupLoading]=useState(false);
  const [dupTick,setDupTick]=useState(0);
  const [confirmDupRecycle,setConfirmDupRecycle]=useState<{id:number;title:string;path:string}|null>(null);
@@ -711,11 +712,16 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
      <Button disabled={dupLoading} onClick={()=>setDupTick(v=>v+1)}><RefreshCw size={15}/>{dupLoading?'检测中…':'重新检测'}</Button>
     </div>
    </SectionTitle>
-   {dupReport&&dupReport.total_groups>0&&<Notice tone="info">发现 {dupReport.total_groups} 组疑似重复/多版本（共 {dupReport.total_items} 个视频，除推荐保留的高画质版外预计可释放 {formatBytes(dupReport.reclaimable_bytes)||'0 B'}）。清理操作严格受目录「系统回收」权限保护，不会永久删除文件。</Notice>}
+   {dupReport&&dupReport.total_groups>0&&<>
+    <Notice tone="info">发现 {dupReport.total_groups} 组疑似重复/多版本（共 {dupReport.total_items} 个视频，除推荐保留的高画质版外预计可释放 {formatBytes(dupReport.reclaimable_bytes)||'0 B'}）。清理操作严格受目录「系统回收」权限保护，不会永久删除文件。</Notice>
+    <div className="actions" style={{gap:8,flexWrap:'wrap',marginBottom:8}}>
+     {([['all','全部重复组'],['large','可释放 ≥ 1 GB'],['number','仅相同番号'],['exact','完全同大小与时长']] as const).map(([key,label])=><Button key={key} className={dupFilter===key?'primary':undefined} onClick={()=>setDupFilter(key)}>{label}</Button>)}
+    </div>
+   </>}
    {confirmDupBatch&&<Notice tone="error">确认将「{confirmDupBatch.label}」中的 {confirmDupBatch.items.length} 个非推荐低画质副本移入系统回收站（预计释放 {formatBytes(confirmDupBatch.bytes)||'0 B'}）？<Button className="danger" disabled={dupBusy} onClick={async()=>{setDupBusy(true);let ok=0,failed=0,lastErr='';try{for(const it of confirmDupBatch.items){try{const res=await fileOpLive({action:'recycle',id:it.id});if(res&&res.ok===true)ok++;else{failed++;if(typeof res?.message==='string'&&res.message)lastErr=res.message;}}catch(err){failed++;if(err instanceof Error)lastErr=err.message;}}if(ok>0){onReload();refreshAll();}setConfirmDupBatch(null);notify(failed?`已移入回收站 ${ok} 个，跳过/失败 ${failed} 个${lastErr?`（${lastErr}）`:''}。`:`已将 ${ok} 个低画质副本移入系统回收站，可在回收记录中恢复。`);}finally{setDupBusy(false);}}}>确认批量移入回收站</Button><Button disabled={dupBusy} onClick={()=>setConfirmDupBatch(null)}>取消</Button></Notice>}
    {confirmDupRecycle&&<Notice tone="error">确认将重复项「{confirmDupRecycle.title}」移入系统回收站？（{confirmDupRecycle.path}）<Button className="danger" disabled={dupBusy} onClick={async()=>{setDupBusy(true);try{const res=await fileOpLive({action:'recycle',id:confirmDupRecycle.id});if(res&&res.ok===true){notify(`已将「${confirmDupRecycle.title}」移入系统回收站，可在回收记录中恢复。`);setConfirmDupRecycle(null);onReload();refreshAll();}else{notify(typeof res?.message==='string'&&res.message?res.message:'无法移入系统回收站，请检查对应目录的回收权限。');}}catch(err){notify(err instanceof Error?err.message:'移入系统回收站失败');}finally{setDupBusy(false);}}}>确认移入回收站</Button><Button disabled={dupBusy} onClick={()=>setConfirmDupRecycle(null)}>取消</Button></Notice>}
    {dupLoading&&!dupReport?<div className="skeleton"/>:!dupReport||!dupReport.groups.length?<Empty title="未发现重复或多版本视频">当前媒体库内未检测到相同番号、完全相同大小时长或同名同片长的重复文件。</Empty>:<div className="stack dup-groups-list">
-    {dupReport.groups.map((g,gi)=><article className="panel dup-group-card" key={`${g.reason}-${gi}`}>
+    {dupReport.groups.filter(g=>dupFilter==='all'?true:dupFilter==='large'?g.reclaimable_bytes>=1024*1024*1024:dupFilter==='number'?g.reason==='number':g.reason==='exact-size').map((g,gi)=><article className="panel dup-group-card" key={`${g.reason}-${gi}`}>
      <div className="section-heading">
       <div><strong>{g.label}</strong><small>{g.items.length} 个文件 · 预计可释放 {formatBytes(g.reclaimable_bytes)||'0 B'}</small></div>
       <div className="actions">
@@ -729,7 +735,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
        <div className="dup-item-main">
         <div className="dup-item-title">
          <strong>{item.title}</strong>
-         {item.recommended&&<Badge tone="green">推荐保留</Badge>}
+         {item.recommended&&<Badge tone="green">推荐保留{[item.resolution,item.subtitle_count>0?'含字幕':''].filter(Boolean).length?` · ${[item.resolution,item.subtitle_count>0?'含字幕':''].filter(Boolean).join('/')}`:''}</Badge>}
          {item.resolution&&<span className="dup-spec-pill">{item.resolution}</span>}
          {item.video_codec&&<span className="dup-spec-pill">{item.video_codec}</span>}
          {item.audio_codec&&<span className="dup-spec-pill">{item.audio_codec}</span>}
@@ -849,6 +855,62 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
        })()}
       </article>;
      })()}
+     {(statsData.hourly_activity.some(h=>h.count>0)||statsData.top_rated.length>0)&&<div className="insights-two-col">
+      <article className="panel insights-card">
+       {(()=>{
+        const hours=statsData.hourly_activity;
+        const maxH=Math.max(1,...hours.map(h=>h.count));
+        const peak=hours.reduce((best,cur)=>cur.count>best.count?cur:best,{hour:22,count:0});
+        const persona=peak.count===0?'等待开播':peak.hour>=23||peak.hour<5?'深夜影迷':peak.hour>=18?'晚间剧场控':peak.hour>=12?'午后放映员':'晨间早鸟';
+        return <>
+         <div className="section-heading">
+          <div>
+           <h3>24 小时观影黄金时段</h3>
+           <p>{peak.count>0?`最高频时段 ${String(peak.hour).padStart(2,'0')}:00（${peak.count} 部）`:'暂无时段分布数据'}</p>
+          </div>
+          <Badge tone="green">{persona}</Badge>
+         </div>
+         <div className="viewing-chart-wrap">
+          <svg className="viewing-chart-svg" viewBox="0 0 480 104" role="img" aria-label="24 小时观影活跃时段柱状图">
+           {hours.map(pt=>{
+            const h=pt.count>0?Math.max(4,Math.round((pt.count/maxH)*72)):2;
+            const x=pt.hour*20+4;
+            const y=82-h;
+            return <g key={pt.hour}>
+             <rect x={x} y={y} width={12} height={h} rx={3} className={pt.count>0?'viewing-bar':'viewing-bar is-empty'}>
+              <title>{`${String(pt.hour).padStart(2,'0')}:00 – ${String(pt.hour).padStart(2,'0')}:59：${pt.count} 部`}</title>
+             </rect>
+             {pt.hour%4===0&&<text x={x+6} y={98} textAnchor="middle" className="viewing-axis-label">{`${String(pt.hour).padStart(2,'0')}h`}</text>}
+            </g>;
+           })}
+          </svg>
+         </div>
+        </>;
+       })()}
+      </article>
+      <article className="panel insights-card">
+       <div className="section-heading">
+        <div>
+         <h3>高分收藏殿堂（≥ 4★）</h3>
+         <p>{statsData.top_rated.length?`精选 ${statsData.top_rated.length} 部高分佳作`:'给喜欢的作品打 4–5 星即可入选高分殿堂'}</p>
+        </div>
+        {statsData.top_rated.length>0&&<Button onClick={async()=>{
+         try{
+          const plName=`高分殿堂精选 (${new Date().getFullYear()})`;
+          const created=await mutateLive('POST','/api/playlists',{name:plName}) as {id?:number};
+          if(typeof created?.id==='number'){
+           await mutateLive('POST',`/api/playlists/${created.id}/items`,{media_ids:statsData.top_rated.map(x=>x.id)});
+           onReload();
+           notify(`已生成高分纪念片单「${plName}」（共 ${statsData.top_rated.length} 部）。`);
+          }
+         }catch(err){notify(err instanceof Error?err.message:'生成纪念片单失败');}
+        }}>生成纪念片单</Button>}
+       </div>
+       {!statsData.top_rated.length?<p className="tab-context">暂无 4 星及以上评分作品。</p>:<div className="insights-chip-list">
+        {statsData.top_rated.map(item=><button key={item.id} type="button" className="insights-chip" onClick={()=>onOpenMedia?.(item.id)}><span>★ {item.rating.toFixed(item.rating%1===0?0:1)} · {item.title}</span>{item.duration>0&&<em>{Math.round(item.duration/60)}m</em>}</button>)}
+       </div>}
+      </article>
+     </div>}
      {(statsData.watched_actors.length>0||statsData.watched_tags.length>0||statsData.watched_makers.length>0)&&<div className="insights-three-col">
       <article className="panel insights-card">
        <h3>最常观看演员 Top 10</h3>

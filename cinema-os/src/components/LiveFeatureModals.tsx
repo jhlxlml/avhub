@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
-import {ArrowUpRight,Film,Play,Scissors,Search,Shuffle,X} from 'lucide-react';
+import {ArrowUpRight,CheckSquare,Film,Play,Scissors,Search,Shuffle,Trash2,X} from 'lucide-react';
 import {Badge,Button,Empty,Modal,Notice} from './ui';
-import {exportLiveClip,formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark,type LiveMediaQuery} from '../services/LiveCatalog';
+import {deleteLiveBookmark,exportLiveClip,formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,mergeLiveActor,type LiveFacets,type LiveGlobalBookmark,type LiveMediaQuery} from '../services/LiveCatalog';
 import type {Actor,Media} from '../types/catalog';
 
 export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt,onPlayQueue,onClose}:{revision:number;privacy:boolean;onOpenDetail:(mediaId:number)=>void;onPlayAt:(mediaId:number,position:number)=>Promise<void>;onPlayQueue?:(items:LiveGlobalBookmark[],shuffle?:boolean)=>Promise<void>;onClose:()=>void}){
@@ -13,6 +13,9 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
  const [loading,setLoading]=useState(true);
  const [clipNotice,setClipNotice]=useState('');
  const [exportingId,setExportingId]=useState<number|null>(null);
+ const [selectMode,setSelectMode]=useState(false);
+ const [selectedIds,setSelectedIds]=useState<number[]>([]);
+ const [batchBusy,setBatchBusy]=useState(false);
 
  useEffect(()=>{
   const controller=new AbortController();
@@ -33,7 +36,7 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
 
  useEffect(()=>{
   if(privacy||!filtered.length)return;
-  const pending=filtered.slice(0,24).filter(b=>!thumbs[b.id]&&b.thumb_url&&!b.missing);
+  const pending=filtered.slice(0,60).filter(b=>!thumbs[b.id]&&b.thumb_url&&!b.missing);
   if(!pending.length)return;
   const controller=new AbortController();
   let cursor=0;
@@ -56,7 +59,19 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
      <input aria-label="搜索书签" placeholder="按影片名、备注或场景标签筛选…（MPV 按 B 存点，Alt+B 标区间）" value={query} onChange={e=>setQuery(e.target.value)}/>
      {query&&<button type="button" className="search-clear-btn" aria-label="清空书签搜索" onClick={()=>setQuery('')}><X size={12}/></button>}
     </div>
-    {onPlayQueue&&(()=>{const playable=filtered.filter(b=>!b.missing);return playable.length>0?<><Button className="primary" onClick={()=>void onPlayQueue(playable,false)}><Play size={14} fill="currentColor"/>高光串烧连播 ({playable.length})</Button>{playable.length>1&&<Button onClick={()=>void onPlayQueue(playable,true)}><Shuffle size={14}/>随机串烧</Button>}</>:null;})()}
+    {onPlayQueue&&(()=>{const playable=(selectMode&&selectedIds.length?filtered.filter(b=>selectedIds.includes(b.id)):filtered).filter(b=>!b.missing);return playable.length>0?<><Button className="primary" onClick={()=>void onPlayQueue(playable,false)}><Play size={14} fill="currentColor"/>{selectMode&&selectedIds.length?`连播已选 (${playable.length})`:`高光串烧连播 (${playable.length})`}</Button>{playable.length>1&&<Button onClick={()=>void onPlayQueue(playable,true)}><Shuffle size={14}/>随机串烧</Button>}</>:null;})()}
+    {filtered.length>0&&<Button className={selectMode?'primary':undefined} onClick={()=>{setSelectMode(v=>!v);setSelectedIds([]);}}><CheckSquare size={14}/>{selectMode?'退出多选':'多选'}</Button>}
+    {selectMode&&selectedIds.length>0&&<Button className="danger" disabled={batchBusy} onClick={async()=>{
+     setBatchBusy(true);
+     try{
+      const targets=items.filter(b=>selectedIds.includes(b.id));
+      for(const bm of targets)await deleteLiveBookmark(bm.media_id,bm.id);
+      setItems(prev=>prev.filter(b=>!selectedIds.includes(b.id)));
+      setSelectedIds([]);
+      setClipNotice(`已删除 ${targets.length} 条书签。`);
+     }catch(err){setClipNotice(err instanceof Error?err.message:'批量删除书签失败');}
+     finally{setBatchBusy(false);}
+    }}><Trash2 size={14}/>删除所选 ({selectedIds.length})</Button>}
    </div>
    {(clipCount>0||allTags.length>0)&&<div className="insights-chip-list" role="group" aria-label="高光片段筛选">
     <button type="button" className="insights-chip" aria-pressed={!clipsOnly&&!activeTag} onClick={()=>{setClipsOnly(false);setActiveTag('');}}><span>全部 ({items.length})</span></button>
@@ -68,8 +83,10 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
     {filtered.map(bm=>{
      const thumb=!privacy?thumbs[bm.id]:'';
      const isClip=bm.end_position!=null&&bm.end_position>bm.position;
-     return <article className="global-bookmark-card" key={bm.id}>
-      <button type="button" className="bookmark-card-play" disabled={bm.missing} title={isClip?`播放区间 ${formatClock(bm.position)} → ${formatClock(bm.end_position!)}`:`从 ${formatClock(bm.position)} 开始播放`} onClick={()=>void onPlayAt(bm.media_id,bm.position)}>
+     const checked=selectedIds.includes(bm.id);
+     const clipEnd=isClip?bm.end_position!:(bm.duration>0?Math.min(bm.duration,bm.position+20):bm.position+20);
+     return <article className={`global-bookmark-card ${checked?'is-checked':''}`} key={bm.id} style={checked?{outline:'2px solid var(--accent)'}:undefined}>
+      <button type="button" className="bookmark-card-play" disabled={!selectMode&&bm.missing} title={selectMode?'点击勾选/取消':isClip?`播放区间 ${formatClock(bm.position)} → ${formatClock(bm.end_position!)}`:`从 ${formatClock(bm.position)} 开始播放`} onClick={()=>{if(selectMode){setSelectedIds(prev=>checked?prev.filter(x=>x!==bm.id):[...prev,bm.id]);}else void onPlayAt(bm.media_id,bm.position);}}>
        <div className="bookmark-thumb">
         {thumb?<img src={thumb} alt={bm.label||bm.media_title} decoding="async" loading="lazy"/>:<div className="bookmark-thumb-fallback">{privacy?<span>PRIVATE</span>:<Film size={20}/>}</div>}
         <span className="bookmark-thumb-play" aria-hidden="true"><Play size={16} fill="currentColor"/></span>
@@ -79,7 +96,7 @@ export function LiveGlobalBookmarksModal({revision,privacy,onOpenDetail,onPlayAt
       <div className="global-bookmark-info">
        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'6px'}}>
         <button type="button" className="text-button global-bookmark-title" onClick={()=>onOpenDetail(bm.media_id)}>{privacy?'已隐藏影片':bm.media_title}</button>
-        {isClip&&!bm.missing&&!privacy&&<button type="button" className="text-button" disabled={exportingId===bm.id} title="无损流拷贝导出该区间短片 (-c copy)" aria-label="无损导出该区间片段" style={{display:'inline-flex',alignItems:'center',gap:'3px',fontSize:'11.5px',flexShrink:0}} onClick={async()=>{setExportingId(bm.id);setClipNotice('');try{const res=await exportLiveClip(bm.media_id,bm.position,bm.end_position!,`${bm.media_title.replace(/[\\/:*?"<>|]/g,'_').slice(0,40)}_${Math.floor(bm.position)}s-${Math.floor(bm.end_position!)}s`);if(!res.cancelled&&typeof res.path==='string')setClipNotice(`已无损导出短片至 ${res.path}`);}catch(err){setClipNotice(err instanceof Error?err.message:'无损导出片段失败');}finally{setExportingId(null);}}}><Scissors size={12}/>{exportingId===bm.id?'导出中…':'无损剪辑'}</button>}
+        {!bm.missing&&!privacy&&clipEnd>bm.position+0.5&&<button type="button" className="text-button" disabled={exportingId===bm.id} title={isClip?'无损流拷贝导出该区间短片 (-c copy)':'从该书签起无损截取 20 秒短片 (-c copy)'} aria-label="无损导出该区间片段" style={{display:'inline-flex',alignItems:'center',gap:'3px',fontSize:'11.5px',flexShrink:0}} onClick={async()=>{setExportingId(bm.id);setClipNotice('');try{const res=await exportLiveClip(bm.media_id,bm.position,clipEnd,`${bm.media_title.replace(/[\\/:*?"<>|]/g,'_').slice(0,40)}_${Math.floor(bm.position)}s-${Math.floor(clipEnd)}s`);if(!res.cancelled&&typeof res.path==='string')setClipNotice(`已无损导出短片至 ${res.path}`);}catch(err){setClipNotice(err instanceof Error?err.message:'无损导出片段失败');}finally{setExportingId(null);}}}><Scissors size={12}/>{exportingId===bm.id?'导出中…':isClip?'无损剪辑':'截 20s'}</button>}
        </div>
        <small>{bm.tag?`#${bm.tag} · `:''}{bm.label||`时间点 ${formatClock(bm.position)}`}</small>
       </div>

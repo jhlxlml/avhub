@@ -6,7 +6,7 @@ import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import {formatBytes,formatClock as formatDurationClock} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
-import type {MediaActions} from './Library';
+import type {MediaActions,SmartFilterPreset} from './Library';
 
 const formatClock=(seconds:number)=>Number.isFinite(seconds)&&seconds>0?formatDurationClock(seconds):'';
 function resolutionTag(resolution:string){
@@ -92,7 +92,7 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
 
 export type Playlist={id:string;name:string;ids:string[]};
 export type LivePlaylistOps={create:(name:string)=>Promise<void>;rename:(id:number,name:string)=>Promise<void>;remove:(id:number)=>Promise<void>;removeItems:(id:number,mediaIds:number[])=>Promise<void>;reorder:(id:number,mediaIds:number[])=>Promise<void>;playQueue?:(items:Media[])=>void;exportList?:(id:number,name:string,format:'m3u8'|'json')=>Promise<void>;importList?:()=>Promise<void>;openBookmarks?:()=>void;onError?:(message:string)=>void};
-export function Playlists({lists,setLists,selectedId,onSelect,items,actions,privacy,liveOps}:{lists:Playlist[];setLists:Dispatch<SetStateAction<Playlist[]>>;selectedId:string;onSelect:(id:string)=>void;items:readonly Media[];actions:MediaActions;privacy:boolean;liveOps?:LivePlaylistOps}){
+export function Playlists({lists,setLists,selectedId,onSelect,items,actions,privacy,liveOps,smartPresets=[],onOpenSmartPreset}:{lists:Playlist[];setLists:Dispatch<SetStateAction<Playlist[]>>;selectedId:string;onSelect:(id:string)=>void;items:readonly Media[];actions:MediaActions;privacy:boolean;liveOps?:LivePlaylistOps;smartPresets?:readonly SmartFilterPreset[];onOpenSmartPreset?:(preset:SmartFilterPreset)=>void}){
  const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[watchFilter,setWatchFilter]=useState<'all'|'unwatched'|'watched'>('all'),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null),[dragId,setDragId]=useState<string|null>(null),[dragOverId,setDragOverId]=useState<string|null>(null);
  const selected=lists.find(list=>list.id===selectedId)??lists[0];
  const allSelectedMedia=selected?.ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?[m]:[];})??[];
@@ -128,6 +128,10 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
      {liveOps.openBookmarks&&<Button type="button" onClick={liveOps.openBookmarks}><Bookmark size={15}/>精彩书签</Button>}
     </form>
    </div>
+   {smartPresets.length>0&&onOpenSmartPreset&&<div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:12,padding:'8px 12px',borderRadius:12,background:'var(--surface-2,rgba(255,255,255,0.03))'}}>
+    <span className="muted-inline" style={{fontSize:12.5,fontWeight:600}}>动态智能片单（自动更新）</span>
+    {smartPresets.map(p=><Button key={p.id} type="button" onClick={()=>onOpenSmartPreset(p)}><Bookmark size={13}/>{p.name}</Button>)}
+   </div>}
    {!selected?<Empty title="暂无片单">在上方输入名称创建片单，再从视频卡片加入作品。</Empty>:<div className="pl-workspace-grid">
     <aside className="pl-summary-card" aria-label="片单信息">
      <LivePlaylistCover items={allSelectedMedia} privacy={privacy} count={selected.ids.length}/>

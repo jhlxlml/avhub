@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  exportCsv:():Promise<unknown>=>ipcRenderer.invoke('cinema:export-csv'),
  exportPlaylist:(id:number,name:string,format:'m3u8'|'json'='m3u8'):Promise<unknown>=>ipcRenderer.invoke('cinema:export-playlist',{id,name,format}),
  exportClip:(mediaId:number,start:number,end:number,defaultName?:string,ext?:string):Promise<unknown>=>ipcRenderer.invoke('cinema:export-clip',{mediaId,start,end,defaultName,ext}),
+ exportReel:(mediaId:number,segments:{start:number;end:number}[],defaultName?:string,ext?:string):Promise<unknown>=>ipcRenderer.invoke('cinema:export-reel',{mediaId,segments,defaultName,ext}),
  exportSubtitle:(mediaId:number,subtitlePath:string):Promise<unknown>=>ipcRenderer.invoke('cinema:export-subtitle',{mediaId,subtitlePath}),
  importPlaylist:():Promise<unknown>=>ipcRenderer.invoke('cinema:import-playlist'),
  importActorPortraits:():Promise<unknown>=>ipcRenderer.invoke('cinema:import-actor-portraits'),
@@ -31,7 +32,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  play:(mediaId:number,start=0,paused=false,replace=false,notice?:string,upNext?:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused,replace,...(notice?{notice}:{}),...(upNext?{upNext}:{})}),
  showPlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'show',session}),
  closePlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'close',session}),
- controlPlayback:(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',session:string,value?:number):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action,session,...(value!==undefined?{value}:{})}),
+ controlPlayback:(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset',session:string,value?:number):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action,session,...(value!==undefined?{value}:{})}),
  onPlaybackState:(listener:(value:unknown)=>void)=>subscribe('avhub:native-state',listener),
  onPlaybackEvent:(listener:(value:unknown)=>void)=>subscribe('avhub:native-event',listener),
  onPlaybackClosed:(listener:(value:unknown)=>void)=>subscribe('avhub:native-closed',listener),
@@ -42,6 +43,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  revealDownloadedUpdate:(filePath:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'reveal',path:filePath}),
  onUpdateDownload:(listener:(value:unknown)=>void)=>subscribe('avhub:update-download',listener),
  companion:(action:'status'|'start'|'stop'|'rotate-pin'):Promise<unknown>=>ipcRenderer.invoke('cinema:companion',action),
+ onTvRemote:(listener:(action:string)=>void)=>subscribe('avhub:tv-remote',value=>{if(typeof value==='string')listener(value);}),
 });
 contextBridge.exposeInMainWorld('cinemaScraper',Object.freeze({
  command:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:scraper',input),

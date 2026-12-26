@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Clock,Play,RotateCcw,Save,Search,Trash2,Undo2} from 'lucide-react';
+import {Clock,Play,Replace,RotateCcw,Save,Search,Sparkles,Trash2,Undo2} from 'lucide-react';
 import {Badge,Button,Modal,Notice} from './ui';
 import {formatClock,readLiveSubtitleContent,saveLiveSubtitleEdit,type LiveSubtitleEntry} from '../services/LiveCatalog';
 
@@ -25,6 +25,10 @@ export function SubtitleEditorModal({
  const [entries,setEntries]=useState<LiveSubtitleEntry[]>([]);
  const [dirty,setDirty]=useState(false);
  const [query,setQuery]=useState('');
+ const [replaceText,setReplaceText]=useState('');
+ const [showReplace,setShowReplace]=useState(false);
+ const [customShiftSec,setCustomShiftSec]=useState('');
+ const [cleanNotice,setCleanNotice]=useState('');
  const [offsetMs,setOffsetMs]=useState(0);
  const [editingIdx,setEditingIdx]=useState<number|null>(null);
  const [selectedIds,setSelectedIds]=useState<Set<number>>(()=>new Set());
@@ -125,6 +129,47 @@ export function SubtitleEditorModal({
   }
  };
 
+ const handleCleanNoise=()=>{
+  const cleaned:LiveSubtitleEntry[]=[];
+  let removed=0;
+  let lastNorm='';
+  let repeatRun=0;
+  for(const e of entries){
+   const txt=e.text.trim();
+   const norm=txt.replace(/[\s\p{P}\p{S}]+/gu,'').toLowerCase();
+   if(!txt||!norm){removed++;continue;}
+   if(norm===lastNorm){
+    repeatRun++;
+    if(repeatRun>=2){removed++;continue;}
+   }else{
+    lastNorm=norm;
+    repeatRun=0;
+   }
+   cleaned.push(e);
+  }
+  if(removed===0){setCleanNotice('未发现空白行或异常连续重复行。');return;}
+  setUndoEntries(entries);
+  setEntries(cleaned);
+  setDirty(true);
+  setCleanNotice(`已一键清理 ${removed} 条空白或异常重复行（可点击「撤销」恢复）。`);
+ };
+
+ const handleReplaceAll=()=>{
+  const find=query.trim();
+  if(!find)return;
+  let changed=0;
+  const next=entries.map(e=>{
+   if(!e.text.includes(find))return e;
+   changed++;
+   return {...e,text:e.text.split(find).join(replaceText)};
+  });
+  if(changed===0){setCleanNotice(`未找到包含「${find}」的字幕行。`);return;}
+  setUndoEntries(entries);
+  setEntries(next);
+  setDirty(true);
+  setCleanNotice(`已将 ${changed} 条字幕中的「${find}」替换为「${replaceText}」。`);
+ };
+
  const hasChanges=dirty||offsetMs!==0;
 
  return <Modal wide title={`字幕预览与微调 · ${subtitleName}`} onClose={onClose}>
@@ -134,16 +179,26 @@ export function SubtitleEditorModal({
      <Search size={14}/>
      <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索台词、人名或时间点…" aria-label="搜索字幕内容"/>
      {query&&<button type="button" className="text-button" onClick={()=>setQuery('')}>清空</button>}
+     <button type="button" className="ai-sub-mini-pill" title="展开全文查找替换" onClick={()=>setShowReplace(v=>!v)}><Replace size={12}/>替换</button>
     </div>
     <div className="sub-editor-offset">
      <Clock size={14}/>
      <span>时间轴平移</span>
      <div className="sub-editor-offset-btns">
       {([-1000,-500,-100,100,500,1000] as const).map(d=><button key={d} type="button" className="ai-sub-mini-pill" onClick={()=>setOffsetMs(v=>Math.max(-600000,Math.min(600000,v+d)))}>{d>0?`+${d/1000}s`:`${d/1000}s`}</button>)}
+      <form style={{display:'inline-flex',alignItems:'center',gap:4}} onSubmit={e=>{e.preventDefault();const sec=Number(customShiftSec.trim());if(Number.isFinite(sec)&&sec!==0){setOffsetMs(v=>Math.max(-600000,Math.min(600000,Math.round(v+sec*1000))));setCustomShiftSec('');}}}>
+       <input aria-label="自定义偏移秒数" value={customShiftSec} onChange={e=>setCustomShiftSec(e.target.value)} placeholder="±秒" style={{width:52,padding:'2px 6px',fontSize:12,borderRadius:6}}/>
+      </form>
       {offsetMs!==0&&<button type="button" className="ai-sub-mini-pill is-active" title="复位偏移" onClick={()=>setOffsetMs(0)}><RotateCcw size={12}/> {offsetMs>0?`+${offsetMs}ms`:`${offsetMs}ms`}</button>}
      </div>
     </div>
    </div>
+   {showReplace&&<div style={{display:'flex',alignItems:'center',gap:8,padding:'6px 10px',borderRadius:10,background:'var(--surface-2,rgba(255,255,255,0.04))',marginBottom:8,flexWrap:'wrap'}}>
+    <span style={{fontSize:12.5,opacity:0.8}}>将「{query.trim()||'上方搜索词'}」替换为</span>
+    <input aria-label="替换为文本" value={replaceText} onChange={e=>setReplaceText(e.target.value)} placeholder="输入修正后的译文或人名…" style={{flex:1,minWidth:160,padding:'5px 10px',fontSize:12.5}}/>
+    <Button className="primary" disabled={!query.trim()} onClick={handleReplaceAll}>全部替换</Button>
+   </div>}
+   {cleanNotice&&<Notice tone="info">{cleanNotice}</Notice>}
 
    <div className="sub-editor-meta">
     <div className="sub-editor-select-bar">
@@ -152,11 +207,12 @@ export function SubtitleEditorModal({
       <span>全选当前 ({visible.length})</span>
      </label>}
      <span>共 <strong>{entries.length}</strong> 条字幕{query?` · 匹配 ${filtered.length} 条`:''}{filtered.length>visible.length?`（显示前 ${visible.length} 条）`:''}</span>
+     <Button className="sub-editor-del-btn" title="清除空白行、纯符号行与连续 3 条以上重复幻觉行" onClick={handleCleanNoise}><Sparkles size={13}/>智能净化</Button>
      {selectedIds.size>0&&<>
       <Button className="danger sub-editor-del-btn" onClick={()=>deleteIndices(selectedIds)}><Trash2 size={13}/>删除所选 ({selectedIds.size})</Button>
       <button type="button" className="text-button" onClick={()=>setSelectedIds(new Set())}>取消选择</button>
      </>}
-     {undoEntries&&<Button className="sub-editor-del-btn" onClick={()=>{setEntries(undoEntries);setUndoEntries(null);}}><Undo2 size={13}/>撤销删除</Button>}
+     {undoEntries&&<Button className="sub-editor-del-btn" onClick={()=>{setEntries(undoEntries);setUndoEntries(null);setCleanNotice('');}}><Undo2 size={13}/>撤销更改</Button>}
     </div>
     <span>{isAttached&&subtitlePath.toLowerCase().endsWith('.srt')?'保存将更新此私有字幕':'保存将生成私有修订版 .edited.srt，不改动原目录'}</span>
    </div>

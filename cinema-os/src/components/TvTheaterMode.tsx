@@ -5,6 +5,7 @@ import {ActorAvatar} from './ActorAvatar';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import {adaptLiveMedia,fetchLiveHoverPreview,fetchLiveMediaVersions,formatBytes,formatClock,listLiveBookmarks,livePlaylistDetail,loadLiveSeriesDetail,readLive,runLiveAppCommand,type LiveBookmark,type LiveMediaQuery,type LiveMediaVersion} from '../services/LiveCatalog';
 import type {Actor,Media} from '../types/catalog';
+import type {SmartFilterPreset} from '../pages/Library';
 
 function shortResBadge(raw:string):string{
  if(!raw||raw==='未提供')return '';
@@ -81,6 +82,7 @@ export function TvTheaterMode({
  rows,
  allItems,
  playlists=[],
+ smartPresets=[],
  actors=[],
  privacy,
  onQueryLibrary,
@@ -95,6 +97,7 @@ export function TvTheaterMode({
  rows:{id:string;title:string;items:readonly Media[]}[];
  allItems:readonly Media[];
  playlists?:readonly {id:string;name:string;ids:string[]}[];
+ smartPresets?:readonly SmartFilterPreset[];
  actors?:readonly (Actor & {mediaCount?:number})[];
  privacy:boolean;
  onQueryLibrary?:(params:LiveMediaQuery,signal:AbortSignal)=>Promise<{items:Media[];total:number;page:number;pages:number}>;
@@ -109,9 +112,10 @@ export function TvTheaterMode({
  const tabs=useMemo(()=>[
   {id:'browse',title:'全部片库',items:[] as readonly Media[]},
   ...rows.filter(r=>r.items.length>0),
+  ...(smartPresets.length?[{id:'smart',title:'智能片单',items:[] as readonly Media[]}]:[]),
   ...(playlists.length?[{id:'playlists',title:'我的片单',items:[] as readonly Media[]}]:[]),
   ...(actors.length?[{id:'actors',title:'演员',items:[] as readonly Media[]}]:[]),
- ],[rows,playlists.length,actors.length]);
+ ],[rows,smartPresets.length,playlists.length,actors.length]);
 
  const [tabIdx,setTabIdx]=useState(()=>tabs.length>1?1:0);
  const [colIdx,setColIdx]=useState(0);
@@ -139,6 +143,11 @@ export function TvTheaterMode({
  const [plItems,setPlItems]=useState<Media[]>([]);
  const [plLoading,setPlLoading]=useState(false);
 
+ // Smart preset dynamic channel state
+ const [selectedSmartId,setSelectedSmartId]=useState(()=>smartPresets[0]?.id??'');
+ const [smartItems,setSmartItems]=useState<Media[]>([]);
+ const [smartLoading,setSmartLoading]=useState(false);
+
  // Dynamic preview backdrop frames
  const [previewFrames,setPreviewFrames]=useState<string[]>([]);
  const [previewIdx,setPreviewIdx]=useState(0);
@@ -165,6 +174,7 @@ export function TvTheaterMode({
  const safeTab=Math.min(tabIdx,Math.max(0,tabs.length-1));
  const curTab=tabs[safeTab];
  const isBrowse=curTab?.id==='browse';
+ const isSmart=curTab?.id==='smart';
  const isPlaylists=curTab?.id==='playlists';
  const isActors=curTab?.id==='actors';
 
@@ -194,6 +204,32 @@ export function TvTheaterMode({
    document.body.style.overflow=prevBody;
   };
  },[]);
+
+ // Load dynamic smart preset items when in smart channel
+ useEffect(()=>{
+  if(!isSmart||!smartPresets.length||!onQueryLibrary)return;
+  const preset=smartPresets.find(p=>p.id===selectedSmartId)??smartPresets[0];
+  if(!preset)return;
+  const ctrl=new AbortController();
+  setSmartLoading(true);
+  const params:LiveMediaQuery={
+   page:1,
+   page_size:48,
+   sort:preset.sort||'added',
+   ...(preset.query?{q:preset.query}:{}),
+   ...(preset.resolution==='8K'||preset.resolution==='4K'||preset.resolution==='QHD'||preset.resolution==='FHD'||preset.resolution==='HD'||preset.resolution==='SD'?{resolution:preset.resolution}:{}),
+   ...(preset.genre?{genre:preset.genre}:{}),
+   ...(preset.watch==='unwatched'||preset.watch==='watched'?{watch_status:preset.watch}:{}),
+   ...(preset.actor?{actor:preset.actor}:{}),
+   ...(preset.subtitles==='has'||preset.subtitles==='none'||preset.subtitles==='zh'?{subtitles:preset.subtitles}:{}),
+   ...(preset.ratingFilter==='4plus'||preset.ratingFilter==='5'||preset.ratingFilter==='rated'||preset.ratingFilter==='unrated'?{rating_filter:preset.ratingFilter}:{}),
+   ...(preset.hdrOnly==='yes'?{hdr_only:'yes'}:{}),
+  };
+  void onQueryLibrary(params,ctrl.signal).then(res=>{
+   if(!ctrl.signal.aborted){setSmartItems(res.items);setColIdx(0);}
+  }).catch(()=>{if(!ctrl.signal.aborted)setSmartItems([]);}).finally(()=>{if(!ctrl.signal.aborted)setSmartLoading(false);});
+  return ()=>ctrl.abort();
+ },[isSmart,selectedSmartId,smartPresets,onQueryLibrary]);
 
  // Load playlist items when in playlists channel
  useEffect(()=>{
@@ -306,7 +342,7 @@ export function TvTheaterMode({
  };
 
  const visibleActors=useMemo(()=>actors.slice(0,48),[actors]);
- const activeList:readonly Media[]=isBrowse?browseItems:isPlaylists?plItems:isActors?[]:(curTab?.items.slice(0,36)??[]);
+ const activeList:readonly Media[]=isBrowse?browseItems:isSmart?smartItems:isPlaylists?plItems:isActors?[]:(curTab?.items.slice(0,36)??[]);
  const activeCount=isActors?visibleActors.length:activeList.length;
  const safeCol=activeCount?Math.min(colIdx,activeCount-1):0;
  const focusedRaw=isActors?undefined:activeList[safeCol];
@@ -494,7 +530,27 @@ export function TvTheaterMode({
    else if(e.key.toLowerCase()==='r'){e.preventDefault();pickRandom();}
   };
   window.addEventListener('keydown',onKey);
-  return ()=>window.removeEventListener('keydown',onKey);
+  const onRemote=(ev:Event)=>{
+   const action=(ev as CustomEvent<string>).detail;
+   bumpHud();
+   const st=stateRef.current;
+   if(action==='up')move(-1,0);
+   else if(action==='down')move(1,0);
+   else if(action==='left')move(0,-1);
+   else if(action==='right')move(0,1);
+   else if(action==='ok'){
+    if(st.drawerOpen)activateDrawerItem(st.safeDrawerIdx);
+    else if(st.isActors&&st.focusedActor)openSearch(st.focusedActor.name);
+    else if(st.focused)onPlay(st.focused);
+   }else if(action==='back'){
+    if(st.drawerOpen)setDrawerOpen(false);
+    else if(st.isBrowse&&st.prevTabIdx!==null){setTabIdx(st.prevTabIdx);setPrevTabIdx(null);setSearchText('');showOsd(`返回 ${st.tabs[st.prevTabIdx]?.title||''}`);}
+    else exitTheater();
+   }else if(action==='favorite'&&st.focused)handleFavorite(st.focused);
+   else if(action==='random')pickRandom();
+  };
+  window.addEventListener('avhub:tv-remote-action',onRemote);
+  return ()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('avhub:tv-remote-action',onRemote);};
  },[onClose,onPlay,onOpenDetail,onToggleFavorite]);
 
  useEffect(()=>{
@@ -584,6 +640,13 @@ export function TvTheaterMode({
     <button type="button" className="tv-icon-btn is-close" aria-label="退出客厅大屏" title="退出客厅大屏 (Esc)" onClick={exitTheater}><X size={17}/></button>
    </div>
   </header>
+
+  {isSmart&&smartPresets.length>0&&<div className="tv-browse-bar">
+   <div className="tv-browse-filters">
+    {smartPresets.map(p=><button key={p.id} type="button" className={`tv-shelf-pill ${(selectedSmartId||smartPresets[0]?.id)===p.id?'is-active':''}`} onClick={()=>{setSelectedSmartId(p.id);setColIdx(0);}}>{p.name}</button>)}
+    {smartLoading&&<span className="tv-row-count">动态加载中…</span>}
+   </div>
+  </div>}
 
   {isBrowse&&<div className="tv-browse-bar">
    <div className="tv-search-box">

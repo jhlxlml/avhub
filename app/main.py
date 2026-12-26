@@ -283,6 +283,25 @@ def bootstrap() -> None:
             label TEXT NOT NULL DEFAULT '',
             created_at REAL NOT NULL
           );
+          CREATE TABLE IF NOT EXISTS wishlist_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            number TEXT NOT NULL DEFAULT '',
+            media_type TEXT NOT NULL DEFAULT 'movie',
+            year INTEGER NOT NULL DEFAULT 0,
+            release_date TEXT NOT NULL DEFAULT '',
+            actors_json TEXT NOT NULL DEFAULT '[]',
+            cover_url TEXT NOT NULL DEFAULT '',
+            overview TEXT NOT NULL DEFAULT '',
+            source_provider TEXT NOT NULL DEFAULT '',
+            source_url TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'wanted',
+            matched_media_id INTEGER,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_wishlist_status ON wishlist_items(status, created_at DESC);
           CREATE INDEX IF NOT EXISTS idx_media_bookmarks_media ON media_bookmarks(media_id,position);
           CREATE INDEX IF NOT EXISTS idx_media_bookmarks_created ON media_bookmarks(created_at DESC,id DESC);
           CREATE INDEX IF NOT EXISTS media_root_missing ON media(root_id,missing);
@@ -2550,6 +2569,44 @@ class AttachSubtitleInput(BaseModel):
     content_base64: str = Field(min_length=1)
 
 
+class OnlineSubtitleSearchInput(BaseModel):
+    query: str = Field(min_length=2, max_length=240)
+    lang: str = Field(default='zh', max_length=16)
+    opensubtitles_api_key: str = Field(default='', max_length=160)
+
+
+class OnlineSubtitleDownloadInput(BaseModel):
+    provider: str = Field(min_length=2, max_length=40)
+    download_ref: str = Field(min_length=1, max_length=600)
+    title: str = Field(default='', max_length=240)
+    lang: str = Field(default='zh', max_length=16)
+    opensubtitles_api_key: str = Field(default='', max_length=160)
+
+
+@app.post("/api/media/{media_id}/subtitles/online-search")
+def online_search_subtitles(media_id: int, body: OnlineSubtitleSearchInput):
+    from . import online_subtitles
+    media_record(media_id)
+    try:
+        return online_subtitles.search_online_subtitles(body.query, body.lang, body.opensubtitles_api_key)
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/media/{media_id}/subtitles/online-download")
+def online_download_subtitle(media_id: int, body: OnlineSubtitleDownloadInput):
+    from . import online_subtitles
+    item = media_record(media_id)
+    folder = DATA / 'subtitles' / str(media_id)
+    try:
+        res = online_subtitles.download_online_subtitle(
+            body.provider, body.download_ref, body.title, body.lang, folder, body.opensubtitles_api_key,
+        )
+        return {**res, 'media_id': item['id']}
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @app.post("/api/media/{media_id}/subtitles/attach")
 def attach_media_subtitle(media_id: int, body: AttachSubtitleInput):
     import base64
@@ -3630,6 +3687,13 @@ def library_stats():
             ORDER BY cnt DESC, dur DESC, a.name ASC
             LIMIT 10
         ''').fetchall()
+        top_rated_rows = db.execute('''
+            SELECT id, COALESCE(NULLIF(title, ''), name) AS title, user_rating, duration, favorite
+            FROM media
+            WHERE missing = 0 AND user_rating >= 4
+            ORDER BY user_rating DESC, favorite DESC, last_played DESC, id DESC
+            LIMIT 12
+        ''').fetchall()
     total_items = len(rows)
     total_bytes = 0
     total_duration = 0.0
@@ -3649,6 +3713,7 @@ def library_stats():
     type_counts: dict[str, int] = {}
     monthly_counts: dict[str, list[float]] = {}
     daily_counts: dict[str, list[float]] = {}
+    hourly_counts = [0] * 24
     import datetime as _dt
     now_dt = _dt.datetime.now()
     recent_months: list[str] = []
@@ -3689,6 +3754,7 @@ def library_stats():
                         dbucket[1] += float(r['duration'] or 0) / 3600.0
                     if dk in yearly_day_set:
                         yearly_counts[dk] = yearly_counts.get(dk, 0) + 1
+                    hourly_counts[dt_item.hour] += 1
             except (ValueError, OSError, OverflowError):
                 pass
         if r['watched']:
@@ -3770,6 +3836,8 @@ def library_stats():
         'watched_actors': [{'id': int(a['id']), 'name': str(a['name']), 'count': int(a['cnt']), 'hours': round(float(a['dur'] or 0) / 3600.0, 1)} for a in watched_actor_rows],
         'watched_tags': [{'tag': k, 'count': v} for k, v in sorted(watched_tag_counts.items(), key=lambda x: (-x[1], x[0]))[:10]],
         'watched_makers': [{'maker': k, 'count': v} for k, v in sorted(watched_maker_counts.items(), key=lambda x: (-x[1], x[0]))[:8]],
+        'hourly_activity': [{'hour': h, 'count': hourly_counts[h]} for h in range(24)],
+        'top_rated': [{'id': int(r['id']), 'title': str(r['title']), 'rating': float(r['user_rating'] or 0), 'duration': float(r['duration'] or 0), 'favorite': bool(r['favorite'])} for r in top_rated_rows],
         'completeness': {
             'unmatched': unmatched_count,
             'missing_cover': missing_cover_count,
@@ -4006,6 +4074,73 @@ def auto_tag_library_specs():
 class ExportClipInput(BaseModel):
     start: float = Field(ge=0, allow_inf_nan=False)
     end: float = Field(gt=0, allow_inf_nan=False)
+
+
+class ExportReelInput(BaseModel):
+    segments: list[ExportClipInput] = Field(min_length=2, max_length=24)
+
+
+@app.post('/api/media/{media_id}/export-reel')
+def export_media_reel(media_id: int, body: ExportReelInput):
+    from starlette.background import BackgroundTask
+    total_dur = 0.0
+    for seg in body.segments:
+        if seg.end <= seg.start or (seg.end - seg.start) > 1800:
+            raise HTTPException(400, '片段起止时间无效（单段需大于 0 且不超过 30 分钟）')
+        total_dur += (seg.end - seg.start)
+    if total_dur > 7200:
+        raise HTTPException(400, '合集总时长不能超过 120 分钟')
+    item = media_record(media_id)
+    if item.get('missing') or not item.get('path'):
+        raise HTTPException(404, '原视频文件不可用')
+    source_path = Path(item['path'])
+    if not source_path.is_file():
+        raise HTTPException(404, '原视频文件不存在或磁盘离线')
+    suffix = source_path.suffix.lower()
+    if suffix not in {'.mp4', '.mkv', '.mov', '.ts', '.m4v', '.webm'}:
+        suffix = '.mp4'
+    export_dir = DATA / 'exports'
+    work_dir = export_dir / f'reel_{media_id}_{uuid.uuid4().hex[:10]}'
+    work_dir.mkdir(parents=True, exist_ok=True)
+    ffmpeg = executable('ffmpeg')
+    part_paths: list[Path] = []
+    try:
+        for idx, seg in enumerate(body.segments):
+            part = work_dir / f'part_{idx:02d}{suffix}'
+            cmd = [
+                ffmpeg, '-v', 'error', '-nostdin',
+                '-ss', f'{seg.start:.3f}', '-to', f'{seg.end:.3f}',
+                '-i', str(source_path),
+                '-c', 'copy', '-map', '0:v?', '-map', '0:a?', '-map', '0:s?',
+                '-avoid_negative_ts', 'make_zero',
+                '-y', str(part),
+            ]
+            code, _, err = scan_process(cmd, 180, None)
+            if code != 0 or not part.is_file() or part.stat().st_size == 0:
+                detail = (err.decode('utf-8', errors='replace').strip() if isinstance(err, (bytes, bytearray)) else str(err or '')).splitlines()
+                raise HTTPException(500, f"第 {idx + 1} 段无损切片失败：{detail[-1][:140] if detail else '容器不支持流拷贝'}")
+            part_paths.append(part)
+        list_file = work_dir / 'concat.txt'
+        lines = ["file '" + str(p).replace("'", "'\\''") + "'" for p in part_paths]
+        list_file.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        out_path = work_dir / f'reel_merged{suffix}'
+        concat_cmd = [
+            ffmpeg, '-v', 'error', '-nostdin',
+            '-f', 'concat', '-safe', '0',
+            '-i', str(list_file),
+            '-c', 'copy',
+            '-y', str(out_path),
+        ]
+        code, _, err = scan_process(concat_cmd, 240, None)
+        if code != 0 or not out_path.is_file() or out_path.stat().st_size == 0:
+            detail = (err.decode('utf-8', errors='replace').strip() if isinstance(err, (bytes, bytearray)) else str(err or '')).splitlines()
+            raise HTTPException(500, f"无损合集拼接失败：{detail[-1][:140] if detail else '流参数不一致或容器不支持拼接'}")
+    except BaseException:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        raise
+    safe_stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', '_', source_path.stem).strip(' .')[:100] or f'media_{media_id}'
+    dl_name = f'{safe_stem}_reel_{len(part_paths)}clips{suffix}'
+    return FileResponse(out_path, filename=dl_name, media_type='application/octet-stream', background=BackgroundTask(shutil.rmtree, work_dir, True))
 
 
 @app.post('/api/media/{media_id}/export-clip')
@@ -4388,6 +4523,218 @@ def _purge_bookmark_thumbs(media_id: int, bookmark_id: int, keep: Path | None = 
         if keep and candidate == keep:
             continue
         candidate.unlink(missing_ok=True)
+
+
+class WishlistCreateInput(BaseModel):
+    title: str = Field(min_length=1, max_length=240)
+    number: str = Field(default='', max_length=80)
+    media_type: str = Field(default='movie', max_length=24)
+    year: int = Field(default=0, ge=0, le=2200)
+    release_date: str = Field(default='', max_length=40)
+    actors: list[str] = Field(default_factory=list, max_length=20)
+    cover_url: str = Field(default='', max_length=500)
+    overview: str = Field(default='', max_length=2000)
+    source_provider: str = Field(default='', max_length=40)
+    source_url: str = Field(default='', max_length=500)
+    note: str = Field(default='', max_length=500)
+
+
+class WishlistUpdateInput(BaseModel):
+    note: str | None = Field(default=None, max_length=500)
+    status: Literal['wanted', 'acquired'] | None = None
+
+
+def _norm_code(value: str) -> str:
+    return re.sub(r'[^A-Za-z0-9]+', '', value or '').upper()
+
+
+@app.get('/api/wishlist')
+def list_wishlist():
+    with read_connection() as db:
+        rows = db.execute('SELECT * FROM wishlist_items ORDER BY CASE WHEN status="wanted" THEN 0 ELSE 1 END, created_at DESC, id DESC').fetchall()
+        media_rows = db.execute(
+            'SELECT m.id, COALESCE(NULLIF(m.title, ""), m.name) AS title, m.name, COALESCE(c.number, "") AS num, COALESCE(c.normalized_number, "") AS norm_num '
+            'FROM media m LEFT JOIN media_catalog_meta c ON c.media_id = m.id WHERE m.missing = 0'
+        ).fetchall()
+    code_map: dict[str, int] = {}
+    title_map: dict[str, int] = {}
+    for mr in media_rows:
+        mid = int(mr['id'])
+        for candidate in (mr['norm_num'], mr['num']):
+            c = _norm_code(str(candidate or ''))
+            if len(c) >= 4 and c not in code_map:
+                code_map[c] = mid
+        for t in (mr['title'], mr['name']):
+            tl = str(t or '').strip().lower()
+            if len(tl) >= 3 and tl not in title_map:
+                title_map[tl] = mid
+    items = []
+    auto_acquired: list[tuple[int, int]] = []
+    for r in rows:
+        d = dict(r)
+        matched_id = d.get('matched_media_id')
+        code = _norm_code(str(d.get('number') or ''))
+        tl = str(d.get('title') or '').strip().lower()
+        found = code_map.get(code) if len(code) >= 4 else None
+        if not found and len(tl) >= 3:
+            found = title_map.get(tl)
+        if not found and len(code) >= 4:
+            for mr in media_rows:
+                if code in _norm_code(str(mr['name'] or '') + ' ' + str(mr['title'] or '')):
+                    found = int(mr['id'])
+                    break
+        if found:
+            matched_id = found
+            if d['status'] != 'acquired' or d.get('matched_media_id') != found:
+                auto_acquired.append((found, int(d['id'])))
+            d['status'] = 'acquired'
+            d['matched_media_id'] = found
+        try:
+            actors = json.loads(d.get('actors_json') or '[]')
+            if not isinstance(actors, list):
+                actors = []
+        except (ValueError, TypeError):
+            actors = []
+        d['actors'] = [str(a) for a in actors if a]
+        d.pop('actors_json', None)
+        items.append(d)
+    if auto_acquired:
+        now = time.time()
+        with connection() as db:
+            for mid, wid in auto_acquired:
+                db.execute('UPDATE wishlist_items SET status="acquired", matched_media_id=?, updated_at=? WHERE id=?', (mid, now, wid))
+    return {'items': items}
+
+
+@app.post('/api/wishlist')
+def add_wishlist(body: WishlistCreateInput):
+    now = time.time()
+    title = body.title.strip()
+    number = body.number.strip().upper()
+    actors_json = json.dumps([a.strip() for a in body.actors if a.strip()][:20], ensure_ascii=False)
+    with connection() as db:
+        existing = None
+        if number:
+            existing = db.execute('SELECT id FROM wishlist_items WHERE UPPER(number)=? LIMIT 1', (number,)).fetchone()
+        if not existing:
+            existing = db.execute('SELECT id FROM wishlist_items WHERE LOWER(title)=LOWER(?) LIMIT 1', (title,)).fetchone()
+        if existing:
+            wid = int(existing['id'])
+            db.execute(
+                'UPDATE wishlist_items SET title=?, number=COALESCE(NULLIF(?,""),number), media_type=?, year=CASE WHEN ?>0 THEN ? ELSE year END, '
+                'release_date=COALESCE(NULLIF(?,""),release_date), actors_json=CASE WHEN ?!="[]" THEN ? ELSE actors_json END, '
+                'cover_url=COALESCE(NULLIF(?,""),cover_url), overview=COALESCE(NULLIF(?,""),overview), '
+                'source_provider=COALESCE(NULLIF(?,""),source_provider), source_url=COALESCE(NULLIF(?,""),source_url), '
+                'note=COALESCE(NULLIF(?,""),note), updated_at=? WHERE id=?',
+                (title, number, body.media_type, body.year, body.year, body.release_date.strip(), actors_json, actors_json,
+                 body.cover_url.strip(), body.overview.strip(), body.source_provider.strip(), body.source_url.strip(), body.note.strip(), now, wid),
+            )
+            return {'ok': True, 'id': wid, 'updated': True}
+        cur = db.execute(
+            'INSERT INTO wishlist_items(title, number, media_type, year, release_date, actors_json, cover_url, overview, source_provider, source_url, note, status, created_at, updated_at) '
+            'VALUES(?,?,?,?,?,?,?,?,?,?,?,"wanted",?,?)',
+            (title, number, body.media_type, body.year, body.release_date.strip(), actors_json, body.cover_url.strip(),
+             body.overview.strip(), body.source_provider.strip(), body.source_url.strip(), body.note.strip(), now, now),
+        )
+        return {'ok': True, 'id': int(cur.lastrowid), 'updated': False}
+
+
+@app.patch('/api/wishlist/{item_id}')
+def update_wishlist(item_id: int, body: WishlistUpdateInput):
+    now = time.time()
+    with connection() as db:
+        row = db.execute('SELECT id, note, status FROM wishlist_items WHERE id=?', (item_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, '想看条目不存在')
+        next_note = body.note.strip() if body.note is not None else row['note']
+        next_status = body.status if body.status is not None else row['status']
+        db.execute('UPDATE wishlist_items SET note=?, status=?, updated_at=? WHERE id=?', (next_note, next_status, now, item_id))
+    return {'ok': True, 'id': item_id, 'note': next_note, 'status': next_status}
+
+
+@app.delete('/api/wishlist/{item_id}')
+def delete_wishlist(item_id: int):
+    with connection() as db:
+        cur = db.execute('DELETE FROM wishlist_items WHERE id=?', (item_id,))
+        if not cur.rowcount:
+            raise HTTPException(404, '想看条目不存在')
+    return {'ok': True, 'id': item_id}
+
+
+class WebDavSyncInput(BaseModel):
+    url: str = Field(min_length=8, max_length=500)
+    username: str = Field(default='', max_length=160)
+    password: str = Field(default='', max_length=240)
+    merge_before_push: bool = True
+
+
+@app.post('/api/sync/webdav/test')
+def sync_webdav_test(body: WebDavSyncInput):
+    from . import cloud_sync
+    try:
+        return cloud_sync.test_webdav_connection(body.url, body.username, body.password)
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post('/api/sync/webdav/push')
+def sync_webdav_push(body: WebDavSyncInput):
+    from . import cloud_sync
+    merged_stats = None
+    try:
+        if body.merge_before_push:
+            remote = cloud_sync.webdav_pull_payload(body.url, body.username, body.password)
+            if remote and remote.get('schema') == 'avhub-sync-v1':
+                with connection() as db:
+                    merged_stats = cloud_sync.merge_sync_payload(db, remote)
+        with read_connection() as db:
+            payload = cloud_sync.export_sync_payload(db)
+        res = cloud_sync.webdav_push_payload(body.url, body.username, body.password, payload)
+        return {
+            **res,
+            'counts': {
+                'media': len(payload['media']),
+                'bookmarks': len(payload['bookmarks']),
+                'playlists': len(payload['playlists']),
+                'wishlist': len(payload['wishlist']),
+            },
+            'merged': merged_stats,
+        }
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post('/api/sync/webdav/pull')
+def sync_webdav_pull(body: WebDavSyncInput):
+    from . import cloud_sync
+    try:
+        remote = cloud_sync.webdav_pull_payload(body.url, body.username, body.password)
+        if not remote:
+            raise HTTPException(404, 'WebDAV 目录中尚未找到同步文件（avhub-sync-v1.json），请先在任意一台设备上执行「上传同步」')
+        with connection() as db:
+            stats = cloud_sync.merge_sync_payload(db, remote)
+        return {'ok': True, 'stats': stats, 'exported_at': remote.get('exported_at', 0)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class WebhookNotifyInput(BaseModel):
+    provider: Literal['generic', 'bark', 'feishu', 'wecom'] = 'generic'
+    url: str = Field(min_length=8, max_length=600)
+    title: str = Field(default='AVHub 通知', max_length=120)
+    body: str = Field(default='', max_length=1000)
+    event: str = Field(default='notice', max_length=40)
+
+
+@app.post('/api/notify/webhook')
+def notify_webhook(body: WebhookNotifyInput):
+    from . import webhook_notify
+    try:
+        return webhook_notify.send_webhook(body.provider, body.url, body.title, body.body, body.event)
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.get('/api/bookmarks')

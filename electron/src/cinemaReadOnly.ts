@@ -8,7 +8,7 @@ import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 import {LanCompanionServer} from './lanCompanion';
 
-type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -363,6 +363,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   token,
   playback:playback?(action,input)=>playback(action as Parameters<PlaybackBridge>[0],input):undefined,
   onBossHide:triggerBossHide,
+  onTvRemote:(action)=>{if(!window.isDestroyed())window.webContents.send('avhub:tv-remote',action);},
  });
  ipcMain.handle('cinema:companion',async(event,action:unknown)=>{
   trusted(event);
@@ -546,6 +547,45 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   await writeFile(temp,bytes);
   await rename(temp,save.filePath);
   return {ok:true,path:save.filePath,bytes:bytes.length};
+ });
+ ipcMain.handle('cinema:export-reel',async(event,input:unknown)=>{
+  trusted(event);
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('合集参数无效');
+  const req=input as {mediaId?:unknown;segments?:unknown;defaultName?:unknown;ext?:unknown};
+  if(typeof req.mediaId!=='number'||!Number.isInteger(req.mediaId)||req.mediaId<=0)throw new Error('媒体 ID 无效');
+  if(!Array.isArray(req.segments)||req.segments.length<2||req.segments.length>24)throw new Error('请至少选择 2 个片段（最多 24 段）');
+  const segments=req.segments.map(item=>{
+   if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('片段时间无效');
+   const s=(item as {start?:unknown;end?:unknown});
+   if(typeof s.start!=='number'||typeof s.end!=='number'||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<0||s.end<=s.start||s.end-s.start>1800)throw new Error('存在无效起止时间（单段不超过 30 分钟）');
+   return {start:s.start,end:s.end};
+  });
+  const rawExt=typeof req.ext==='string'?req.ext.trim().toLowerCase().replace(/^\./,''):'mp4';
+  const safeExt=['mp4','mkv','mov','ts','m4v','webm'].includes(rawExt)?rawExt:'mp4';
+  const safeName=String(typeof req.defaultName==='string'?req.defaultName:`reel_${req.mediaId}`).replace(/[<>:"/\\|?*]+/g,'_').trim().slice(0,120)||`reel_${req.mediaId}`;
+  const save=await dialog.showSaveDialog(window,{
+   title:'无损拼接导出精彩合集（原画流拷贝）',
+   defaultPath:`${safeName}_reel.${safeExt}`,
+   filters:[{name:`原容器视频 (.${safeExt})`,extensions:[safeExt]}],
+  });
+  if(save.canceled||!save.filePath)return {cancelled:true};
+  const response=await fetch(new URL(`/api/media/${req.mediaId}/export-reel`,origin),{
+   method:'POST',
+   headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},
+   body:JSON.stringify({segments}),
+   redirect:'error',
+   signal:AbortSignal.timeout(300000),
+  });
+  if(!response.ok){
+   let detail=`无损合集导出失败（${response.status}）`;
+   try{const err=await response.json() as {detail?:string};if(err?.detail)detail=String(err.detail);}catch{}
+   throw new Error(detail);
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  const temp=`${save.filePath}.tmp-${Date.now()}`;
+  await writeFile(temp,bytes);
+  await rename(temp,save.filePath);
+  return {ok:true,path:save.filePath,bytes:bytes.length,count:segments.length};
  });
  ipcMain.handle('cinema:import-playlist',async event=>{
   trusted(event);
@@ -742,10 +782,10 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    if(typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw new Error('原生播放会话无效');
    return playback(input.action,session);
   }
-  if(input.action==='toggle-pause'||input.action==='toggle-mute'){
+  if(['toggle-pause','toggle-mute','bookmark','screenshot','ab-loop','frame-step','frame-back-step','speed-down','speed-up','speed-reset'].includes(input.action)){
    const session=(input as {session?:unknown}).session;
    if(typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw new Error('原生播放会话无效');
-   return playback(input.action,{session});
+   return playback(input.action as Parameters<PlaybackBridge>[0],{session});
   }
   if(input.action==='seek'||input.action==='seek-relative'){
    const body=input as {session?:unknown;value?:unknown};
@@ -918,7 +958,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   else if(cmd==='browser-forward')window.webContents.send('avhub:nav','forward');
  });
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}void companion.stop().catch(()=>{});requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-csv');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');ipcMain.removeHandler('cinema:companion');});
+ window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}void companion.stop().catch(()=>{});requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-csv');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:export-reel');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');ipcMain.removeHandler('cinema:companion');});
  void window.loadURL(entry);
  return window;
 }

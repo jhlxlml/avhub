@@ -667,7 +667,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- const controlPlay=useCallback(async(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative',value?:number)=>{
+ const controlPlay=useCallback(async(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset',value?:number)=>{
   const session=playbackRef.current?.session;
   if(!session)return;
   await controlLivePlayback(action,session,value);

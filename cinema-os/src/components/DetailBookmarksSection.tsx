@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Bookmark,Check,Film,Pencil,Play,Scissors,X} from 'lucide-react';
 import {Badge,Button,Modal,Notice,SectionTitle} from './ui';
-import {addLiveBookmark,deleteLiveBookmark,exportLiveClip,formatBytes,formatClock,listLiveBookmarks,listLiveChapters,loadLiveBookmarkThumb,updateLiveBookmark,type LiveBookmark,type LiveChapter} from '../services/LiveCatalog';
+import {addLiveBookmark,deleteLiveBookmark,exportLiveClip,exportLiveReel,formatBytes,formatClock,listLiveBookmarks,listLiveChapters,loadLiveBookmarkThumb,updateLiveBookmark,type LiveBookmark,type LiveChapter} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 const parseClock=(raw:string)=>{
@@ -28,6 +28,11 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt,onP
  const [clipTarget,setClipTarget]=useState<{start:string;end:string;label:string}|null>(null);
  const [clipBusy,setClipBusy]=useState(false);
  const [clipMsg,setClipMsg]=useState('');
+ const [reelOpen,setReelOpen]=useState(false);
+ const [reelSelected,setReelSelected]=useState<number[]>([]);
+ const [reelDefaultSpan,setReelDefaultSpan]=useState(20);
+ const [reelBusy,setReelBusy]=useState(false);
+ const [reelMsg,setReelMsg]=useState('');
 
  useEffect(()=>{
   const mediaId=media.nativeData?.mediaId;
@@ -66,6 +71,7 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt,onP
 
  return <section className="detail-bookmarks-section">
   <SectionTitle title={`精彩片段 / 章节书签${bookmarks.length?` (${bookmarks.length})`:''}`}>
+   {bookmarks.length>=2&&media.fileState!=='missing'&&!hidden&&<Button className="detail-fill-clock-btn" onClick={()=>{setReelSelected(bookmarks.map(b=>b.id));setReelMsg('');setReelOpen(true);}}><Scissors size={13}/>无损合集导出</Button>}
    {onPlayReel&&bookmarks.length>0&&media.fileState!=='missing'&&<Button className="detail-fill-clock-btn" onClick={()=>onPlayReel(bookmarks.map(b=>({media,position:b.position,endPosition:b.end_position,label:b.label,tag:b.tag})))}><Play size={13} fill="currentColor"/>串烧连播 ({bookmarks.length})</Button>}
    {media.nativeData?.progressSeconds&&media.nativeData.progressSeconds>0?<Button className="detail-fill-clock-btn" onClick={()=>setBmTime(formatClock(media.nativeData!.progressSeconds))}>填入当前进度 ({formatClock(media.nativeData.progressSeconds)})</Button>:null}
   </SectionTitle>
@@ -171,6 +177,56 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt,onP
       }catch(err){setClipMsg(err instanceof Error?err.message:'无损导出失败');}
       finally{setClipBusy(false);}
      }}><Scissors size={14}/>{clipBusy?'无损导出中…':'选择保存位置并导出'}</Button>
+    </div>
+   </div>
+  </Modal>}
+  {reelOpen&&<Modal title="多书签无损合集导出（原画流拷贝）" onClose={()=>{if(!reelBusy)setReelOpen(false);}}>
+   <div className="stack">
+    <Notice>勾选 2 个以上名场面书签，全程采用 FFmpeg <code>-c copy</code> 无损切片与拼接，零重编码、原画质直出、绝不改动原文件。</Notice>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}>
+     <span className="muted-inline">已选 {reelSelected.length} / {bookmarks.length} 段</span>
+     <label style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12.5}}>无终点书签默认截取
+      <input type="number" min={5} max={300} value={reelDefaultSpan} disabled={reelBusy} onChange={e=>setReelDefaultSpan(Math.max(5,Math.min(300,Number(e.target.value)||20)))} style={{width:64,padding:'4px 8px'}}/> 秒
+     </label>
+    </div>
+    <div style={{display:'flex',flexDirection:'column',gap:8,maxHeight:300,overflowY:'auto'}}>
+     {bookmarks.map(bm=>{
+      const checked=reelSelected.includes(bm.id);
+      const dur=media.nativeData?.durationSeconds??0;
+      const endSec=bm.end_position&&bm.end_position>bm.position?bm.end_position:(dur>0?Math.min(dur,bm.position+reelDefaultSpan):bm.position+reelDefaultSpan);
+      const thumb=bmThumbs[bm.id];
+      return <label key={bm.id} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 10px',borderRadius:10,background:'var(--surface-2,rgba(255,255,255,0.04))',cursor:'pointer'}}>
+       <input type="checkbox" checked={checked} disabled={reelBusy} onChange={()=>{setReelSelected(prev=>checked?prev.filter(x=>x!==bm.id):[...prev,bm.id]);}}/>
+       {thumb?<img src={thumb} alt="" style={{width:64,height:36,objectFit:'cover',borderRadius:6,flexShrink:0}}/>:<div style={{width:64,height:36,borderRadius:6,background:'rgba(128,128,128,0.18)',display:'grid',placeItems:'center',flexShrink:0}}><Film size={14}/></div>}
+       <div style={{minWidth:0,flex:1}}>
+        <div style={{fontSize:13,fontWeight:600,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{bm.label||`时间点 ${formatClock(bm.position)}`}</div>
+        <div className="muted-inline" style={{fontSize:12}}>{formatClock(bm.position)} → {formatClock(endSec)}（约 {Math.max(1,Math.round(endSec-bm.position))} 秒）</div>
+       </div>
+      </label>;
+     })}
+    </div>
+    {reelMsg&&<p className="tab-context">{reelMsg}</p>}
+    <div className="dialog-actions">
+     <Button type="button" disabled={reelBusy} onClick={()=>setReelOpen(false)}>取消</Button>
+     <Button type="button" className="primary" disabled={reelBusy||reelSelected.length<2} onClick={async()=>{
+      const mediaId=media.nativeData?.mediaId;
+      if(!mediaId)return;
+      const dur=media.nativeData?.durationSeconds??0;
+      const chosen=bookmarks.filter(b=>reelSelected.includes(b.id)).sort((a,b)=>a.position-b.position).map(b=>{
+       const end=b.end_position&&b.end_position>b.position?b.end_position:(dur>0?Math.min(dur,b.position+reelDefaultSpan):b.position+reelDefaultSpan);
+       return {start:b.position,end};
+      }).filter(s=>s.end>s.start+0.5);
+      if(chosen.length<2){setReelMsg('有效片段不足 2 段，请调整勾选或默认截取时长');return;}
+      setReelBusy(true);setReelMsg('');
+      try{
+       const stem=(media.filename||media.title||`reel_${mediaId}`).replace(/\.[^.]+$/,'').slice(0,80);
+       const ext=(media.technical.container||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+       const res=await exportLiveReel(mediaId,chosen,stem,ext);
+       if(res.cancelled){setReelBusy(false);return;}
+       setReelMsg(`无损合集导出完成（${chosen.length} 段 · ${formatBytes(Number(res.bytes??0))||'已保存'}）：${String(res.path??'')}`);
+      }catch(err){setReelMsg(err instanceof Error?err.message:'无损合集导出失败');}
+      finally{setReelBusy(false);}
+     }}><Scissors size={14}/>{reelBusy?'无损拼接导出中…':`拼接导出 (${reelSelected.length} 段)`}</Button>
     </div>
    </div>
   </Modal>}

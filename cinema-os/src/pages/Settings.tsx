@@ -3,7 +3,8 @@ import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,Re
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import {usePreference} from '../hooks/usePreference';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
-import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
+import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,pullLiveWebDav,pushLiveWebDav,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,sendLiveWebhook,testLiveWebDav,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
+import {generateQrMatrix,qrMatrixToSvgPath} from '../lib/qrcode';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
 import {THEMES} from '../theme';
@@ -103,6 +104,16 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [preferredAudioLang,setPreferredAudioLang]=usePreference<'auto'|'ja'|'zh'|'en'>('audio-preferred-lang','auto');
  const [companion,setCompanion]=useState<LiveCompanionStatus>({running:false,port:null,pin:'',urls:[]});
  const [companionBusy,setCompanionBusy]=useState(false);
+ const [companionUrlIdx,setCompanionUrlIdx]=useState(0);
+ const [davUrl,setDavUrl]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-url')||'';}catch{return '';}});
+ const [davUser,setDavUser]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-user')||'';}catch{return '';}});
+ const [davPass,setDavPass]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-pass')||'';}catch{return '';}});
+ const [davBusy,setDavBusy]=useState(false);
+ const [davStatus,setDavStatus]=useState('');
+ const [whEnabled,setWhEnabled]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webhook-enabled')==='1';}catch{return false;}});
+ const [whProvider,setWhProvider]=useState<'bark'|'feishu'|'wecom'|'generic'>(()=>{try{const v=localStorage.getItem('cinema-os-v2:webhook-provider');return v==='feishu'||v==='wecom'||v==='generic'?v:'bark';}catch{return 'bark';}});
+ const [whUrl,setWhUrl]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webhook-url')||'';}catch{return '';}});
+ const [whBusy,setWhBusy]=useState(false);
 
  useEffect(()=>{
   const valid=liveMode?(liveIds as readonly string[]):previewGroups;
@@ -309,14 +320,30 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
         </div>
         <div className="setting-row">
          <div>
-          <h3>手机直连地址</h3>
-          <p>{companion.urls.length?companion.urls[0]:`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`}</p>
+          <h3>手机扫码直连（免输 IP 与配对码）</h3>
+          <p>{(companion.urls[companionUrlIdx]||companion.urls[0])||`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`}</p>
+          <p style={{marginTop:4,opacity:0.75}}>同一 Wi-Fi 下用手机相机或浏览器扫码，自动登录随身影院（支持手机原画+字幕直看、跨端进度同步与客厅大屏无线遥控）</p>
          </div>
-         <div className="actions">
-          <Button onClick={()=>{
-           const target=companion.urls[0]||`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`;
-           void navigator.clipboard?.writeText(target).then(()=>notify('已复制手机直连地址（含配对码，打开即自动登录）。')).catch(()=>notify('无法写入剪贴板'));
-          }}>复制直连地址</Button>
+         <div className="actions" style={{alignItems:'center',gap:14,flexWrap:'wrap'}}>
+          {(()=>{
+           const target=(companion.urls[companionUrlIdx]||companion.urls[0])||`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`;
+           const matrix=generateQrMatrix(target);
+           return matrix?<div style={{background:'#ffffff',padding:8,borderRadius:12,display:'inline-flex',boxShadow:'0 4px 16px rgba(0,0,0,0.2)'}} title="手机扫码直连 AVHub 随身影院">
+            <svg width={124} height={124} viewBox={`0 0 ${matrix.length} ${matrix.length}`} shapeRendering="crispEdges" aria-label="局域网伴侣扫码直连二维码">
+             <rect width={matrix.length} height={matrix.length} fill="#ffffff"/>
+             <path d={qrMatrixToSvgPath(matrix)} fill="#111827"/>
+            </svg>
+           </div>:null;
+          })()}
+          <div style={{display:'flex',flexDirection:'column',gap:8}}>
+           {companion.urls.length>1&&<select aria-label="选择局域网网卡地址" value={Math.min(companionUrlIdx,companion.urls.length-1)} onChange={e=>setCompanionUrlIdx(Number(e.target.value))}>
+            {companion.urls.map((u,idx)=><option key={u} value={idx}>网卡 {idx+1}: {u.replace(/^http:\/\//,'').replace(/\/\?.*$/,'')}</option>)}
+           </select>}
+           <Button onClick={()=>{
+            const target=(companion.urls[companionUrlIdx]||companion.urls[0])||`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`;
+            void navigator.clipboard?.writeText(target).then(()=>notify('已复制手机直连地址（含配对码，打开即自动登录）。')).catch(()=>notify('无法写入剪贴板'));
+           }}>复制直连地址</Button>
+          </div>
          </div>
         </div>
        </>}
@@ -415,7 +442,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
            const entries:Record<string,string>={};
            for(let i=0;i<localStorage.length;i++){
             const k=localStorage.key(i);
-            if(k&&k.startsWith('cinema-os-v2:')){
+            if(k&&k.startsWith('cinema-os-v2:')&&k!=='cinema-os-v2:webdav-pass'&&k!=='cinema-os-v2:webhook-url'){
              let v=localStorage.getItem(k);
              if(v===null)continue;
              if(k==='cinema-os-v2:ai-sub-translate'){
@@ -463,6 +490,87 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
           };
           reader.readAsText(file,'utf-8');
          }}/></label>
+        </div>
+       </div>
+      </div>
+     </div>}
+     {liveMode&&<div className="settings-group">
+      <h2 className="settings-group-title">WebDAV 多设备云同步（跨电脑同步观影记忆）</h2>
+      <div className="settings-card">
+       <div className="setting-row">
+        <div>
+         <h3>同步服务器配置（坚果云 / 群晖 NAS / Alist / Nextcloud）</h3>
+         <p>仅同步观看进度、收藏、评分、观影笔记、精彩书签、片单与想看清单（不上传大视频文件），按时间戳智能增量合并。</p>
+        </div>
+       </div>
+       <div className="setting-row" style={{flexDirection:'column',alignItems:'stretch',gap:10}}>
+        <div style={{display:'grid',gridTemplateColumns:'2fr 1fr 1fr',gap:8}}>
+         <input aria-label="WebDAV 地址" placeholder="WebDAV 目录地址，如 https://dav.jianguoyun.com/dav/AVHub" value={davUrl} onChange={e=>{setDavUrl(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-url',e.target.value);}catch{}}}/>
+         <input aria-label="WebDAV 用户名" placeholder="用户名 / 邮箱" value={davUser} onChange={e=>{setDavUser(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-user',e.target.value);}catch{}}}/>
+         <input aria-label="WebDAV 应用密码" type="password" placeholder="应用专用密码" value={davPass} onChange={e=>{setDavPass(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-pass',e.target.value);}catch{}}}/>
+        </div>
+        <div className="actions" style={{flexWrap:'wrap'}}>
+         <Button disabled={davBusy||!davUrl.trim()} onClick={async()=>{
+          setDavBusy(true);setDavStatus('');
+          try{
+           const res=await testLiveWebDav(davUrl.trim(),davUser.trim(),davPass);
+           setDavStatus(`连接正常（HTTP ${String(res.status??200)}），目标文件：${String(res.target||'')}`);
+           notify('WebDAV 连通性测试通过。');
+          }catch(err){const msg=err instanceof Error?err.message:'WebDAV 连接失败';setDavStatus(msg);notify(msg);}
+          finally{setDavBusy(false);}
+         }}>测试连通</Button>
+         <Button className="primary" disabled={davBusy||!davUrl.trim()} onClick={async()=>{
+          setDavBusy(true);setDavStatus('');
+          try{
+           const res=await pushLiveWebDav(davUrl.trim(),davUser.trim(),davPass,true);
+           const c=(res.counts&&typeof res.counts==='object'?res.counts:{}) as Record<string,number>;
+           const msg=`双向合并并上传成功（${formatBytes(Number(res.bytes??0))||'已写入'} · 影片状态 ${c.media??0} · 书签 ${c.bookmarks??0} · 片单 ${c.playlists??0} · 想看 ${c.wishlist??0}）`;
+           setDavStatus(msg);notify(msg);
+          }catch(err){const msg=err instanceof Error?err.message:'WebDAV 上传同步失败';setDavStatus(msg);notify(msg);}
+          finally{setDavBusy(false);}
+         }}><Upload size={14}/>{davBusy?'同步中…':'双向合并并上传'}</Button>
+         <Button disabled={davBusy||!davUrl.trim()} onClick={async()=>{
+          setDavBusy(true);setDavStatus('');
+          try{
+           const res=await pullLiveWebDav(davUrl.trim(),davUser.trim(),davPass);
+           const s=(res.stats&&typeof res.stats==='object'?res.stats:{}) as Record<string,number>;
+           const msg=`已从云端拉取合并：更新影片 ${s.media_updated??0} 部 · 新增书签 ${s.bookmarks_added??0} 条 · 合并片单 ${s.playlists_merged??0} 个 · 想看 ${s.wishlist_merged??0} 条`;
+           setDavStatus(msg);notify(msg);
+          }catch(err){const msg=err instanceof Error?err.message:'WebDAV 拉取合并失败';setDavStatus(msg);notify(msg);}
+          finally{setDavBusy(false);}
+         }}><Download size={14}/>仅从云端拉取合并</Button>
+        </div>
+        {davStatus&&<p style={{fontSize:12.5,opacity:0.85,margin:0}}>{davStatus}</p>}
+       </div>
+      </div>
+     </div>}
+     {liveMode&&<div className="settings-group">
+      <h2 className="settings-group-title">任务完成 Webhook 手机推送</h2>
+      <div className="settings-card">
+       <div className="setting-row">
+        <div>
+         <h3>自动推送 AI 字幕队列与扫描完成提醒</h3>
+         <p>支持 Bark、飞书机器人、企业微信机器人与自定义 JSON Webhook，人离开电脑也能第一时间收到任务完成或异常通知。</p>
+        </div>
+        <Button className={whEnabled?'primary':undefined} aria-pressed={whEnabled} onClick={()=>{const next=!whEnabled;setWhEnabled(next);try{localStorage.setItem('cinema-os-v2:webhook-enabled',next?'1':'0');}catch{}}}>{whEnabled?'已开启':'已关闭'}</Button>
+       </div>
+       <div className="setting-row" style={{flexDirection:'column',alignItems:'stretch',gap:10}}>
+        <div style={{display:'grid',gridTemplateColumns:'160px 1fr auto',gap:8}}>
+         <select aria-label="推送通道类型" value={whProvider} onChange={e=>{const v=e.target.value as 'bark'|'feishu'|'wecom'|'generic';setWhProvider(v);try{localStorage.setItem('cinema-os-v2:webhook-provider',v);}catch{}}}>
+          <option value="bark">Bark (iOS)</option>
+          <option value="feishu">飞书机器人</option>
+          <option value="wecom">企业微信机器人</option>
+          <option value="generic">自定义 JSON</option>
+         </select>
+         <input aria-label="Webhook 地址" placeholder={whProvider==='bark'?'如 https://api.day.app/你的Key':'填写机器人 Webhook URL'} value={whUrl} onChange={e=>{setWhUrl(e.target.value);try{localStorage.setItem('cinema-os-v2:webhook-url',e.target.value);}catch{}}}/>
+         <Button className="primary" disabled={whBusy||!whUrl.trim()} onClick={async()=>{
+          setWhBusy(true);
+          try{
+           await sendLiveWebhook(whProvider,whUrl.trim(),'AVHub 测试推送','Webhook 手机推送配置成功！后续 AI 字幕队列完成时将自动通知你。','test');
+           notify('测试推送已发送，请检查手机通知。');
+          }catch(err){notify(err instanceof Error?err.message:'测试推送失败');}
+          finally{setWhBusy(false);}
+         }}>{whBusy?'发送中…':'发送测试'}</Button>
         </div>
        </div>
       </div>

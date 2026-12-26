@@ -373,6 +373,16 @@ export function AiSubtitleStudioModal({
      </div>
 
      {showLlamaConfig&&<div className="ai-sub-llama-box">
+      <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:8}}>
+       {([
+        ['本地 llama.cpp','http://127.0.0.1:8080/v1',''],
+        ['DeepSeek','https://api.deepseek.com/v1','deepseek-chat'],
+        ['OpenAI','https://api.openai.com/v1','gpt-4o-mini'],
+        ['Gemini','https://generativelanguage.googleapis.com/v1beta/openai','gemini-2.5-flash'],
+        ['硅基流动','https://api.siliconflow.cn/v1','Qwen/Qwen2.5-72B-Instruct'],
+        ['OpenRouter','https://openrouter.ai/api/v1','google/gemini-2.5-flash'],
+       ] as const).map(([label,baseUrl,modelName])=><button key={label} type="button" className={`ai-sub-mini-pill ${transPrefs.llamaUrl.trim()===baseUrl?'is-active':''}`} onClick={()=>onUpdateTransPrefs({llamaUrl:baseUrl,llamaModel:modelName})}>{label}</button>)}
+      </div>
       <div className="ai-sub-grid-2">
        <label className="ai-sub-field">
         <span>llama.cpp / OpenAI API 地址</span>
