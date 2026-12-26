@@ -8,7 +8,7 @@ declare global {
    fileOp?:(input:unknown)=>Promise<unknown>;
    chooseFolder?:(kind?:'media'|'screenshots'|'whisper')=>Promise<unknown>;
    mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
-   appCommand?:(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder')=>Promise<unknown>;
+   appCommand?:(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'|'toggle-fullscreen'|'exit-fullscreen')=>Promise<unknown>;
    dataLocation?:()=>Promise<unknown>;
  setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
@@ -864,7 +864,7 @@ export async function runLiveCompanion(action:'status'|'start'|'stop'|'rotate-pi
   urls:Array.isArray(o.urls)?o.urls.filter((u):u is string=>typeof u==='string'):[],
  };
 }
-export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'){
+export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'|'toggle-fullscreen'|'exit-fullscreen'){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.appCommand)throw new Error('应用操作桥接尚未就绪');
  return object(await bridge.appCommand(command));

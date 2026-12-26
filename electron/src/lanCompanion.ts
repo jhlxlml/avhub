@@ -1,6 +1,9 @@
 import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
+import {createReadStream} from 'node:fs';
+import {stat} from 'node:fs/promises';
 import {createServer,type IncomingMessage,type Server,type ServerResponse} from 'node:http';
 import os from 'node:os';
+import path from 'node:path';
 
 export type CompanionPlaybackBridge=(action:string,input?:unknown)=>Promise<unknown>;
 
@@ -77,44 +80,57 @@ function parseCookies(header:string|undefined):Record<string,string>{
 }
 
 function mobileHtml(authed:boolean):string{
- return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1215"><title>AVHub 局域网伴侣</title><style>
-:root{--bg:#0f1215;--surface:#181d22;--raised:#212830;--text:#f1f5f9;--muted:#94a3b8;--accent:#a3e635;--accent-ink:#111a06;--danger:#f87171}
+ return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1215"><title>AVHub 随身影院</title><style>
+:root{--bg:#0b0e12;--surface:#151a21;--raised:#1f2731;--text:#f1f5f9;--muted:#94a3b8;--accent:#a3e635;--accent-ink:#111a06;--danger:#f87171}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;flex-direction:column}
-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:rgba(15,18,21,.84);backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.06)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;flex-direction:column;padding-bottom:68px}
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(11,14,18,.86);backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.06)}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.03em;font-size:15px}
 .brand b{color:var(--accent)}
-.tabs{display:flex;gap:6px;background:var(--surface);padding:4px;border-radius:12px}
-.tabs button{border:0;background:transparent;color:var(--muted);padding:7px 14px;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer}
-.tabs button.active{background:var(--raised);color:var(--text)}
-main{flex:1;padding:16px;max-width:680px;width:100%;margin:0 auto}
-.card{background:var(--surface);border-radius:18px;padding:18px;margin-bottom:14px}
+.nav-bar{position:fixed;bottom:0;left:0;right:0;z-index:25;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(15,19,25,.94);backdrop-filter:blur(18px);border-top:1px solid rgba(255,255,255,.07);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.nav-bar button{border:0;background:transparent;color:var(--muted);padding:7px 4px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav-bar button.active{color:var(--accent);background:rgba(163,230,53,.1)}
+main{flex:1;padding:14px 16px;max-width:780px;width:100%;margin:0 auto}
+.card{background:var(--surface);border-radius:18px;padding:16px;margin-bottom:14px}
 .now-title{font-size:17px;font-weight:700;line-height:1.35;margin:0 0 8px;word-break:break-word}
 .now-sub{font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:12px}
 input[type=range]{width:100%;accent-color:var(--accent);height:6px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
-.btn{border:0;border-radius:14px;background:var(--raised);color:var(--text);padding:14px 10px;font-size:13.5px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .1s,opacity .15s}
+.btn{border:0;border-radius:14px;background:var(--raised);color:var(--text);padding:13px 10px;font-size:13px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .1s,opacity .15s}
 .btn:active{transform:scale(.96);opacity:.85}
 .btn.primary{background:var(--accent);color:var(--accent-ink)}
 .btn.danger{background:rgba(248,113,113,.16);color:var(--danger)}
 .btn.wide{grid-column:span 3;flex-direction:row;gap:8px}
-.btn small{font-size:11px;opacity:.75;font-weight:500}
-.search-row{display:flex;gap:8px;margin-bottom:12px}
+.search-row{display:flex;gap:8px;margin-bottom:10px}
 .search-row input{flex:1;background:var(--surface);border:0;border-radius:12px;padding:11px 14px;color:var(--text);font-size:14px;outline:none}
-.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:6px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:6px;scrollbar-width:none}
 .chip{border:0;border-radius:999px;background:var(--surface);color:var(--muted);padding:7px 14px;font-size:12.5px;white-space:nowrap;cursor:pointer}
 .chip.active{background:var(--accent);color:var(--accent-ink);font-weight:600}
-.poster-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-.media-card{background:var(--surface);border-radius:14px;overflow:hidden;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer;display:flex;flex-direction:column}
+.poster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:12px}
+.media-card{background:var(--surface);border-radius:14px;overflow:hidden;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer;display:flex;flex-direction:column;position:relative}
 .media-card img{width:100%;aspect-ratio:16/10;object-fit:cover;background:#111519;display:block}
+.media-badge{position:absolute;top:7px;right:7px;background:rgba(0,0,0,.68);color:#fff;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;backdrop-filter:blur(4px)}
 .media-meta{padding:10px}
 .media-title{font-size:13px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .media-sub{font-size:11px;color:var(--muted);margin-top:4px}
+.actor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px}
+.actor-card{background:var(--surface);border:0;border-radius:14px;padding:10px 8px;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;text-align:center}
+.actor-card img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#1d242e}
+.actor-card strong{font-size:12.5px;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actor-card small{font-size:11px;color:var(--muted)}
+.pl-row{display:flex;align-items:center;justify-content:space-between;background:var(--surface);border:0;border-radius:14px;padding:14px 16px;color:var(--text);width:100%;margin-bottom:10px;cursor:pointer;text-align:left}
+.sheet-backdrop{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.72);backdrop-filter:blur(8px);display:none;align-items:flex-end;justify-content:center}
+.sheet-backdrop.open{display:flex}
+.sheet{background:var(--surface);width:100%;max-width:680px;max-height:90dvh;overflow-y:auto;border-radius:22px 22px 0 0;padding:18px 18px 28px}
+.sheet img.hero{width:100%;max-height:240px;object-fit:cover;border-radius:14px;background:#0e1217;margin-bottom:12px}
+.sheet video{width:100%;max-height:52dvh;border-radius:12px;background:#000;margin-bottom:12px;display:none}
+.sheet-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.sheet-text{font-size:13.5px;line-height:1.65;color:#cbd5e1;white-space:pre-wrap;margin:10px 0 0}
 .pin-box{max-width:340px;margin:14vh auto;text-align:center}
 .pin-box input{width:100%;text-align:center;letter-spacing:.35em;font-size:24px;font-weight:700;padding:14px;border-radius:14px;border:0;background:var(--raised);color:var(--text);margin:16px 0}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(24,29,34,.95);color:var(--accent);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.45);display:none;z-index:50}
+.toast{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);background:rgba(24,29,34,.96);color:var(--accent);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.45);display:none;z-index:60}
 </style></head><body>
-${authed?`<header><div class="brand">AV<b>HUB</b> 伴侣</div><div class="tabs"><button id="tab-remote" class="active" onclick="setTab('remote')">无线遥控</button><button id="tab-lib" onclick="setTab('lib')">逛片推播</button></div></header>
+${authed?`<header><div class="brand">AV<b>HUB</b> 随身影院</div><span id="hdr-status" style="font-size:12px;color:var(--muted)">局域网直连</span></header>
 <main>
 <section id="view-remote">
  <div class="card">
@@ -140,7 +156,7 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 伴侣</div><div class="tabs">
  </div>
 </section>
 <section id="view-lib" style="display:none">
- <div class="search-row"><input id="q" placeholder="搜索片名、番号或笔记…" onkeydown="if(event.key==='Enter')loadLib()"></div>
+ <div class="search-row"><input id="q" placeholder="搜索片名、番号、演员或笔记…" onkeydown="if(event.key==='Enter'){page=1;loadLib(false)}"></div>
  <div class="chips" id="chips">
   <button class="chip active" onclick="pickFilter('all',this)">全部</button>
   <button class="chip" onclick="pickFilter('4k',this)">4K</button>
@@ -148,25 +164,72 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 伴侣</div><div class="tabs">
   <button class="chip" onclick="pickFilter('unwatched',this)">未看</button>
   <button class="chip" onclick="pickFilter('history',this)">最近播放</button>
  </div>
+ <div id="actor-filter-bar" style="display:none;margin-bottom:10px;align-items:center;justify-content:space-between" class="card"><span id="actor-filter-name"></span><button class="chip active" onclick="clearActorFilter()">清除筛选</button></div>
  <div class="poster-grid" id="grid"></div>
+ <button id="btn-more" class="btn wide" style="width:100%;margin-top:14px;display:none" onclick="page++;loadLib(true)">加载更多作品</button>
+</section>
+<section id="view-actors" style="display:none">
+ <div class="search-row"><input id="aq" placeholder="搜索演员姓名或别名…" onkeydown="if(event.key==='Enter')loadActors()"></div>
+ <div class="actor-grid" id="actor-grid"></div>
+</section>
+<section id="view-playlists" style="display:none">
+ <div id="pl-list"></div>
+ <div id="pl-detail" style="display:none">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><button class="chip" onclick="closePlaylist()">← 返回片单</button><strong id="pl-title"></strong></div>
+  <div class="poster-grid" id="pl-grid"></div>
+ </div>
 </section>
 </main>
+<nav class="nav-bar">
+ <button id="tab-remote" class="active" onclick="setTab('remote')"><span>🎛</span><span>遥控</span></button>
+ <button id="tab-lib" onclick="setTab('lib')"><span>🎬</span><span>片库</span></button>
+ <button id="tab-actors" onclick="setTab('actors')"><span>👤</span><span>演员</span></button>
+ <button id="tab-playlists" onclick="setTab('playlists')"><span>📑</span><span>片单</span></button>
+</nav>
+<div class="sheet-backdrop" id="sheet" onclick="if(event.target===this)closeSheet()">
+ <div class="sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><strong id="sh-res" style="color:var(--accent);font-size:12.5px"></strong><button class="chip" onclick="closeSheet()">关闭</button></div>
+  <img id="sh-img" class="hero" alt="">
+  <video id="sh-video" controls playsinline preload="metadata"></video>
+  <h3 id="sh-title" style="margin:0 0 6px;font-size:16px;line-height:1.35"></h3>
+  <div id="sh-meta" style="font-size:12px;color:var(--muted)"></div>
+  <div class="sheet-actions">
+   <button class="btn primary" onclick="castPlay(curDetailId)">📺 推播到电脑 MPV</button>
+   <button class="btn" onclick="playMobile(curDetailId)">📱 本机原画播放</button>
+  </div>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+   <button class="btn" id="sh-fav" style="flex:1;flex-direction:row" onclick="toggleFav(curDetailId)">♡ 收藏</button>
+  </div>
+  <p id="sh-overview" class="sheet-text"></p>
+  <p id="sh-note" class="sheet-text" style="color:var(--accent)"></p>
+ </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
-let filter='all',lastDur=0,seeking=false;
+let filter='all',actorFilter='',page=1,lastDur=0,seeking=false,curDetailId=0,libItems=[];
 const $=id=>document.getElementById(id);
 function fmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return h?h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0'):String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');}
-function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',1800);}
-function setTab(t){$('view-remote').style.display=t==='remote'?'':'none';$('view-lib').style.display=t==='lib'?'':'none';$('tab-remote').className=t==='remote'?'active':'';$('tab-lib').className=t==='lib'?'active':'';if(t==='lib')loadLib();}
-async function poll(){try{const r=await fetch('/companion/api/status');if(r.status===401){location.reload();return;}const d=await r.json();if(d.active){$('now-title').textContent=d.title||'播放中';lastDur=d.duration||0;$('now-clock').textContent=fmt(d.timePos)+' / '+fmt(lastDur);$('now-vol').textContent=(d.muted?'已静音':'音量 '+Math.round(d.volume??100)+'%');$('btn-play').textContent=d.paused?'▶ 继续播放':'⏸ 暂停';if(!seeking&&lastDur>0){$('scrubber').max=Math.floor(lastDur);$('scrubber').value=Math.floor(d.timePos||0);}}else{$('now-title').textContent='当前未播放影片（可切到「逛片推播」选片）';$('now-clock').textContent='00:00 / 00:00';$('now-vol').textContent='';}}catch{}}
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',2000);}
+function setTab(t){['remote','lib','actors','playlists'].forEach(k=>{$('view-'+k).style.display=k===t?'':'none';$('tab-'+k).className=k===t?'active':'';});if(t==='lib'&&!libItems.length)loadLib(false);if(t==='actors')loadActors();if(t==='playlists')loadPlaylists();}
+async function poll(){try{const r=await fetch('/companion/api/status');if(r.status===401){location.reload();return;}const d=await r.json();if(d.active){$('now-title').textContent=d.title||'播放中';$('hdr-status').textContent=d.paused?'电脑已暂停':'电脑播放中';lastDur=d.duration||0;$('now-clock').textContent=fmt(d.timePos)+' / '+fmt(lastDur);$('now-vol').textContent=(d.muted?'已静音':'音量 '+Math.round(d.volume??100)+'%');$('btn-play').textContent=d.paused?'▶ 继续播放':'⏸ 暂停';if(!seeking&&lastDur>0){$('scrubber').max=Math.floor(lastDur);$('scrubber').value=Math.floor(d.timePos||0);}}else{$('now-title').textContent='当前未播放影片（可切到「片库」选片）';$('hdr-status').textContent='待机中';$('now-clock').textContent='00:00 / 00:00';$('now-vol').textContent='';}}catch{}}
 async function cmd(action,value){try{const r=await fetch('/companion/api/remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});const d=await r.json();if(!r.ok)toast(d.error||'操作失败');else{toast(d.message||'已发送指令');poll();}}catch{toast('连接电脑失败');}}
 function seekTo(v){cmd('seek',v);}
-function pickFilter(f,el){filter=f;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));el.classList.add('active');loadLib();}
-async function loadLib(){const q=$('q').value.trim();const p=new URLSearchParams({filter,q});const r=await fetch('/companion/api/media?'+p.toString());if(!r.ok)return;const d=await r.json();const g=$('grid');g.innerHTML=(d.items||[]).map(it=>'<button class="media-card" onclick="castPlay('+it.id+')"><img loading="lazy" src="/companion/api/thumb/'+it.id+'" onerror="this.style.opacity=0"><div class="media-meta"><div class="media-title"></div><div class="media-sub"></div></div></button>').join('');Array.from(g.children).forEach((el,i)=>{const it=d.items[i];el.querySelector('.media-title').textContent=it.title;el.querySelector('.media-sub').textContent=[it.res,it.duration?Math.round(it.duration/60)+' 分钟':''].filter(Boolean).join(' · ');});}
-async function castPlay(mediaId){const r=await fetch('/companion/api/cast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mediaId})});const d=await r.json();if(r.ok){toast('已推送到电脑 MPV 播放');setTab('remote');setTimeout(poll,600);}else toast(d.error||'推送播放失败');}
+function pickFilter(f,el){filter=f;page=1;document.querySelectorAll('#chips .chip').forEach(c=>c.classList.remove('active'));el.classList.add('active');loadLib(false);}
+function clearActorFilter(){actorFilter='';$('actor-filter-bar').style.display='none';page=1;loadLib(false);}
+function renderCards(container,items,append){if(!append)container.innerHTML='';items.forEach(it=>{const b=document.createElement('button');b.className='media-card';b.onclick=()=>openDetail(it.id);b.innerHTML='<img loading="lazy" src="/companion/api/thumb/'+it.id+'" onerror="this.style.opacity=0">'+(it.res?'<span class="media-badge">'+it.res+'</span>':'')+'<div class="media-meta"><div class="media-title"></div><div class="media-sub"></div></div>';b.querySelector('.media-title').textContent=it.title;b.querySelector('.media-sub').textContent=[it.duration?Math.round(it.duration/60)+' 分钟':'',it.favorite?'♥':'',it.watched?'已看':''].filter(Boolean).join(' · ');container.appendChild(b);});}
+async function loadLib(append){const q=$('q').value.trim();const p=new URLSearchParams({filter,q,page:String(page)});if(actorFilter)p.set('actor',actorFilter);const r=await fetch('/companion/api/media?'+p.toString());if(!r.ok)return;const d=await r.json();const items=d.items||[];libItems=append?libItems.concat(items):items;renderCards($('grid'),items,append);$('btn-more').style.display=(d.hasMore?'':'none');}
+async function loadActors(){const q=$('aq').value.trim();const r=await fetch('/companion/api/actors?q='+encodeURIComponent(q));if(!r.ok)return;const d=await r.json();const g=$('actor-grid');g.innerHTML='';(d.items||[]).forEach(a=>{const b=document.createElement('button');b.className='actor-card';b.onclick=()=>{actorFilter=a.name;$('actor-filter-name').textContent='当前演员：'+a.name;$('actor-filter-bar').style.display='flex';page=1;setTab('lib');loadLib(false);};b.innerHTML='<img loading="lazy" src="/companion/api/actor-portrait/'+a.id+'" onerror="this.style.visibility=\'hidden\'"><strong></strong><small></small>';b.querySelector('strong').textContent=a.name;b.querySelector('small').textContent=(a.count||0)+' 部';g.appendChild(b);});}
+async function loadPlaylists(){$('pl-detail').style.display='none';$('pl-list').style.display='';const r=await fetch('/companion/api/playlists');if(!r.ok)return;const d=await r.json();const el=$('pl-list');el.innerHTML='';(d.items||[]).forEach(pl=>{const b=document.createElement('button');b.className='pl-row';b.onclick=()=>openPlaylist(pl.id,pl.name);b.innerHTML='<strong></strong><span style="color:var(--muted);font-size:12.5px"></span>';b.querySelector('strong').textContent=pl.name;b.querySelector('span').textContent=(pl.count||0)+' 部 ›';el.appendChild(b);});}
+async function openPlaylist(id,name){const r=await fetch('/companion/api/playlists/'+id);if(!r.ok)return;const d=await r.json();$('pl-list').style.display='none';$('pl-detail').style.display='';$('pl-title').textContent=name;renderCards($('pl-grid'),d.items||[],false);}
+function closePlaylist(){$('pl-detail').style.display='none';$('pl-list').style.display='';}
+async function openDetail(id){curDetailId=id;const v=$('sh-video');v.pause();v.removeAttribute('src');v.style.display='none';$('sh-img').style.display='';$('sh-img').src='/companion/api/thumb/'+id;$('sh-title').textContent='加载中…';$('sh-meta').textContent='';$('sh-overview').textContent='';$('sh-note').textContent='';$('sheet').classList.add('open');const r=await fetch('/companion/api/media/'+id);if(!r.ok)return;const d=await r.json();$('sh-title').textContent=d.title;$('sh-res').textContent=[d.res,d.ext,d.duration?Math.round(d.duration/60)+' 分钟':''].filter(Boolean).join(' · ');$('sh-meta').textContent=(d.actors||[]).slice(0,4).join(' / ');$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';$('sh-overview').textContent=d.overview||'';$('sh-note').textContent=d.user_note?('📝 观影笔记：'+d.user_note):'';}
+function closeSheet(){const v=$('sh-video');v.pause();v.removeAttribute('src');$('sheet').classList.remove('open');}
+function playMobile(id){const v=$('sh-video');$('sh-img').style.display='none';v.style.display='block';v.src='/companion/api/stream/'+id;v.play().catch(()=>{});toast('正在本机原画直连播放（若浏览器不支持编码请改用推播到电脑）');}
+async function toggleFav(id){const r=await fetch('/companion/api/media/'+id+'/favorite',{method:'POST'});if(!r.ok)return;const d=await r.json();$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';toast(d.favorite?'已加入收藏':'已取消收藏');}
+async function castPlay(mediaId){const r=await fetch('/companion/api/cast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mediaId})});const d=await r.json();if(r.ok){closeSheet();toast('已推送到电脑 MPV 播放');setTab('remote');setTimeout(poll,600);}else toast(d.error||'推送播放失败');}
 $('scrubber').addEventListener('pointerdown',()=>seeking=true);$('scrubber').addEventListener('pointerup',()=>seeking=false);
 poll();setInterval(poll,1400);
-</script>`:`<main><div class="card pin-box"><h2>AVHub 局域网伴侣</h2><p style="color:var(--muted);font-size:13px">请输入电脑端「设置 → 播放」中显示的 6 位配对码</p><form onsubmit="login(event)"><input id="pin" inputmode="numeric" maxlength="6" placeholder="000000" autofocus><button class="btn primary wide" type="submit">验证并连接</button></form><p id="err" style="color:var(--danger);font-size:13px"></p></div></main><script>async function login(e){e.preventDefault();const r=await fetch('/companion/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:document.getElementById('pin').value.trim()})});const d=await r.json();if(r.ok)location.reload();else document.getElementById('err').textContent=d.error||'配对码错误';}</script>`}
+</script>`:`<main><div class="card pin-box"><h2>AVHub 随身影院</h2><p style="color:var(--muted);font-size:13px">请输入电脑端「设置 → 播放」中显示的 6 位配对码</p><form onsubmit="login(event)"><input id="pin" inputmode="numeric" maxlength="6" placeholder="000000" autofocus><button class="btn primary wide" type="submit">验证并连接</button></form><p id="err" style="color:var(--danger);font-size:13px"></p></div></main><script>async function login(e){e.preventDefault();const r=await fetch('/companion/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:document.getElementById('pin').value.trim()})});const d=await r.json();if(r.ok)location.reload();else document.getElementById('err').textContent=d.error||'配对码错误';}</script>`}
 </body></html>`;
 }
 
@@ -339,22 +402,136 @@ export class LanCompanionServer{
 
   if(method==='GET'&&url.pathname==='/companion/api/media'){
    const q=url.searchParams.get('q')?.trim()||'';
+   const actor=url.searchParams.get('actor')?.trim()||'';
    const filter=url.searchParams.get('filter')||'all';
-   const params=new URLSearchParams({page:'1',page_size:'36',sort:filter==='history'?'recent':'added'});
+   const page=Math.max(1,Number(url.searchParams.get('page')||1)||1);
+   const params=new URLSearchParams({page:String(page),page_size:'36',sort:filter==='history'?'recent':'added'});
    if(q)params.set('q',q);
+   if(actor)params.set('actor',actor);
    if(filter==='4k')params.set('resolution','4K');
    else if(filter==='fav')params.set('favorite','true');
    else if(filter==='unwatched')params.set('watch_status','unwatched');
    else if(filter==='history')params.set('view','history');
    const upstream=await fetch(new URL(`/api/media?${params.toString()}`,this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
    if(!upstream.ok){sendJson(res,502,{error:'无法读取片库'});return;}
+   const data=await upstream.json() as {items?:Record<string,unknown>[];page?:number;pages?:number};
+   const items=(data.items??[]).map(r=>{
+    const w=Number(r.width||0),h=Number(r.height||0),short=Math.min(w,h);
+    const resLabel=short>=4320?'8K':short>=2160?'4K':short>=1440?'2K':short>=1080?'1080P':short>=720?'720P':'';
+    return {id:Number(r.id),title:String(r.catalog_localized_title||r.title||r.name||''),duration:Number(r.duration||0),res:resLabel,favorite:Boolean(r.favorite),watched:Boolean(r.watched)};
+   });
+   sendJson(res,200,{items,hasMore:Number(data.page||1)<Number(data.pages||1)});
+   return;
+  }
+
+  if(method==='GET'&&/^\/companion\/api\/media\/[1-9]\d*$/.test(url.pathname)){
+   const id=url.pathname.split('/').pop();
+   const upstream=await fetch(new URL(`/api/media/${id}`,this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!upstream.ok){sendJson(res,upstream.status===404?404:502,{error:'无法读取作品详情'});return;}
+   const r=await upstream.json() as Record<string,unknown>;
+   const w=Number(r.width||0),h=Number(r.height||0),short=Math.min(w,h);
+   const resLabel=short>=4320?'8K':short>=2160?'4K':short>=1440?'2K':short>=1080?'1080P':short>=720?'720P':'';
+   const rawActors=Array.isArray(r.actors)?r.actors:[];
+   const actors=rawActors.map(a=>typeof a==='string'?a:(a&&typeof a==='object'&&typeof (a as {name?:unknown}).name==='string'?(a as {name:string}).name:'')).filter(Boolean);
+   sendJson(res,200,{
+    id:Number(r.id),
+    title:String(r.catalog_localized_title||r.title||r.name||''),
+    duration:Number(r.duration||0),
+    res:resLabel,
+    ext:String(r.ext||'').replace(/^\./,'').toUpperCase(),
+    favorite:Boolean(r.favorite),
+    watched:Boolean(r.watched),
+    overview:String(r.catalog_overview||r.overview||''),
+    user_note:String(r.user_note||''),
+    actors,
+   });
+   return;
+  }
+
+  if(method==='POST'&&/^\/companion\/api\/media\/[1-9]\d*\/favorite$/.test(url.pathname)){
+   const id=url.pathname.split('/')[4];
+   const upstream=await fetch(new URL(`/api/media/${id}/favorite`,this.opts.origin),{method:'POST',headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!upstream.ok){sendJson(res,502,{error:'收藏操作失败'});return;}
+   const r=await upstream.json() as Record<string,unknown>;
+   sendJson(res,200,{ok:true,favorite:Boolean(r.favorite)});
+   return;
+  }
+
+  if(method==='GET'&&url.pathname==='/companion/api/actors'){
+   const q=url.searchParams.get('q')?.trim()||'';
+   const params=new URLSearchParams({limit:'120'});
+   if(q)params.set('q',q);
+   const upstream=await fetch(new URL(`/api/catalog/actors?${params.toString()}`,this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!upstream.ok){sendJson(res,502,{error:'无法读取演员列表'});return;}
+   const data=await upstream.json() as {items?:Record<string,unknown>[]};
+   const items=(data.items??[]).map(a=>({id:Number(a.id),name:String(a.name||''),count:Number(a.media_count??a.count??0)}));
+   sendJson(res,200,{items});
+   return;
+  }
+
+  if(method==='GET'&&/^\/companion\/api\/actor-portrait\/[1-9]\d*$/.test(url.pathname)){
+   const id=url.pathname.split('/').pop();
+   const upstream=await fetch(new URL(`/actor-portraits/${id}`,this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!upstream.ok){res.writeHead(404);res.end();return;}
+   const buf=Buffer.from(await upstream.arrayBuffer());
+   res.writeHead(200,{'Content-Type':upstream.headers.get('content-type')||'image/jpeg','Content-Length':String(buf.length),'Cache-Control':'private, max-age=300'});
+   res.end(buf);
+   return;
+  }
+
+  if(method==='GET'&&url.pathname==='/companion/api/playlists'){
+   const upstream=await fetch(new URL('/api/playlists',this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!upstream.ok){sendJson(res,502,{error:'无法读取片单'});return;}
+   const data=await upstream.json() as {items?:Record<string,unknown>[]};
+   const items=(data.items??[]).map(p=>({id:Number(p.id),name:String(p.name||''),count:Number(p.item_count??p.count??0)}));
+   sendJson(res,200,{items});
+   return;
+  }
+
+  if(method==='GET'&&/^\/companion\/api\/playlists\/[1-9]\d*$/.test(url.pathname)){
+   const id=url.pathname.split('/').pop();
+   const upstream=await fetch(new URL(`/api/playlists/${id}?page=1&page_size=60`,this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!upstream.ok){sendJson(res,502,{error:'无法读取片单详情'});return;}
    const data=await upstream.json() as {items?:Record<string,unknown>[]};
    const items=(data.items??[]).map(r=>{
     const w=Number(r.width||0),h=Number(r.height||0),short=Math.min(w,h);
     const resLabel=short>=4320?'8K':short>=2160?'4K':short>=1440?'2K':short>=1080?'1080P':short>=720?'720P':'';
-    return {id:Number(r.id),title:String(r.catalog_localized_title||r.title||r.name||''),duration:Number(r.duration||0),res:resLabel};
+    return {id:Number(r.id),title:String(r.catalog_localized_title||r.title||r.name||''),duration:Number(r.duration||0),res:resLabel,favorite:Boolean(r.favorite),watched:Boolean(r.watched)};
    });
    sendJson(res,200,{items});
+   return;
+  }
+
+  if(method==='GET'&&/^\/companion\/api\/stream\/[1-9]\d*$/.test(url.pathname)){
+   const id=url.pathname.split('/').pop();
+   const pathRes=await fetch(new URL(`/api/media/${id}/native-path`,this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!pathRes.ok){sendJson(res,404,{error:'视频文件不可用'});return;}
+   const pathData=await pathRes.json() as {path?:string};
+   const filePath=typeof pathData.path==='string'?pathData.path:'';
+   if(!filePath){sendJson(res,404,{error:'视频路径不可用'});return;}
+   const st=await stat(filePath).catch(()=>null);
+   if(!st||!st.isFile()){sendJson(res,404,{error:'视频文件离线或不存在'});return;}
+   const ext=path.extname(filePath).toLowerCase();
+   const mime=ext==='.mp4'||ext==='.m4v'?'video/mp4':ext==='.webm'?'video/webm':ext==='.mkv'?'video/x-matroska':ext==='.mov'?'video/quicktime':'application/octet-stream';
+   const total=st.size;
+   const range=req.headers.range;
+   if(range&&range.startsWith('bytes=')){
+    const [sStr,eStr]=range.slice(6).split('-');
+    const start=Math.max(0,parseInt(sStr,10)||0);
+    const end=eStr?Math.min(total-1,parseInt(eStr,10)||total-1):Math.min(total-1,start+4*1024*1024-1);
+    if(start>=total||end<start){res.writeHead(416,{'Content-Range':`bytes */${total}`});res.end();return;}
+    res.writeHead(206,{
+     'Content-Type':mime,
+     'Content-Range':`bytes ${start}-${end}/${total}`,
+     'Accept-Ranges':'bytes',
+     'Content-Length':String(end-start+1),
+     'Cache-Control':'no-store',
+    });
+    createReadStream(filePath,{start,end}).pipe(res);
+    return;
+   }
+   res.writeHead(200,{'Content-Type':mime,'Accept-Ranges':'bytes','Content-Length':String(total),'Cache-Control':'no-store'});
+   createReadStream(filePath).pipe(res);
    return;
   }
 

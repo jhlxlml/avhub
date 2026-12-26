@@ -376,6 +376,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  ipcMain.handle('cinema:app-command',async(event,command:unknown)=>{
   trusted(event);
   if(command==='boss-hide'){triggerBossHide();return {ok:true};}
+  if(command==='toggle-fullscreen'){const next=!window.isFullScreen();window.setFullScreen(next);return {ok:true,fullscreen:next};}
+  if(command==='exit-fullscreen'){if(window.isFullScreen())window.setFullScreen(false);return {ok:true,fullscreen:false};}
   if(command==='screenshots-folder'){
    const res=await fetch(new URL('/api/screenshots/settings',origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(8000)});
    if(!res.ok)throw new Error('无法读取截图目录设置');

@@ -4,6 +4,7 @@ import {Badge,Button,Empty,Notice,SectionTitle} from './ui';
 import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
+import {VersionCompareModal,type CompareVersionItem} from './VersionCompareModal';
 import {exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
@@ -37,6 +38,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [dupTick,setDupTick]=useState(0);
  const [confirmDupRecycle,setConfirmDupRecycle]=useState<{id:number;title:string;path:string}|null>(null);
  const [confirmDupBatch,setConfirmDupBatch]=useState<{label:string;items:{id:number;title:string}[];bytes:number}|null>(null);
+ const [compareItems,setCompareItems]=useState<CompareVersionItem[]|null>(null);
  const [exportingNfo,setExportingNfo]=useState(false);
  const [dupBusy,setDupBusy]=useState(false);
  const [statsData,setStatsData]=useState<LiveLibraryStats|null>(null);
@@ -717,6 +719,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
      <div className="section-heading">
       <div><strong>{g.label}</strong><small>{g.items.length} 个文件 · 预计可释放 {formatBytes(g.reclaimable_bytes)||'0 B'}</small></div>
       <div className="actions">
+       <Button onClick={()=>setCompareItems(g.items)}>卷帘画质对比</Button>
        {g.items.filter(it=>!it.recommended).length>1&&<Button className="danger" disabled={dupBusy} onClick={()=>setConfirmDupBatch({label:g.label,items:g.items.filter(it=>!it.recommended).map(it=>({id:it.id,title:it.title})),bytes:g.reclaimable_bytes})}><Trash2 size={14}/>仅保留推荐版</Button>}
        <Badge tone={g.reason==='exact-size'?'amber':'neutral'}>{g.reason==='number'?'相同番号':g.reason==='exact-size'?'相同大小与时长':'同名同片长'}</Badge>
       </div>
@@ -746,6 +749,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
      </div>
     </article>)}
    </div>}
+   {compareItems&&<VersionCompareModal items={compareItems} onRecycle={it=>setConfirmDupRecycle({id:it.id,title:it.title,path:it.path||''})} onClose={()=>setCompareItems(null)}/>}
   </>}
 
   {tab==='stats'&&<>
@@ -886,6 +890,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
      {op.error&&<small>{op.error}</small>}
     </div>)}
    </div>}
+   {compareItems&&<VersionCompareModal items={compareItems} onRecycle={it=>setConfirmDupRecycle({id:it.id,title:it.title,path:it.path||''})} onClose={()=>setCompareItems(null)}/>}
   </>}
  </section>;
 }
