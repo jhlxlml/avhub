@@ -59,6 +59,84 @@ def _call_llama_chat(
     return _strip_think_tags(str(choices[0].get('message', {}).get('content', '') or ''))
 
 
+def curate_theme_playlist(
+    prompt: str,
+    candidates: list[dict[str, Any]],
+    llama_url: str,
+    llama_model: str = '',
+    llama_api_key: str = '',
+    limit: int = 10,
+) -> dict[str, Any]:
+    if not candidates:
+        raise ValueError('当前片库没有可供策展的影片')
+    safe_limit = max(3, min(20, int(limit)))
+    lines: list[str] = []
+    valid_ids: set[int] = set()
+    for c in candidates[:120]:
+        mid = int(c['id'])
+        valid_ids.add(mid)
+        meta = [
+            f"ID:{mid}",
+            str(c.get('title') or '')[:60],
+            str(c.get('res') or ''),
+            f"{int(c.get('duration_min') or 0)}m" if c.get('duration_min') else '',
+            f"★{c['rating']}" if c.get('rating') else '',
+            '已看' if c.get('watched') else '未看',
+            '♥' if c.get('favorite') else '',
+            ','.join(c.get('tags') or [])[:60],
+            ','.join(c.get('actors') or [])[:40],
+        ]
+        lines.append(' | '.join([x for x in meta if x]))
+    system_prompt = (
+        '你是 AVHub 私人影院的资深策展师。根据用户的主题或心情，从候选片单中精选最契合的影片，'
+        '仅输出严格 JSON 对象，格式如下（不要输出多余解释）：\n'
+        '{"playlist_name":"简短有氛围的片单名","summary":"一句话片单导语","picks":[{"id":123,"reason":"20字以内推荐理由"}]}'
+    )
+    user_prompt = f'用户需求：{prompt.strip()[:300]}\n期望数量：最多 {safe_limit} 部\n\n候选片库：\n' + '\n'.join(lines)
+    raw = _call_llama_chat(system_prompt, user_prompt, llama_url, llama_model, llama_api_key, max_tokens=1100)
+    cleaned = re.sub(r'^```(?:json)?\s*|\s*```$', '', raw.strip(), flags=re.I)
+    m = re.search(r'\{[\s\S]*\}', cleaned)
+    if not m:
+        raise RuntimeError('大模型未返回有效的 JSON 片单结果')
+    parsed = json.loads(m.group(0))
+    picks_out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for p in (parsed.get('picks') or []):
+        if not isinstance(p, dict):
+            continue
+        try:
+            pid = int(p.get('id'))
+        except (TypeError, ValueError):
+            continue
+        if pid in valid_ids and pid not in seen:
+            seen.add(pid)
+            picks_out.append({'id': pid, 'reason': str(p.get('reason') or '').strip()[:80]})
+            if len(picks_out) >= safe_limit:
+                break
+    return {
+        'playlist_name': str(parsed.get('playlist_name') or f'AI 策展 · {prompt.strip()[:16]}').strip()[:80],
+        'summary': str(parsed.get('summary') or '').strip()[:240],
+        'picks': picks_out,
+    }
+
+
+def generate_viewing_report(
+    stats_summary: str,
+    recent_titles: list[str],
+    llama_url: str,
+    llama_model: str = '',
+    llama_api_key: str = '',
+) -> dict[str, Any]:
+    system_prompt = (
+        '你是 AVHub 私人影院的影评编辑。请根据用户的本地观影统计与近期看过影片，'
+        '撰写一份温暖、克制、有电影杂志质感的「私人观影月报」（300-500 字中文，分 3-4 个小段落，'
+        '包含观影风格画像、近期亮点回顾与下月观影建议，不要编造未提供的影片名）。'
+    )
+    user_prompt = f'观影统计摘要：\n{stats_summary}\n\n近期看过影片：\n' + ('\n'.join(f'- {t}' for t in recent_titles[:25]) or '暂无')
+    report = _call_llama_chat(system_prompt, user_prompt, llama_url, llama_model, llama_api_key, max_tokens=900)
+    return {'report': report.strip()}
+
+
 def _sample_media_subtitles(data_dir: Path, media_id: int, max_lines: int = 45) -> str:
     sub_dir = data_dir / 'subtitles' / str(media_id)
     if not sub_dir.is_dir():

@@ -61,14 +61,14 @@ def test_webdav_connection(url: str, username: str, password: str) -> dict[str, 
 
 def export_sync_payload(db) -> dict[str, Any]:
     media_rows = db.execute('''
-        SELECT m.id, m.name, m.title, m.progress, m.watched, m.favorite, m.user_rating,
+        SELECT m.id, m.name, m.title, m.progress, m.watched, m.favorite, m.rating,
                m.user_note, m.last_played, m.progress_updated_at,
                COALESCE(c.normalized_number, c.number, '') AS code
         FROM media m
         LEFT JOIN media_catalog_meta c ON c.media_id = m.id
         WHERE m.missing = 0 AND (
             m.progress > 0 OR m.watched = 1 OR m.favorite = 1 OR
-            m.user_rating IS NOT NULL OR COALESCE(m.user_note, '') != ''
+            m.rating IS NOT NULL OR COALESCE(m.user_note, '') != ''
         )
     ''').fetchall()
     media_map: dict[int, dict[str, Any]] = {}
@@ -81,7 +81,7 @@ def export_sync_payload(db) -> dict[str, Any]:
             'progress': float(r['progress'] or 0),
             'watched': bool(r['watched']),
             'favorite': bool(r['favorite']),
-            'user_rating': float(r['user_rating']) if r['user_rating'] is not None else None,
+            'user_rating': int(r['rating']) if r['rating'] is not None else None,
             'user_note': str(r['user_note'] or ''),
             'last_played': float(r['last_played'] or 0),
             'updated_at': float(r['progress_updated_at'] or r['last_played'] or 0),
@@ -190,7 +190,7 @@ def merge_sync_payload(db, payload: dict[str, Any]) -> dict[str, int]:
         if not mid:
             continue
         local = db.execute(
-            'SELECT progress, watched, favorite, user_rating, user_note, last_played, progress_updated_at FROM media WHERE id=?',
+            'SELECT progress, watched, favorite, rating, user_note, last_played, progress_updated_at FROM media WHERE id=?',
             (mid,),
         ).fetchone()
         if not local:
@@ -211,9 +211,9 @@ def merge_sync_payload(db, payload: dict[str, Any]) -> dict[str, int]:
         next_fav = 1 if (local['favorite'] or entry.get('favorite')) else 0
         if next_fav != int(local['favorite'] or 0):
             changed = True
-        next_rating = local['user_rating']
+        next_rating = local['rating']
         if next_rating is None and entry.get('user_rating') is not None:
-            next_rating = float(entry['user_rating'])
+            next_rating = int(round(float(entry['user_rating'])))
             changed = True
         next_note = str(local['user_note'] or '')
         remote_note = str(entry.get('user_note') or '').strip()
@@ -222,7 +222,7 @@ def merge_sync_payload(db, payload: dict[str, Any]) -> dict[str, int]:
             changed = True
         if changed:
             db.execute(
-                'UPDATE media SET progress=?, watched=?, favorite=?, user_rating=?, user_note=?, last_played=?, progress_updated_at=? WHERE id=?',
+                'UPDATE media SET progress=?, watched=?, favorite=?, rating=?, user_note=?, last_played=?, progress_updated_at=? WHERE id=?',
                 (next_prog, next_watched, next_fav, next_rating, next_note, next_last, next_ts, mid),
             )
             stats['media_updated'] += 1

@@ -15,6 +15,7 @@ type DesktopActionsBridge={
  mediaAction:(mediaId:number,action:'reveal'|'open')=>Promise<{ok:boolean}>;
  appCommand:(command:'data-folder'|'project-page')=>Promise<{ok:boolean}>;
  dataLocation:()=>Promise<{current:string;default:string;next:string;locked:boolean}>;
+ playRemoteStream?:(url:string,title:string,headers:Record<string,string>)=>Promise<{ok:boolean}>;
 };
 
 // A separate capability from avhubDesktop: no arbitrary URL, headers, method,
@@ -291,10 +292,39 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   }else if(method==='POST'&&url.pathname==='/api/library/tags/apply-rule'&&url.search===''){
    if(!isObject(body)||typeof body.keyword!=='string'||!body.keyword.trim()||body.keyword.length>80||typeof body.tag!=='string'||!body.tag.trim()||body.tag.length>60||(body.scope!==undefined&&!['all','filename','path','title'].includes(String(body.scope)))||(body.preview!==undefined&&typeof body.preview!=='boolean'))throw new Error('自动打标规则参数无效');
    payload=JSON.stringify({keyword:body.keyword.trim(),tag:body.tag.trim(),scope:body.scope??'all',preview:body.preview!==false});
+  }else if(method==='POST'&&url.pathname==='/api/wishlist'&&url.search===''){
+   if(!isObject(body)||typeof body.title!=='string'||!body.title.trim())throw new Error('想看清单参数无效');
+   payload=JSON.stringify(body);
+  }else if((method==='PATCH'||method==='DELETE')&&/^\/api\/wishlist\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
+   payload=method==='PATCH'&&isObject(body)?JSON.stringify(body):undefined;
+  }else if(method==='POST'&&url.pathname==='/api/remote-streams'&&url.search===''){
+   if(!isObject(body)||typeof body.url!=='string'||!body.url.trim())throw new Error('远程流参数无效');
+   payload=JSON.stringify(body);
+  }else if((method==='PATCH'||method==='DELETE')&&/^\/api\/remote-streams\/[1-9]\d*$/.test(url.pathname)&&url.search===''){
+   payload=method==='PATCH'&&isObject(body)?JSON.stringify(body):undefined;
+  }else if(method==='POST'&&url.pathname==='/api/remote-streams/webdav-browse'&&url.search===''){
+   if(!isObject(body)||typeof body.url!=='string'||!body.url.trim())throw new Error('WebDAV 目录参数无效');
+   payload=JSON.stringify(body);
+  }else if(method==='POST'&&/^\/api\/sync\/webdav\/(test|push|pull)$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body)||typeof body.url!=='string'||!body.url.trim())throw new Error('WebDAV 同步参数无效');
+   payload=JSON.stringify(body);
+  }else if(method==='POST'&&url.pathname==='/api/notify/webhook'&&url.search===''){
+   if(!isObject(body)||typeof body.url!=='string'||!body.url.trim())throw new Error('Webhook 推送参数无效');
+   payload=JSON.stringify(body);
+  }else if(method==='POST'&&/^\/api\/media\/[1-9]\d*\/subtitles\/online-(search|download)$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body))throw new Error('在线字幕请求参数无效');
+   payload=JSON.stringify(body);
+  }else if(method==='POST'&&/^\/api\/ai\/(curate-playlist|viewing-report)$/.test(url.pathname)&&url.search===''){
+   if(!isObject(body))throw new Error('AI 策展参数无效');
+   payload=JSON.stringify(body);
+  }else if(method==='POST'&&url.pathname==='/api/library/import-history'&&url.search===''){
+   if(!isObject(body)||typeof body.content!=='string'||!body.content.trim())throw new Error('导入观影记录参数无效');
+   payload=JSON.stringify(body);
   }else{
    throw new Error('此写入接口不在白名单中');
   }
-  const response=await fetch(url,{method,headers:{'X-AVHub-Token':token,...(binaryPayload?{'Content-Type':contentType!}:payload!==undefined?{'Content-Type':'application/json'}:{})},body:binaryPayload?new Uint8Array(binaryPayload):payload,redirect:'error',signal:AbortSignal.timeout(15000)});
+  const longTimeout=/^\/api\/(ai\/|sync\/webdav\/|remote-streams\/webdav-browse|media\/\d+\/subtitles\/online-|library\/import-history)/.test(url.pathname);
+  const response=await fetch(url,{method,headers:{'X-AVHub-Token':token,...(binaryPayload?{'Content-Type':contentType!}:payload!==undefined?{'Content-Type':'application/json'}:{})},body:binaryPayload?new Uint8Array(binaryPayload):payload,redirect:'error',signal:AbortSignal.timeout(longTimeout?95000:15000)});
   if(!response.ok){
    let detail=`操作失败（${response.status}）`;
    try{const err=await response.json() as {detail?:unknown};if(typeof err.detail==='string'&&err.detail)detail=err.detail;}catch{}
@@ -372,6 +402,18 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(action==='stop')return companion.stop();
   if(action==='rotate-pin')return companion.rotatePin();
   throw new Error('局域网伴侣操作无效');
+ });
+ ipcMain.handle('cinema:play-remote-stream',async(event,streamId:unknown)=>{
+  trusted(event);
+  if(typeof streamId!=='number'||!Number.isInteger(streamId)||streamId<=0)throw new Error('远程流 ID 无效');
+  if(!desktopActions?.playRemoteStream)throw new Error('远程流播放桥接尚未就绪');
+  const res=await fetch(new URL(`/api/remote-streams/${streamId}/launch-target`,origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!res.ok)throw new Error('无法读取远程流信息');
+  const data=await res.json() as {url?:string;title?:string;headers?:Record<string,string>};
+  if(!data.url)throw new Error('远程流地址无效');
+  const out=await desktopActions.playRemoteStream(data.url,String(data.title||'AVHub 远程流'),data.headers&&typeof data.headers==='object'?data.headers:{});
+  void fetch(new URL(`/api/remote-streams/${streamId}`,origin),{method:'PATCH',headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},body:JSON.stringify({touch_played:true}),signal:AbortSignal.timeout(5000)}).catch(()=>{});
+  return out;
  });
  try{globalShortcut.register('CommandOrControl+Shift+H',triggerBossHide);}catch{}
  ipcMain.handle('cinema:app-command',async(event,command:unknown)=>{
@@ -898,7 +940,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   trusted(event);
   if(!input||typeof input!=='object'||!('id' in input)||typeof input.id!=='string'||!/^[\w-]{1,80}$/.test(input.id)||!('path' in input)||typeof input.path!=='string'||input.path.length>4096)throw new Error('读取请求无效');
   const url=new URL(input.path,origin);
-  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','exclude_genre','actor','maker','label','series','date_from','favorite','watch_status','rating_filter','format_ext','duration_band','resolution','has_subtitles','has_note','size_band','hdr_only','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/gallery$/,[]],[/^\/api\/media\/[1-9]\d*\/cover-candidates$/,['at','count']],[/^\/api\/media\/[1-9]\d*\/hover-preview$/,[]],[/^\/api\/media\/[1-9]\d*\/playback-state$/,[]],[/^\/api\/media\/[1-9]\d*\/subtitles\/content$/,['path']],[/^\/api\/bookmarks$/,['limit']],[/^\/api\/media\/[1-9]\d*\/bookmarks$/,[]],[/^\/api\/media\/[1-9]\d*\/chapters$/,[]],[/^\/api\/media\/[1-9]\d*\/versions$/,[]],[/^\/api\/media\/[1-9]\d*\/related$/,['limit']],[/^\/api\/library\/duplicates$/,[]],[/^\/api\/library\/stats$/,[]],[/^\/api\/library\/incomplete$/,['kind','limit']],[/^\/api\/library\/tags$/,[]],[/^\/api\/library\/largest$/,['watch_status','root_id','mode','limit']],[/^\/api\/storage\/preview-cache$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/actors\/[1-9]\d*\/costars$/,['limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/subtitles\/ai\/status$/,[]],[/^\/api\/subtitles\/search$/,['q','limit']],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']],[/^\/actor-portraits\/[1-9]\d*$/,['v']],[/^\/gallery\/[1-9]\d*\/[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)$/,['v']],[/^\/bookmark-thumbs\/[1-9]\d*\/[1-9]\d*$/,['v']]];
+  const rules:[RegExp,string[]][]=[[/^\/api\/health$/,[]],[/^\/api\/roots$/,['check_available']],[/^\/api\/roots\/status$/,['ids']],[/^\/api\/scan$/,[]],[/^\/api\/file-permissions$/,['ids']],[/^\/api\/roots\/\d+\/folders$/,['folder','page','page_size']],[/^\/api\/media$/,['q','view','kind','media_type','metadata_status','genre','exclude_genre','actor','maker','label','series','date_from','favorite','watch_status','rating_filter','format_ext','duration_band','resolution','has_subtitles','has_note','size_band','hdr_only','root_id','folder','recursive','page','page_size','sort']],[/^\/api\/media\/[1-9]\d*$/,[]],[/^\/api\/media\/[1-9]\d*\/next$/,['scope']],[/^\/api\/media\/[1-9]\d*\/siblings$/,['page','page_size','scope']],[/^\/api\/media\/[1-9]\d*\/catalog$/,[]],[/^\/api\/media\/[1-9]\d*\/gallery$/,[]],[/^\/api\/media\/[1-9]\d*\/cover-candidates$/,['at','count']],[/^\/api\/media\/[1-9]\d*\/hover-preview$/,[]],[/^\/api\/media\/[1-9]\d*\/playback-state$/,[]],[/^\/api\/media\/[1-9]\d*\/subtitles\/content$/,['path']],[/^\/api\/bookmarks$/,['limit']],[/^\/api\/media\/[1-9]\d*\/bookmarks$/,[]],[/^\/api\/media\/[1-9]\d*\/chapters$/,[]],[/^\/api\/media\/[1-9]\d*\/versions$/,[]],[/^\/api\/media\/[1-9]\d*\/related$/,['limit']],[/^\/api\/library\/duplicates$/,[]],[/^\/api\/library\/stats$/,[]],[/^\/api\/library\/incomplete$/,['kind','limit']],[/^\/api\/library\/tags$/,[]],[/^\/api\/library\/largest$/,['watch_status','root_id','mode','limit']],[/^\/api\/storage\/preview-cache$/,[]],[/^\/api\/catalog\/actors$/,['category','q','limit']],[/^\/api\/catalog\/actors\/[1-9]\d*\/costars$/,['limit']],[/^\/api\/catalog\/facets$/,[]],[/^\/api\/media\/[1-9]\d*\/file-actions$/,[]],[/^\/api\/file-operations$/,['page']],[/^\/api\/file-states$/,['page','state']],[/^\/api\/source-changes$/,['page']],[/^\/api\/recycle-records$/,['page','q','refresh']],[/^\/api\/storage$/,[]],[/^\/api\/storage\/missing-artwork$/,[]],[/^\/api\/preferences$/,[]],[/^\/api\/subtitles\/ai\/status$/,[]],[/^\/api\/subtitles\/search$/,['q','limit']],[/^\/api\/screenshots\/settings$/,[]],[/^\/api\/diagnostics$/,[]],[/^\/api\/thumbnails$/,[]],[/^\/api\/thumbnails\/failed$/,['page','page_size']],[/^\/api\/series$/,['q','root_id','page','page_size']],[/^\/api\/series\/[1-9]\d*$/,['season','root_id','page','page_size']],[/^\/api\/playlists$/,[]],[/^\/api\/playlists\/[1-9]\d*$/,['page','page_size','q']],[/^\/api\/wishlist$/,[]],[/^\/api\/remote-streams$/,[]],[/^\/thumbs\/[1-9]\d*(?:\/hd)?$/,['v']],[/^\/actor-portraits\/[1-9]\d*$/,['v']],[/^\/gallery\/[1-9]\d*\/[a-zA-Z0-9_-]{1,64}\.(?:jpg|png)$/,['v']],[/^\/bookmark-thumbs\/[1-9]\d*\/[1-9]\d*$/,['v']]];
   const rule=rules.find(([pattern])=>pattern.test(url.pathname));
   if(!input.path.startsWith('/')||input.path.startsWith('//')||url.origin!==origin||url.hash||url.username||url.password||!rule||Array.from(url.searchParams.keys()).some(key=>!rule[1].includes(key)||url.searchParams.getAll(key).length!==1))throw new Error('此接口不在只读白名单中');
   if(url.pathname==='/api/media'&&(!url.searchParams.has('page')||Number(url.searchParams.get('page_size')??48)>120))throw new Error('媒体查询必须使用分页');
@@ -958,7 +1000,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   else if(cmd==='browser-forward')window.webContents.send('avhub:nav','forward');
  });
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
- window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}void companion.stop().catch(()=>{});requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-csv');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:export-reel');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');ipcMain.removeHandler('cinema:companion');});
+ window.once('closed',()=>{try{globalShortcut.unregister('CommandOrControl+Shift+H');}catch{}void companion.stop().catch(()=>{});requests.forEach(item=>{item.cancelled=true;item.controller.abort();});requests.clear();if(activeUpdateDownload){activeUpdateDownload.controller.abort();void unlink(activeUpdateDownload.partPath).catch(()=>{});activeUpdateDownload=null;}detachScraper();ipcMain.removeHandler('cinema:read');ipcMain.removeHandler('cinema:mutate');ipcMain.removeHandler('cinema:file-op');ipcMain.removeHandler('cinema:choose-folder');ipcMain.removeHandler('cinema:media-action');ipcMain.removeHandler('cinema:app-command');ipcMain.removeHandler('cinema:data-location');ipcMain.removeHandler('cinema:set-theme');ipcMain.removeHandler('cinema:export-backup');ipcMain.removeHandler('cinema:export-nfo');ipcMain.removeHandler('cinema:export-csv');ipcMain.removeHandler('cinema:export-playlist');ipcMain.removeHandler('cinema:export-clip');ipcMain.removeHandler('cinema:export-reel');ipcMain.removeHandler('cinema:import-playlist');ipcMain.removeHandler('cinema:import-actor-portraits');ipcMain.removeHandler('cinema:import-subtitles');ipcMain.removeHandler('cinema:attach-subtitle');ipcMain.removeHandler('cinema:restore-backup');ipcMain.removeHandler('cinema:cancel');ipcMain.removeHandler('cinema:playback');ipcMain.removeHandler('cinema:download-update');ipcMain.removeHandler('cinema:companion');ipcMain.removeHandler('cinema:play-remote-stream');});
  void window.loadURL(entry);
  return window;
 }

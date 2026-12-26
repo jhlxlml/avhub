@@ -3,7 +3,7 @@ import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,Re
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import {usePreference} from '../hooks/usePreference';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
-import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,pullLiveWebDav,pushLiveWebDav,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,sendLiveWebhook,testLiveWebDav,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
+import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,importLiveExternalHistory,pullLiveWebDav,pushLiveWebDav,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,sendLiveWebhook,testLiveWebDav,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
 import {generateQrMatrix,qrMatrixToSvgPath} from '../lib/qrcode';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
@@ -110,10 +110,14 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [davPass,setDavPass]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-pass')||'';}catch{return '';}});
  const [davBusy,setDavBusy]=useState(false);
  const [davStatus,setDavStatus]=useState('');
+ const [davAutoPull,setDavAutoPull]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-auto-pull')==='1';}catch{return false;}});
+ const [davAutoPush,setDavAutoPush]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-auto-push')==='1';}catch{return false;}});
  const [whEnabled,setWhEnabled]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webhook-enabled')==='1';}catch{return false;}});
  const [whProvider,setWhProvider]=useState<'bark'|'feishu'|'wecom'|'generic'>(()=>{try{const v=localStorage.getItem('cinema-os-v2:webhook-provider');return v==='feishu'||v==='wecom'||v==='generic'?v:'bark';}catch{return 'bark';}});
  const [whUrl,setWhUrl]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webhook-url')||'';}catch{return '';}});
  const [whBusy,setWhBusy]=useState(false);
+ const [extImpWish,setExtImpWish]=useState(true);
+ const [extImpBusy,setExtImpBusy]=useState(false);
 
  useEffect(()=>{
   const valid=liveMode?(liveIds as readonly string[]):previewGroups;
@@ -542,6 +546,14 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
         </div>
         {davStatus&&<p style={{fontSize:12.5,opacity:0.85,margin:0}}>{davStatus}</p>}
        </div>
+       <div className="setting-row">
+        <div><h3>启动时自动拉取云端更新</h3><p>打开 AVHub 后自动从 WebDAV 拉取并合并其他电脑的新进度、书签与想看清单</p></div>
+        <Button className={davAutoPull?'primary':undefined} aria-pressed={davAutoPull} onClick={()=>{const next=!davAutoPull;setDavAutoPull(next);try{localStorage.setItem('cinema-os-v2:webdav-auto-pull',next?'1':'0');}catch{}}}>{davAutoPull?'已开启':'已关闭'}</Button>
+       </div>
+       <div className="setting-row">
+        <div><h3>每 30 分钟后台自动双向同步</h3><p>定时先合并远端再上传本地变更，彻底免去手动同步操作</p></div>
+        <Button className={davAutoPush?'primary':undefined} aria-pressed={davAutoPush} onClick={()=>{const next=!davAutoPush;setDavAutoPush(next);try{localStorage.setItem('cinema-os-v2:webdav-auto-push',next?'1':'0');}catch{}}}>{davAutoPush?'已开启':'已关闭'}</Button>
+       </div>
       </div>
      </div>}
      {liveMode&&<div className="settings-group">
@@ -571,6 +583,41 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
           }catch(err){notify(err instanceof Error?err.message:'测试推送失败');}
           finally{setWhBusy(false);}
          }}>{whBusy?'发送中…':'发送测试'}</Button>
+        </div>
+       </div>
+      </div>
+     </div>}
+     {liveMode&&<div className="settings-group">
+      <h2 className="settings-group-title">豆瓣 / Trakt 观影记录批量导入</h2>
+      <div className="settings-card">
+       <div className="setting-row">
+        <div>
+         <h3>导入外部观影历史与评分（CSV / JSON）</h3>
+         <p>自动匹配本地片库回填「已看状态、星级评分、短评笔记」；本地硬盘未入库的影片可自动转入「想看清单」。</p>
+        </div>
+        <div className="actions">
+         <label style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12.5,cursor:'pointer'}}>
+          <input type="checkbox" checked={extImpWish} onChange={e=>setExtImpWish(e.target.checked)}/>
+          未入库转入想看清单
+         </label>
+         <label className="button primary" style={{cursor:extImpBusy?'wait':'pointer'}}>
+          <Upload size={14}/>{extImpBusy?'导入中…':'选择 CSV / JSON'}
+          <input type="file" accept=".csv,.json,text/csv,application/json" hidden disabled={extImpBusy} onChange={e=>{
+           const file=e.target.files?.[0];e.target.value='';
+           if(!file)return;
+           if(file.size>2_400_000){notify('导入文件不能超过 2.4 MB');return;}
+           const reader=new FileReader();
+           reader.onload=async()=>{
+            setExtImpBusy(true);
+            try{
+             const res=await importLiveExternalHistory(String(reader.result||''),extImpWish);
+             notify(`导入完成（解析 ${Number(res.total_parsed??0)} 条）：匹配本地库更新 ${Number(res.matched_updated??0)} 部，转入想看清单 ${Number(res.wishlist_added??0)} 条。`);
+            }catch(err){notify(err instanceof Error?err.message:'导入观影记录失败');}
+            finally{setExtImpBusy(false);}
+           };
+           reader.readAsText(file,'utf-8');
+          }}/>
+         </label>
         </div>
        </div>
       </div>

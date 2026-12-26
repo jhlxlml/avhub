@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
-import {Download,Globe,KeyRound,Search} from 'lucide-react';
-import {Badge,Button,Empty,Modal,Notice} from './ui';
+import {Download,Globe,Info,KeyRound,Search} from 'lucide-react';
+import {Badge,Button,Empty,Modal} from './ui';
 import {downloadLiveOnlineSubtitle,searchLiveOnlineSubtitles,type LiveOnlineSubtitleCandidate} from '../services/LiveCatalog';
 
 export function OnlineSubtitleModal({
@@ -46,9 +46,12 @@ export function OnlineSubtitleModal({
  },[]);
 
  return <Modal wide title="在线字幕雷达 · 联网搜字幕一键挂载" onClose={onClose}>
-  <div className="stack" style={{gap:12}}>
-   <Notice>默认内置免 Key 公共字幕源（SubtitleCat），也可选填 OpenSubtitles API Key 扩大覆盖率；下载的字幕存入 AVHub 应用托管目录，绝不修改原视频文件夹。</Notice>
-   <form style={{display:'flex',gap:8,flexWrap:'wrap'}} onSubmit={e=>{e.preventDefault();void doSearch();}}>
+  <div className="hub-modal">
+   <div className="hub-banner">
+    <Info size={15} style={{flexShrink:0}}/>
+    <span>默认内置免 Key 公共字幕源（SubtitleCat），也可选填 OpenSubtitles API Key 扩大覆盖率；下载的字幕存入 AVHub 托管目录，绝不修改原视频文件夹。</span>
+   </div>
+   <form className="hub-form-bar" onSubmit={e=>{e.preventDefault();void doSearch();}}>
     <input autoFocus aria-label="字幕搜索片名或番号" value={query} onChange={e=>setQuery(e.target.value)} placeholder="输入片名、英文名或番号…" style={{flex:1,minWidth:220}}/>
     <select aria-label="目标字幕语言" value={lang} onChange={e=>setLang(e.target.value as 'zh'|'ja'|'en'|'all')}>
      <option value="zh">中文字幕</option>
@@ -59,21 +62,21 @@ export function OnlineSubtitleModal({
     <Button type="button" onClick={()=>setShowKey(v=>!v)}><KeyRound size={14}/>{apiKey.trim()?'已配 Key':'OpenSubtitles Key'}</Button>
     <Button className="primary" type="submit" disabled={searching||query.trim().length<2}><Search size={14}/>{searching?'检索中…':'联网搜字幕'}</Button>
    </form>
-   {showKey&&<div style={{display:'flex',gap:8,alignItems:'center',padding:'8px 10px',borderRadius:10,background:'var(--surface-2,rgba(255,255,255,0.04))'}}>
-    <span style={{fontSize:12.5,opacity:0.8,whiteSpace:'nowrap'}}>OpenSubtitles API Key（可选）</span>
+   {showKey&&<div className="hub-section-card" style={{flexDirection:'row',alignItems:'center'}}>
+    <span style={{fontSize:12.5,color:'var(--muted)',whiteSpace:'nowrap'}}>OpenSubtitles API Key（可选）</span>
     <input type="password" value={apiKey} onChange={e=>{setApiKey(e.target.value);try{localStorage.setItem('cinema-os-v2:opensubtitles-key',e.target.value);}catch{}}} placeholder="粘贴个人 API Key 以启用 OpenSubtitles 官方接口" style={{flex:1}}/>
    </div>}
-   {notice&&<Notice tone={notice.includes('失败')?'error':'info'}>{notice}</Notice>}
-   {errors.length>0&&!items.length&&<Notice tone="error">{errors.join('；')}</Notice>}
-   {searching?<div className="skeleton"/>:!searched?<Empty title="输入片名或番号开始联网检索">命中后点击「下载并挂载」即可自动设为本片默认字幕。</Empty>:!items.length?<Empty title="未找到匹配的在线字幕">可尝试简化片名、改用英文原名或番号重试，也可以直接使用「AI 离线生成字幕」。</Empty>:<div className="stack" style={{gap:8,maxHeight:380,overflowY:'auto'}}>
-    {items.map(it=><div key={it.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'10px 12px',borderRadius:12,background:'var(--surface-2,rgba(255,255,255,0.04))'}}>
-     <div style={{minWidth:0,flex:1}}>
-      <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+   {notice&&<div className={`hub-banner ${notice.includes('失败')?'is-error':''}`}>{notice}</div>}
+   {errors.length>0&&!items.length&&<div className="hub-banner is-error">{errors.join('；')}</div>}
+   {searching?<div className="skeleton"/>:!searched?<Empty title="输入片名或番号开始联网检索">命中后点击「下载并挂载」即可自动设为本片默认字幕。</Empty>:!items.length?<Empty title="未找到匹配的在线字幕">可尝试简化片名、改用英文原名或番号重试，也可以直接使用「AI 离线生成字幕」。</Empty>:<div className="hub-list">
+    {items.map(it=><div key={it.id} className="hub-row">
+     <div className="hub-row-main">
+      <div className="hub-row-head">
        <Badge tone="green"><Globe size={11}/> {it.provider.toUpperCase()}</Badge>
        {it.language&&<Badge>{it.language}</Badge>}
-       {it.downloads>0&&<span style={{fontSize:11.5,opacity:0.7}}>{it.downloads} 次下载</span>}
+       {it.downloads>0&&<span className="hub-row-sub" style={{marginTop:0}}>{it.downloads} 次下载</span>}
       </div>
-      <div style={{fontSize:13,fontWeight:600,marginTop:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}} title={it.title}>{it.title}</div>
+      <div className="hub-row-title" style={{marginTop:4}} title={it.title}>{it.title}</div>
      </div>
      <Button className="primary" disabled={Boolean(downloadingId)} onClick={async()=>{
       setDownloadingId(it.id);setNotice('');

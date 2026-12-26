@@ -302,6 +302,20 @@ def bootstrap() -> None:
             updated_at REAL NOT NULL
           );
           CREATE INDEX IF NOT EXISTS idx_wishlist_status ON wishlist_items(status, created_at DESC);
+          CREATE TABLE IF NOT EXISTS remote_streams (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            url TEXT NOT NULL,
+            source_type TEXT NOT NULL DEFAULT 'direct',
+            username TEXT NOT NULL DEFAULT '',
+            password TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            favorite INTEGER NOT NULL DEFAULT 0,
+            last_played REAL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_streams_updated ON remote_streams(favorite DESC, COALESCE(last_played, 0) DESC, created_at DESC);
           CREATE INDEX IF NOT EXISTS idx_media_bookmarks_media ON media_bookmarks(media_id,position);
           CREATE INDEX IF NOT EXISTS idx_media_bookmarks_created ON media_bookmarks(created_at DESC,id DESC);
           CREATE INDEX IF NOT EXISTS media_root_missing ON media(root_id,missing);
@@ -3688,10 +3702,10 @@ def library_stats():
             LIMIT 10
         ''').fetchall()
         top_rated_rows = db.execute('''
-            SELECT id, COALESCE(NULLIF(title, ''), name) AS title, user_rating, duration, favorite
+            SELECT id, COALESCE(NULLIF(title, ''), name) AS title, rating, duration, favorite
             FROM media
-            WHERE missing = 0 AND user_rating >= 4
-            ORDER BY user_rating DESC, favorite DESC, last_played DESC, id DESC
+            WHERE missing = 0 AND rating >= 4
+            ORDER BY rating DESC, favorite DESC, last_played DESC, id DESC
             LIMIT 12
         ''').fetchall()
     total_items = len(rows)
@@ -3837,7 +3851,7 @@ def library_stats():
         'watched_tags': [{'tag': k, 'count': v} for k, v in sorted(watched_tag_counts.items(), key=lambda x: (-x[1], x[0]))[:10]],
         'watched_makers': [{'maker': k, 'count': v} for k, v in sorted(watched_maker_counts.items(), key=lambda x: (-x[1], x[0]))[:8]],
         'hourly_activity': [{'hour': h, 'count': hourly_counts[h]} for h in range(24)],
-        'top_rated': [{'id': int(r['id']), 'title': str(r['title']), 'rating': float(r['user_rating'] or 0), 'duration': float(r['duration'] or 0), 'favorite': bool(r['favorite'])} for r in top_rated_rows],
+        'top_rated': [{'id': int(r['id']), 'title': str(r['title']), 'rating': float(r['rating'] or 0), 'duration': float(r['duration'] or 0), 'favorite': bool(r['favorite'])} for r in top_rated_rows],
         'completeness': {
             'unmatched': unmatched_count,
             'missing_cover': missing_cover_count,
@@ -4735,6 +4749,344 @@ def notify_webhook(body: WebhookNotifyInput):
         return webhook_notify.send_webhook(body.provider, body.url, body.title, body.body, body.event)
     except Exception as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+class RemoteStreamCreateInput(BaseModel):
+    title: str = Field(min_length=1, max_length=240)
+    url: str = Field(min_length=8, max_length=1200)
+    source_type: Literal['direct', 'm3u8', 'webdav', 'alist'] = 'direct'
+    username: str = Field(default='', max_length=160)
+    password: str = Field(default='', max_length=240)
+    note: str = Field(default='', max_length=500)
+
+
+class RemoteStreamUpdateInput(BaseModel):
+    title: str | None = Field(default=None, max_length=240)
+    note: str | None = Field(default=None, max_length=500)
+    favorite: bool | None = None
+    touch_played: bool = False
+
+
+class RemoteWebDavBrowseInput(BaseModel):
+    url: str = Field(min_length=8, max_length=1000)
+    username: str = Field(default='', max_length=160)
+    password: str = Field(default='', max_length=240)
+
+
+@app.get('/api/remote-streams')
+def list_remote_streams():
+    with read_connection() as db:
+        rows = db.execute(
+            'SELECT id, title, url, source_type, username, (password != "") AS has_auth, note, favorite, last_played, created_at, updated_at '
+            'FROM remote_streams ORDER BY favorite DESC, COALESCE(last_played, 0) DESC, created_at DESC'
+        ).fetchall()
+    return {'items': [{**dict(r), 'favorite': bool(r['favorite']), 'has_auth': bool(r['has_auth'])} for r in rows]}
+
+
+@app.post('/api/remote-streams')
+def create_remote_stream(body: RemoteStreamCreateInput):
+    from . import remote_streams
+    clean_url = remote_streams.validate_stream_url(body.url)
+    now = time.time()
+    stype = 'm3u8' if clean_url.lower().split('?', 1)[0].endswith('.m3u8') else body.source_type
+    with connection() as db:
+        existing = db.execute('SELECT id FROM remote_streams WHERE url=? LIMIT 1', (clean_url,)).fetchone()
+        if existing:
+            sid = int(existing['id'])
+            db.execute(
+                'UPDATE remote_streams SET title=?, source_type=?, username=COALESCE(NULLIF(?,""),username), '
+                'password=COALESCE(NULLIF(?,""),password), note=COALESCE(NULLIF(?,""),note), updated_at=? WHERE id=?',
+                (body.title.strip(), stype, body.username.strip(), body.password, body.note.strip(), now, sid),
+            )
+            return {'ok': True, 'id': sid, 'updated': True}
+        cur = db.execute(
+            'INSERT INTO remote_streams(title, url, source_type, username, password, note, favorite, created_at, updated_at) VALUES(?,?,?,?,?,?,0,?,?)',
+            (body.title.strip(), clean_url, stype, body.username.strip(), body.password, body.note.strip(), now, now),
+        )
+        return {'ok': True, 'id': int(cur.lastrowid), 'updated': False}
+
+
+@app.patch('/api/remote-streams/{stream_id}')
+def update_remote_stream(stream_id: int, body: RemoteStreamUpdateInput):
+    now = time.time()
+    with connection() as db:
+        row = db.execute('SELECT * FROM remote_streams WHERE id=?', (stream_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, '远程流条目不存在')
+        next_title = body.title.strip() if body.title is not None and body.title.strip() else row['title']
+        next_note = body.note.strip() if body.note is not None else row['note']
+        next_fav = int(body.favorite) if body.favorite is not None else int(row['favorite'])
+        next_played = now if body.touch_played else row['last_played']
+        db.execute(
+            'UPDATE remote_streams SET title=?, note=?, favorite=?, last_played=?, updated_at=? WHERE id=?',
+            (next_title, next_note, next_fav, next_played, now, stream_id),
+        )
+    return {'ok': True, 'id': stream_id, 'favorite': bool(next_fav)}
+
+
+@app.delete('/api/remote-streams/{stream_id}')
+def delete_remote_stream(stream_id: int):
+    with connection() as db:
+        cur = db.execute('DELETE FROM remote_streams WHERE id=?', (stream_id,))
+        if not cur.rowcount:
+            raise HTTPException(404, '远程流条目不存在')
+    return {'ok': True, 'id': stream_id}
+
+
+@app.post('/api/remote-streams/webdav-browse')
+def webdav_browse_remote_streams(body: RemoteWebDavBrowseInput):
+    from . import remote_streams
+    try:
+        return remote_streams.browse_webdav_videos(body.url, body.username, body.password)
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get('/api/remote-streams/{stream_id}/launch-target')
+def remote_stream_launch_target(stream_id: int):
+    from . import remote_streams
+    with read_connection() as db:
+        row = db.execute('SELECT id, title, url, username, password FROM remote_streams WHERE id=?', (stream_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, '远程流条目不存在')
+    auth = remote_streams.build_auth_header(str(row['username'] or ''), str(row['password'] or ''))
+    headers = {'Authorization': auth} if auth else {}
+    return {'id': int(row['id']), 'title': str(row['title']), 'url': str(row['url']), 'headers': headers}
+
+
+class AiThemePlaylistInput(BaseModel):
+    prompt: str = Field(min_length=2, max_length=300)
+    limit: int = Field(default=10, ge=3, le=20)
+    llama_url: str = Field(default='http://127.0.0.1:8080/v1', max_length=400)
+    llama_model: str = Field(default='', max_length=160)
+    llama_api_key: str = Field(default='', max_length=240)
+
+
+class AiViewingReportInput(BaseModel):
+    llama_url: str = Field(default='http://127.0.0.1:8080/v1', max_length=400)
+    llama_model: str = Field(default='', max_length=160)
+    llama_api_key: str = Field(default='', max_length=240)
+
+
+@app.post('/api/ai/curate-playlist')
+def ai_curate_playlist(body: AiThemePlaylistInput):
+    from . import ai_curator
+    with read_connection() as db:
+        rows = db.execute('''
+            SELECT m.id, COALESCE(NULLIF(m.title, ''), m.name) AS title, m.width, m.height,
+                   m.duration, m.rating, m.watched, m.favorite, m.tags
+            FROM media m
+            WHERE m.missing = 0
+            ORDER BY COALESCE(m.rating, 0) DESC, m.favorite DESC, m.created_at DESC
+            LIMIT 120
+        ''').fetchall()
+        actor_rows = db.execute('''
+            SELECT ma.media_id, a.name FROM media_actors ma JOIN actors a ON a.id = ma.actor_id
+        ''').fetchall()
+    actors_by_mid: dict[int, list[str]] = {}
+    for ar in actor_rows:
+        actors_by_mid.setdefault(int(ar['media_id']), []).append(str(ar['name']))
+    candidates: list[dict[str, Any]] = []
+    by_id: dict[int, dict[str, Any]] = {}
+    for r in rows:
+        mid = int(r['id'])
+        short = min(int(r['width'] or 0), int(r['height'] or 0))
+        res = '8K' if short >= 4320 else '4K' if short >= 2160 else '2K' if short >= 1440 else '1080P' if short >= 1080 else ''
+        try:
+            tags = [str(t) for t in json.loads(r['tags'] or '[]') if t][:6]
+        except (ValueError, TypeError):
+            tags = []
+        item = {
+            'id': mid,
+            'title': str(r['title']),
+            'res': res,
+            'duration_min': round(float(r['duration'] or 0) / 60.0),
+            'rating': float(r['rating']) if r['rating'] is not None else None,
+            'watched': bool(r['watched']),
+            'favorite': bool(r['favorite']),
+            'tags': tags,
+            'actors': actors_by_mid.get(mid, [])[:3],
+        }
+        candidates.append(item)
+        by_id[mid] = item
+    try:
+        result = ai_curator.curate_theme_playlist(body.prompt, candidates, body.llama_url, body.llama_model, body.llama_api_key, body.limit)
+        enriched_picks = [{**p, 'title': by_id[p['id']]['title'], 'res': by_id[p['id']]['res'], 'rating': by_id[p['id']]['rating']} for p in result['picks'] if p['id'] in by_id]
+        return {'playlist_name': result['playlist_name'], 'summary': result['summary'], 'picks': enriched_picks}
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post('/api/ai/viewing-report')
+def ai_viewing_report(body: AiViewingReportInput):
+    from . import ai_curator
+    stats = library_stats()
+    with read_connection() as db:
+        recent = db.execute('''
+            SELECT COALESCE(NULLIF(title, ''), name) AS title, rating
+            FROM media WHERE missing = 0 AND (last_played > 0 OR watched = 1)
+            ORDER BY COALESCE(last_played, 0) DESC, id DESC LIMIT 25
+        ''').fetchall()
+    recent_titles = [f"{r['title']}" + (f"（★{r['rating']}）" if r['rating'] else '') for r in recent]
+    top_actors = ', '.join(a['name'] for a in stats['watched_actors'][:5]) or '暂无'
+    top_tags = ', '.join(t['tag'] for t in stats['watched_tags'][:6]) or '暂无'
+    summary = (
+        f"总藏片 {stats['total_items']} 部，已看 {stats['watched_count']} 部（累计 {stats['watched_hours']} 小时），"
+        f"收藏 {stats['favorite_count']} 部；最常看演员：{top_actors}；高频标签：{top_tags}。"
+    )
+    try:
+        return ai_curator.generate_viewing_report(summary, recent_titles, body.llama_url, body.llama_model, body.llama_api_key)
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class ExternalHistoryImportInput(BaseModel):
+    content: str = Field(min_length=2, max_length=2_500_000)
+    add_unmatched_to_wishlist: bool = True
+
+
+def _parse_external_history_entries(raw: str) -> list[dict[str, Any]]:
+    import csv as _csv
+    import io as _io
+    text = (raw or '').lstrip('\ufeff').strip()
+    entries: list[dict[str, Any]] = []
+    if text.startswith('[') or text.startswith('{'):
+        data = json.loads(text)
+        rows = data if isinstance(data, list) else (data.get('items') or data.get('movies') or data.get('history') or [])
+        if isinstance(rows, list):
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                obj = r.get('movie') or r.get('show') or r
+                if not isinstance(obj, dict):
+                    continue
+                title = str(obj.get('title') or r.get('title') or r.get('name') or '').strip()
+                if not title:
+                    continue
+                raw_rating = r.get('rating') if r.get('rating') is not None else obj.get('rating')
+                rating: float | None = None
+                try:
+                    if raw_rating is not None and str(raw_rating).strip():
+                        rv = float(raw_rating)
+                        if rv > 5:
+                            rv = round(rv / 2.0, 1)
+                        if 0.5 <= rv <= 5.0:
+                            rating = rv
+                except (TypeError, ValueError):
+                    pass
+                year = 0
+                try:
+                    year = int(obj.get('year') or r.get('year') or 0)
+                except (TypeError, ValueError):
+                    year = 0
+                comment = str(r.get('comment') or r.get('note') or r.get('review') or '').strip()[:500]
+                entries.append({'title': title, 'year': year, 'rating': rating, 'comment': comment})
+        return entries
+
+    reader = _csv.DictReader(_io.StringIO(text))
+    for row in reader:
+        if not isinstance(row, dict):
+            continue
+        norm_row = {str(k or '').strip().lower(): str(v or '').strip() for k, v in row.items()}
+        title = ''
+        for k in ('标题', '片名', '名称', 'title', 'name', 'movie'):
+            if norm_row.get(k):
+                title = norm_row[k]
+                break
+        if not title:
+            continue
+        rating = None
+        for k in ('我的评分', '评分', 'rating', 'score', 'stars'):
+            if norm_row.get(k):
+                m = re.search(r'(\d+(?:\.\d+)?)', norm_row[k])
+                if m:
+                    rv = float(m.group(1))
+                    if rv > 5:
+                        rv = round(rv / 2.0, 1)
+                    if 0.5 <= rv <= 5.0:
+                        rating = rv
+                break
+        year = 0
+        for k in ('年份', 'year', '发行年份'):
+            if norm_row.get(k):
+                m = re.search(r'(19\d\d|20\d\d)', norm_row[k])
+                if m:
+                    year = int(m.group(1))
+                break
+        comment = ''
+        for k in ('短评', '评论', '备注', 'comment', 'note', 'review'):
+            if norm_row.get(k):
+                comment = norm_row[k][:500]
+                break
+        entries.append({'title': title, 'year': year, 'rating': rating, 'comment': comment})
+    return entries
+
+
+@app.post('/api/library/import-history')
+def import_external_history(body: ExternalHistoryImportInput):
+    try:
+        entries = _parse_external_history_entries(body.content)
+    except Exception as exc:
+        raise HTTPException(400, f'无法解析导入文件（请确认是标准 CSV 或 JSON）：{exc}') from exc
+    if not entries:
+        raise HTTPException(400, '未在文件中识别到有效的影片记录（需包含 标题/title 列）')
+
+    def _norm_title(s: str) -> str:
+        return re.sub(r'[\s\-_:：·,，.。!?！？()（）\[\]【】]+', '', (s or '').lower())
+
+    now = time.time()
+    matched_updated = 0
+    wishlist_added = 0
+    skipped = 0
+    with connection() as db:
+        media_rows = db.execute('''
+            SELECT m.id, m.title, m.name, m.rating, m.user_note,
+                   COALESCE(c.localized_title, '') AS loc_title, COALESCE(c.original_title, '') AS orig_title,
+                   COALESCE(c.normalized_number, c.number, '') AS code
+            FROM media m LEFT JOIN media_catalog_meta c ON c.media_id = m.id
+            WHERE m.missing = 0
+        ''').fetchall()
+        title_index: dict[str, dict[str, Any]] = {}
+        for mr in media_rows:
+            rec = dict(mr)
+            for cand in (rec['title'], rec['loc_title'], rec['orig_title'], Path(str(rec['name'] or '')).stem, rec['code']):
+                nk = _norm_title(str(cand or ''))
+                if len(nk) >= 2 and nk not in title_index:
+                    title_index[nk] = rec
+
+        for entry in entries[:2000]:
+            nk = _norm_title(entry['title'])
+            hit = title_index.get(nk)
+            if hit:
+                mid = int(hit['id'])
+                next_rating = int(round(entry['rating'])) if entry['rating'] is not None else hit['rating']
+                cur_note = str(hit['user_note'] or '').strip()
+                next_note = cur_note or entry['comment']
+                db.execute(
+                    'UPDATE media SET watched=1, rating=?, user_note=?, last_played=COALESCE(last_played, ?) WHERE id=?',
+                    (next_rating, next_note, now, mid),
+                )
+                matched_updated += 1
+            elif body.add_unmatched_to_wishlist:
+                exists = db.execute('SELECT 1 FROM wishlist_items WHERE LOWER(title)=LOWER(?) LIMIT 1', (entry['title'],)).fetchone()
+                if not exists:
+                    db.execute(
+                        'INSERT INTO wishlist_items(title, number, media_type, year, release_date, actors_json, cover_url, overview, source_provider, source_url, note, status, created_at, updated_at) '
+                        'VALUES(?,"","movie",?,"","[]","","","import","",?,"wanted",?,?)',
+                        (entry['title'][:240], int(entry['year'] or 0), entry['comment'], now, now),
+                    )
+                    wishlist_added += 1
+                else:
+                    skipped += 1
+            else:
+                skipped += 1
+    return {
+        'ok': True,
+        'total_parsed': len(entries),
+        'matched_updated': matched_updated,
+        'wishlist_added': wishlist_added,
+        'skipped': skipped,
+    }
 
 
 @app.get('/api/bookmarks')

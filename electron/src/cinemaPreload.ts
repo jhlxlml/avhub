@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  revealDownloadedUpdate:(filePath:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'reveal',path:filePath}),
  onUpdateDownload:(listener:(value:unknown)=>void)=>subscribe('avhub:update-download',listener),
  companion:(action:'status'|'start'|'stop'|'rotate-pin'):Promise<unknown>=>ipcRenderer.invoke('cinema:companion',action),
+ playRemoteStream:(streamId:number):Promise<unknown>=>ipcRenderer.invoke('cinema:play-remote-stream',streamId),
  onTvRemote:(listener:(action:string)=>void)=>subscribe('avhub:tv-remote',value=>{if(typeof value==='string')listener(value);}),
 });
 contextBridge.exposeInMainWorld('cinemaScraper',Object.freeze({

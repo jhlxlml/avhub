@@ -46,11 +46,11 @@ export function BackgroundTaskCenterModal({
  const activeJobs=jobs.filter(j=>['queued','extracting','transcribing','translating'].includes(j.status));
  const recentJobs=jobs.filter(j=>!['queued','extracting','transcribing','translating'].includes(j.status)).slice(0,12);
 
- return <Modal title="后台任务中心" onClose={onClose}>
-  <div className="stack" style={{gap:14}}>
-   <section className="panel" style={{padding:14}}>
-    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}>
-     <div style={{display:'flex',alignItems:'center',gap:8}}>
+ return <Modal wide title="后台任务中心" onClose={onClose}>
+  <div className="hub-modal">
+   <section className="hub-section-card">
+    <div className="hub-toolbar">
+     <div className="hub-row-head">
       <FolderSync size={16}/>
       <strong>媒体库扫描</strong>
       <Badge tone={scanRunning?'amber':scan?.status==='error'?'red':'green'}>
@@ -62,16 +62,16 @@ export function BackgroundTaskCenterModal({
       <Button onClick={()=>{onClose();onOpenManagement();}}>媒体管理</Button>
      </div>
     </div>
-    {scan&&<div style={{marginTop:8,fontSize:12.5,opacity:0.82}}>
+    {scan&&<div className="hub-row-sub" style={{marginTop:0}}>
      {scanRunning?`已扫描 ${scan.scanned} / ${scan.total||'…'}（${scanPct}%）· 更新 ${scan.updated} · 错误 ${scan.errors}`
       :scan.scanned>0?`上次扫描：共 ${scan.scanned} 项 · 更新 ${scan.updated} · 错误 ${scan.errors}`
       :'当前无进行中的目录扫描任务'}
     </div>}
    </section>
 
-   <section className="panel" style={{padding:14}}>
-    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}>
-     <div style={{display:'flex',alignItems:'center',gap:8}}>
+   <section className="hub-section-card">
+    <div className="hub-toolbar">
+     <div className="hub-row-head">
       <Smartphone size={16}/>
       <strong>局域网手机伴侣</strong>
       <Badge tone={companion.running?'green':undefined}>{companion.running?`运行中 · 端口 ${companion.port??''}`:'未开启'}</Badge>
@@ -89,12 +89,12 @@ export function BackgroundTaskCenterModal({
       }}>{companion.running?'停止':'快速开启'}</Button>
      </div>
     </div>
-    {companion.running&&companion.urls[0]&&<div style={{marginTop:8,fontSize:12,opacity:0.78,wordBreak:'break-all'}}>{companion.urls[0]}</div>}
+    {companion.running&&companion.urls[0]&&<div className="hub-row-sub" style={{marginTop:0,whiteSpace:'normal',wordBreak:'break-all'}}>{companion.urls[0]}</div>}
    </section>
 
-   <section className="panel" style={{padding:14}}>
-    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:10}}>
-     <div style={{display:'flex',alignItems:'center',gap:8}}>
+   <section className="hub-section-card">
+    <div className="hub-toolbar">
+     <div className="hub-row-head">
       <Sparkles size={16}/>
       <strong>离线 AI 字幕与翻译队列</strong>
       {activeJobs.length>0&&<Badge tone="amber">{activeJobs.length} 项进行中</Badge>}
@@ -102,18 +102,18 @@ export function BackgroundTaskCenterModal({
      <Button onClick={()=>void refresh()}><RefreshCw size={13}/>刷新</Button>
     </div>
 
-    {loading?<div className="skeleton"/>:jobs.length===0?<Empty title="暂无 AI 字幕任务">在任意作品详情页点击「AI 离线字幕」即可加入离线语音识别与翻译队列。</Empty>:<div className="stack" style={{gap:8,maxHeight:320,overflowY:'auto'}}>
+    {loading?<div className="skeleton"/>:jobs.length===0?<Empty title="暂无 AI 字幕任务">在任意作品详情页点击「AI 离线字幕」即可加入离线语音识别与翻译队列。</Empty>:<div className="hub-list" style={{maxHeight:300}}>
      {[...activeJobs,...recentJobs].map(job=>{
       const running=['queued','extracting','transcribing','translating'].includes(job.status);
       const tone=running?'amber':job.status==='completed'?'green':'red';
       const label=job.status==='queued'?'排队中':job.status==='extracting'?'提取音轨':job.status==='transcribing'?'识别中':job.status==='translating'?'翻译中':job.status==='completed'?'已完成':job.status==='cancelled'?'已取消':'已中断';
-      return <div key={job.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,padding:'10px 12px',borderRadius:10,background:'var(--surface-2,rgba(255,255,255,0.04))'}}>
-       <div style={{minWidth:0,flex:1}}>
-        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+      return <div key={job.id} className="hub-row" style={{background:'var(--surface)'}}>
+       <div className="hub-row-main">
+        <div className="hub-row-head">
          <Badge tone={tone}>{running?<Activity size={11}/>:job.status==='completed'?<CheckCircle2 size={11}/>:<XCircle size={11}/>} {label}{running?` ${job.progress}%`:''}</Badge>
-         <strong style={{fontSize:13,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:280}}>{job.title||`作品 #${job.media_id}`}</strong>
+         <strong className="hub-row-title" style={{maxWidth:280}}>{job.title||`作品 #${job.media_id}`}</strong>
         </div>
-        <div style={{fontSize:12,opacity:0.76,marginTop:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{job.message||job.error||job.output_name||''}</div>
+        <div className="hub-row-sub">{job.message||job.error||job.output_name||''}</div>
        </div>
        <div className="actions" style={{flexShrink:0}}>
         {running&&<Button className="danger" disabled={busyId===job.id} onClick={async()=>{

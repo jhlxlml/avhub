@@ -39,6 +39,7 @@ declare global {
    revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
    onUpdateDownload?:(listener:(value:unknown)=>void)=>()=>void;
    companion?:(action:'status'|'start'|'stop'|'rotate-pin')=>Promise<unknown>;
+   playRemoteStream?:(streamId:number)=>Promise<unknown>;
    onTvRemote?:(listener:(action:string)=>void)=>()=>void;
   };
  }
@@ -802,6 +803,68 @@ export async function searchLiveOnlineSubtitles(mediaId:number,query:string,lang
 }
 export async function downloadLiveOnlineSubtitle(mediaId:number,provider:string,downloadRef:string,title:string,lang='zh',opensubtitlesApiKey=''){
  return object(await mutateLive('POST',`/api/media/${mediaId}/subtitles/online-download`,{provider,download_ref:downloadRef,title,lang,opensubtitles_api_key:opensubtitlesApiKey}));
+}
+export type LiveRemoteStream={id:number;title:string;url:string;source_type:'direct'|'m3u8'|'webdav'|'alist';username:string;has_auth:boolean;note:string;favorite:boolean;last_played:number|null;created_at:number;updated_at:number};
+export async function listLiveRemoteStreams(signal?:AbortSignal):Promise<LiveRemoteStream[]>{
+ const o=object(await readLive('/api/remote-streams',signal??new AbortController().signal));
+ return Array.isArray(o.items)?o.items.flatMap(it=>{
+  if(!it||typeof it!=='object'||Array.isArray(it))return [];
+  const r=it as Record<string,unknown>;
+  const id=number(r.id);
+  if(id<=0)return [];
+  const st=text(r.source_type);
+  return [{
+   id,
+   title:text(r.title),
+   url:text(r.url),
+   source_type:st==='m3u8'||st==='webdav'||st==='alist'?st:'direct',
+   username:text(r.username),
+   has_auth:r.has_auth===true,
+   note:text(r.note),
+   favorite:r.favorite===true,
+   last_played:typeof r.last_played==='number'?r.last_played:null,
+   created_at:number(r.created_at),
+   updated_at:number(r.updated_at),
+  }];
+ }):[];
+}
+export async function addLiveRemoteStream(input:{title:string;url:string;source_type?:'direct'|'m3u8'|'webdav'|'alist';username?:string;password?:string;note?:string}){
+ return object(await mutateLive('POST','/api/remote-streams',input));
+}
+export async function updateLiveRemoteStream(id:number,patch:{title?:string;note?:string;favorite?:boolean}){
+ return object(await mutateLive('PATCH',`/api/remote-streams/${id}`,patch));
+}
+export async function deleteLiveRemoteStream(id:number){
+ return object(await mutateLive('DELETE',`/api/remote-streams/${id}`));
+}
+export async function browseLiveWebDavVideos(url:string,username='',password=''){
+ const o=object(await mutateLive('POST','/api/remote-streams/webdav-browse',{url,username,password}));
+ const folders=Array.isArray(o.folders)?o.folders.flatMap(f=>f&&typeof f==='object'&&!Array.isArray(f)?[{name:text((f as Record<string,unknown>).name),url:text((f as Record<string,unknown>).url)}]:[]):[];
+ const videos=Array.isArray(o.videos)?o.videos.flatMap(v=>v&&typeof v==='object'&&!Array.isArray(v)?[{name:text((v as Record<string,unknown>).name),url:text((v as Record<string,unknown>).url),size:number((v as Record<string,unknown>).size),ext:text((v as Record<string,unknown>).ext)}]:[]):[];
+ return {url:text(o.url),folders,videos};
+}
+export async function playLiveRemoteStream(streamId:number){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.playRemoteStream)throw new Error('远程流播放桥接尚未就绪');
+ return object(await bridge.playRemoteStream(streamId));
+}
+export type LiveAiThemePlaylistResult={playlist_name:string;summary:string;picks:{id:number;title:string;res:string;rating:number|null;reason:string}[]};
+export async function curateLiveThemePlaylist(prompt:string,limit=10,options:{llama_url?:string;llama_model?:string;llama_api_key?:string}={}){
+ const o=object(await mutateLive('POST','/api/ai/curate-playlist',{prompt,limit,...options}));
+ const picks=Array.isArray(o.picks)?o.picks.flatMap(p=>{
+  if(!p||typeof p!=='object'||Array.isArray(p))return [];
+  const r=p as Record<string,unknown>;
+  const id=number(r.id);
+  return id>0?[{id,title:text(r.title),res:text(r.res),rating:typeof r.rating==='number'?r.rating:null,reason:text(r.reason)}]:[];
+ }):[];
+ return {playlist_name:text(o.playlist_name),summary:text(o.summary),picks} as LiveAiThemePlaylistResult;
+}
+export async function generateLiveViewingReport(options:{llama_url?:string;llama_model?:string;llama_api_key?:string}={}){
+ const o=object(await mutateLive('POST','/api/ai/viewing-report',options));
+ return text(o.report);
+}
+export async function importLiveExternalHistory(content:string,addUnmatchedToWishlist=true){
+ return object(await mutateLive('POST','/api/library/import-history',{content,add_unmatched_to_wishlist:addUnmatchedToWishlist}));
 }
 export type LiveSubtitleSearchHit={media_id:number;title:string;filename:string;start_sec:number;text:string};
 export async function curateLiveMedia(mediaId:number,action:'translate_overview'|'suggest_tags'|'summarize_note',options:{llama_url?:string;llama_model?:string;llama_api_key?:string;apply?:boolean}={}){

@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react';
-import {ArrowUpRight,CheckCircle2,Heart,Plus,Radar,RefreshCw,Search,Trash2,X} from 'lucide-react';
-import {Badge,Button,Empty,Modal,Notice} from './ui';
+import {ArrowUpRight,CheckCircle2,Heart,Plus,Radar,RefreshCw,Search,Trash2} from 'lucide-react';
+import {Badge,Button,Empty,Modal} from './ui';
 import {addLiveWishlist,deleteLiveWishlist,listLiveWishlist,type LiveWishlistItem} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {Candidate,Snapshot} from '../../engine/contracts.mjs';
@@ -34,9 +34,8 @@ export function WishlistModal({
  const [quickNote,setQuickNote]=useState('');
  const [busy,setBusy]=useState(false);
 
- // Online Radar state
  const [radarQuery,setRadarQuery]=useState(initialQuery);
- const [radarType,setRadarType]=useState<'jav'|'movie'>(/^[A-Za-z]{2,6}-?\d{2,5}$/i.test(initialQuery.trim())||/[\u3040-\u30ff]/.test(initialQuery)?'jav':'jav');
+ const [radarType,setRadarType]=useState<'jav'|'movie'>('jav');
  const [radarBusy,setRadarBusy]=useState(false);
  const [radarError,setRadarError]=useState('');
  const [radarCandidates,setRadarCandidates]=useState<Candidate[]>([]);
@@ -115,14 +114,14 @@ export function WishlistModal({
  const acquiredCount=items.filter(it=>it.status==='acquired').length;
 
  return <Modal wide title="联网想看清单 & 新作雷达" onClose={onClose}>
-  <div className="stack" style={{gap:12}}>
-   <div className="tabs" role="tablist">
-    <Button role="tab" aria-selected={tab==='wishlist'} className={tab==='wishlist'?'primary':undefined} onClick={()=>setTab('wishlist')}><Heart size={14}/>想看清单 ({wantedCount}{acquiredCount?` · 已入库 ${acquiredCount}`:''})</Button>
-    <Button role="tab" aria-selected={tab==='radar'} className={tab==='radar'?'primary':undefined} onClick={()=>setTab('radar')}><Radar size={14}/>联网新作雷达</Button>
+  <div className="hub-modal">
+   <div className="hub-segmented" role="tablist">
+    <button type="button" role="tab" aria-selected={tab==='wishlist'} className={`hub-seg-btn ${tab==='wishlist'?'is-active':''}`} onClick={()=>setTab('wishlist')}><Heart size={14}/>想看清单 ({wantedCount}{acquiredCount?` · 已入库 ${acquiredCount}`:''})</button>
+    <button type="button" role="tab" aria-selected={tab==='radar'} className={`hub-seg-btn ${tab==='radar'?'is-active':''}`} onClick={()=>setTab('radar')}><Radar size={14}/>联网新作雷达</button>
    </div>
 
    {tab==='wishlist'&&<>
-    <form style={{display:'flex',gap:8,flexWrap:'wrap'}} onSubmit={async e=>{
+    <form className="hub-form-bar" onSubmit={async e=>{
      e.preventDefault();
      const raw=quickInput.trim();
      if(!raw||busy)return;
@@ -140,21 +139,21 @@ export function WishlistModal({
      <input aria-label="想看备注" placeholder="备注（可选，如画质要求/来源）" value={quickNote} onChange={e=>setQuickNote(e.target.value)} style={{flex:1,minWidth:150}}/>
      <Button className="primary" type="submit" disabled={busy||!quickInput.trim()}><Plus size={14}/>加入想看</Button>
     </form>
-    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
-     <div className="actions">
-      {([['all',`全部 (${items.length})`],['wanted',`待入库 (${wantedCount})`],['acquired',`已入库 (${acquiredCount})`]] as const).map(([k,lbl])=><Button key={k} className={filter===k?'primary':undefined} onClick={()=>setFilter(k)}>{lbl}</Button>)}
+    <div className="hub-toolbar">
+     <div className="hub-chips">
+      {([['all',`全部 (${items.length})`],['wanted',`待入库 (${wantedCount})`],['acquired',`已入库 (${acquiredCount})`]] as const).map(([k,lbl])=><button key={k} type="button" className={`hub-chip ${filter===k?'is-active':''}`} onClick={()=>setFilter(k)}>{lbl}</button>)}
      </div>
      <Button onClick={()=>void refreshWishlist()}><RefreshCw size={13}/>核销本地库</Button>
     </div>
-    {loading?<div className="skeleton"/>:!visibleWishlist.length?<Empty title="想看清单为空">可在上方手动输入番号/片名，或切到「联网新作雷达」搜索未入库作品一键收藏；本地下载入库后将自动核销。</Empty>:<div className="stack" style={{gap:8,maxHeight:400,overflowY:'auto'}}>
-     {visibleWishlist.map(item=><div key={item.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'10px 12px',borderRadius:12,background:'var(--surface-2,rgba(255,255,255,0.04))'}}>
-      <div style={{minWidth:0,flex:1}}>
-       <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+    {loading?<div className="skeleton"/>:!visibleWishlist.length?<Empty title="想看清单为空">可在上方手动输入番号/片名，或切到「联网新作雷达」搜索未入库作品一键收藏；本地下载入库后将自动核销。</Empty>:<div className="hub-list">
+     {visibleWishlist.map(item=><div key={item.id} className="hub-row">
+      <div className="hub-row-main">
+       <div className="hub-row-head">
         <Badge tone={item.status==='acquired'?'green':'amber'}>{item.status==='acquired'?<><CheckCircle2 size={11}/> 已入库</>:'待入库'}</Badge>
         {item.number&&<Badge>{item.number}</Badge>}
-        <strong style={{fontSize:13.5,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:360}}>{privacy&&item.media_type==='jav'?'已隐藏作品':item.title}</strong>
+        <strong className="hub-row-title">{privacy&&item.media_type==='jav'?'已隐藏作品':item.title}</strong>
        </div>
-       <div style={{fontSize:12,opacity:0.75,marginTop:4}}>
+       <div className="hub-row-sub">
         {[item.release_date||item.year||'',item.actors.slice(0,3).join(' / '),item.source_provider?`来源 ${item.source_provider.toUpperCase()}`:'',item.note?`备注：${item.note}`:''].filter(Boolean).join(' · ')||'等待入库自动核销'}
        </div>
       </div>
@@ -167,7 +166,7 @@ export function WishlistModal({
    </>}
 
    {tab==='radar'&&<>
-    <form style={{display:'flex',gap:8,flexWrap:'wrap'}} onSubmit={e=>{e.preventDefault();void runRadarSearch();}}>
+    <form className="hub-form-bar" onSubmit={e=>{e.preventDefault();void runRadarSearch();}}>
      <select aria-label="检索类型" value={radarType} onChange={e=>setRadarType(e.target.value as 'jav'|'movie')}>
       <option value="jav">JAV / 番号 / 演员</option>
       <option value="movie">电影 / 剧集 (TMDB)</option>
@@ -175,8 +174,8 @@ export function WishlistModal({
      <input autoFocus aria-label="联网搜索新作或未入库作品" placeholder="输入演员名、番号或电影名，联网比对本地片库…" value={radarQuery} onChange={e=>setRadarQuery(e.target.value)} style={{flex:1,minWidth:220}}/>
      <Button className="primary" type="submit" disabled={radarBusy||!radarQuery.trim()}><Search size={14}/>{radarBusy?'联网检索中…':'雷达扫描'}</Button>
     </form>
-    {radarError&&<Notice tone="error">{radarError}</Notice>}
-    {!radarCandidates.length?<Empty title={radarBusy?'正在联网拉取多源候选…':'输入演员名、番号或片名开始雷达扫描'}>自动比对本地片库，高亮标注「已入库」与「未入库」，缺片一键加入想看清单。</Empty>:<div className="stack" style={{gap:8,maxHeight:400,overflowY:'auto'}}>
+    {radarError&&<div className="hub-banner is-error">{radarError}</div>}
+    {!radarCandidates.length?<Empty title={radarBusy?'正在联网拉取多源候选…':'输入演员名、番号或片名开始雷达扫描'}>自动比对本地片库，高亮标注「已入库」与「未入库」，缺片一键加入想看清单。</Empty>:<div className="hub-list">
      {radarCandidates.map(cand=>{
       const f=cand.fields??{};
       const cNum=String(f.normalizedNumber||f.number||'').trim();
@@ -185,15 +184,15 @@ export function WishlistModal({
       const localId=(cCode.length>=4?localLookup.codes.get(cCode):undefined)??localLookup.titles.get(cTitle.toLowerCase());
       const inWish=items.some(w=>(cCode.length>=4&&normCode(w.number)===cCode)||w.title.toLowerCase()===cTitle.toLowerCase());
       const cActors=Array.isArray(f.cast)?f.cast.map(a=>typeof a==='string'?a:a&&typeof a==='object'&&typeof (a as {name?:unknown}).name==='string'?(a as {name:string}).name:'').filter(Boolean):[];
-      return <div key={cand.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'10px 12px',borderRadius:12,background:'var(--surface-2,rgba(255,255,255,0.04))'}}>
-       <div style={{minWidth:0,flex:1}}>
-        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+      return <div key={cand.id} className="hub-row">
+       <div className="hub-row-main">
+        <div className="hub-row-head">
          {localId?<Badge tone="green">库中已有</Badge>:<Badge tone="amber">未入库</Badge>}
          {cNum&&<Badge>{cNum}</Badge>}
          <Badge>{cand.provider.toUpperCase()}</Badge>
-         <strong style={{fontSize:13.5,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:360}}>{privacy&&radarType==='jav'?'已隐藏作品':cTitle}</strong>
+         <strong className="hub-row-title">{privacy&&radarType==='jav'?'已隐藏作品':cTitle}</strong>
         </div>
-        <div style={{fontSize:12,opacity:0.75,marginTop:4}}>
+        <div className="hub-row-sub">
          {[typeof f.releaseDate==='string'?f.releaseDate:'',cActors.slice(0,3).join(' / ')].filter(Boolean).join(' · ')||'联网检索结果'}
         </div>
        </div>
