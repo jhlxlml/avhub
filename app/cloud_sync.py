@@ -128,16 +128,12 @@ def export_sync_payload(db) -> dict[str, Any]:
             } for x in pitems],
         })
 
-    wish_rows = db.execute('SELECT title, number, media_type, year, release_date, actors_json, cover_url, overview, source_provider, source_url, note, status, created_at, updated_at FROM wishlist_items').fetchall()
-    wishlist = [dict(w) for w in wish_rows]
-
     return {
         'schema': 'avhub-sync-v1',
         'exported_at': time.time(),
         'media': media_entries,
         'bookmarks': bookmarks,
         'playlists': playlists,
-        'wishlist': wishlist,
     }
 
 
@@ -181,7 +177,7 @@ def merge_sync_payload(db, payload: dict[str, Any]) -> dict[str, int]:
     if not isinstance(payload, dict) or payload.get('schema') != 'avhub-sync-v1':
         raise ValueError('远端同步文件格式不受支持')
     by_code, by_name, by_title = _build_local_media_lookup(db)
-    stats = {'media_updated': 0, 'bookmarks_added': 0, 'playlists_merged': 0, 'wishlist_merged': 0}
+    stats = {'media_updated': 0, 'bookmarks_added': 0, 'playlists_merged': 0}
 
     for entry in payload.get('media') or []:
         if not isinstance(entry, dict):
@@ -272,34 +268,6 @@ def merge_sync_payload(db, payload: dict[str, Any]) -> dict[str, int]:
                 added_any = True
         if added_any:
             stats['playlists_merged'] += 1
-
-    for w in payload.get('wishlist') or []:
-        if not isinstance(w, dict):
-            continue
-        title = str(w.get('title') or '').strip()
-        number = str(w.get('number') or '').strip().upper()
-        if not title:
-            continue
-        exists = None
-        if number:
-            exists = db.execute('SELECT id FROM wishlist_items WHERE UPPER(number)=? LIMIT 1', (number,)).fetchone()
-        if not exists:
-            exists = db.execute('SELECT id FROM wishlist_items WHERE LOWER(title)=LOWER(?) LIMIT 1', (title,)).fetchone()
-        if not exists:
-            now = time.time()
-            db.execute(
-                'INSERT INTO wishlist_items(title, number, media_type, year, release_date, actors_json, cover_url, overview, source_provider, source_url, note, status, created_at, updated_at) '
-                'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                (
-                    title, number, str(w.get('media_type') or 'movie'), int(w.get('year') or 0),
-                    str(w.get('release_date') or ''), str(w.get('actors_json') or '[]'),
-                    str(w.get('cover_url') or ''), str(w.get('overview') or ''),
-                    str(w.get('source_provider') or ''), str(w.get('source_url') or ''),
-                    str(w.get('note') or ''), 'acquired' if w.get('status') == 'acquired' else 'wanted',
-                    float(w.get('created_at') or now), float(w.get('updated_at') or now),
-                ),
-            )
-            stats['wishlist_merged'] += 1
 
     return stats
 

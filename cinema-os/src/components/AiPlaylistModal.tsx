@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {ArrowUpRight,Copy,FileText,Info,ListPlus,Send,Sparkles} from 'lucide-react';
 import {Badge,Button,Empty,Modal} from './ui';
-import {curateLiveThemePlaylist,fireConfiguredWebhook,generateLiveViewingReport,mutateLive,type LiveAiThemePlaylistResult} from '../services/LiveCatalog';
+import {addLivePlaylistItem,curateLiveThemePlaylist,fireConfiguredWebhook,generateLiveViewingReport,mutateLive,type LiveAiThemePlaylistResult} from '../services/LiveCatalog';
 
 function readAiEndpointConfig(){
  try{
@@ -99,7 +99,7 @@ export function AiPlaylistModal({
        try{
         const created=await mutateLive('POST','/api/playlists',{name:result.playlist_name}) as {id?:number};
         if(typeof created?.id==='number'){
-         await mutateLive('POST',`/api/playlists/${created.id}/items`,{media_ids:result.picks.map(p=>p.id)});
+         for(const p of result.picks)await addLivePlaylistItem(created.id,p.id);
          onCreatedPlaylist();
          notify(`已保存 AI 主题片单「${result.playlist_name}」（共 ${result.picks.length} 部）。`);
          onClose();

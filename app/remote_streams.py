@@ -105,3 +105,37 @@ def browse_webdav_videos(raw_url: str, username: str = '', password: str = '') -
     folders.sort(key=lambda x: x['name'].lower())
     videos.sort(key=lambda x: x['name'].lower())
     return {'url': url, 'folders': folders[:120], 'videos': videos[:200]}
+
+
+def parse_m3u_playlist(raw_content: str) -> list[dict[str, str]]:
+    import re
+    text = (raw_content or '').lstrip('\ufeff')
+    entries: list[dict[str, str]] = []
+    pending_title = ''
+    pending_group = ''
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith('#EXTINF:'):
+            g_match = re.search(r'group-title="([^"]+)"', line, re.I)
+            pending_group = g_match.group(1).strip()[:80] if g_match else ''
+            comma = line.rfind(',')
+            pending_title = line[comma + 1:].strip()[:200] if comma >= 0 else ''
+            continue
+        if line.startswith('#'):
+            continue
+        if line.lower().startswith(('http://', 'https://')):
+            try:
+                clean = validate_stream_url(line)
+            except ValueError:
+                pending_title = ''
+                pending_group = ''
+                continue
+            title = pending_title or Path(urllib.parse.unquote(urllib.parse.urlparse(clean).path)).stem or '远程频道'
+            entries.append({'title': title[:240], 'url': clean, 'group': pending_group})
+            pending_title = ''
+            pending_group = ''
+            if len(entries) >= 500:
+                break
+    return entries

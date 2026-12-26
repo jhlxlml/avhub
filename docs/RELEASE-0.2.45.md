@@ -1,13 +1,12 @@
 # AVHub 0.2.45
 
-## 联网生态：想看清单雷达、WebDAV 多设备云同步、在线字幕与双模 AI
+## 联网生态：WebDAV 多设备云同步、远程直链影院、在线字幕与双模 AI
 
-- **联网「想看清单」& 演员新作雷达**：顶栏、`Ctrl + K` 及演员详情页新增「联网查新作 / 想看清单」中心。支持直接通过多源刮削器联网搜索未入库作品或演员最新作品，自动对比本地片库高亮「库中已有 / 未入库」，缺片一键加入想看清单；本地下载入库后自动核销并直跳播放。
-- **WebDAV 多设备云同步**：在「设置 → 数据」新增 WebDAV 双向增量同步（支持坚果云、群晖 NAS、Alist、Nextcloud），按番号/文件名跨盘符精准对齐，秒级同步观看进度、已看状态、收藏、评分、观影笔记、精彩书签、片单与想看清单（不上传大体积视频原文件）。
+- **WebDAV 多设备云同步**：在「设置 → 数据」新增 WebDAV 双向增量同步（支持坚果云、群晖 NAS、Alist、Nextcloud），按番号/文件名跨盘符精准对齐，秒级同步观看进度、已看状态、收藏、评分、观影笔记、精彩书签与片单（不上传大体积视频原文件）。
 - **在线字幕雷达（一键托管挂载）**：作品详情页新增「联网搜字幕」，内置免 Key 公共字幕源（SubtitleCat）并支持可选 OpenSubtitles 官方 API Key；下载的字幕（含 `.zip` 自动解包）统一存入 AVHub 托管目录并自动设为默认字幕，绝不改动原视频文件夹。
-- **云端 + 本地双模 AI 预设 & Webhook 手机推送**：AI 字幕翻译与策展新增 **本地 llama.cpp / DeepSeek / OpenAI / Gemini / 硅基流动 / OpenRouter** 一键预设；支持配置 **Bark / 飞书 / 企业微信 / 自定义 JSON Webhook**，在离线 AI 字幕完成/中断或想看清单入库核销时自动推送手机提醒。
+- **云端 + 本地双模 AI 预设 & Webhook 手机推送**：AI 字幕翻译与策展新增 **本地 llama.cpp / DeepSeek / OpenAI / Gemini / 硅基流动 / OpenRouter** 一键预设；支持配置 **Bark / 飞书 / 企业微信 / 自定义 JSON Webhook**，在离线 AI 字幕完成或中断时自动推送手机提醒。
 - **远程媒体源 & 直链影院（MPV 原画流式直播）**：新增远程直链影院，支持添加 HTTP(S) / M3U8 / Alist / WebDAV 视频直链及逐层浏览 WebDAV/Alist 远程目录，免下载直接拉起独立 MPV 原画流式播放。
-- **自动化守护、AI 主题片单月报 & 豆瓣/Trakt 导入**：支持开启 WebDAV 启动自动拉取与每 30 分钟后台自动双向同步；新增「AI 策展师」一句话生成主题片单与私人观影月报；支持一键导入豆瓣 CSV / Trakt JSON 观影记录并自动将未入库影片转入想看清单；全套新建功能弹窗均已统一深色/浅色双主题设计规范。
+- **自动化守护、AI 主题片单月报 & 豆瓣/Trakt 导入**：支持开启 WebDAV 启动自动拉取与每 30 分钟后台自动双向同步；新增「AI 策展师」一句话生成主题片单与私人观影月报；支持一键导入豆瓣 CSV / Trakt JSON 观影记录；全套新建功能弹窗均已统一深色/浅色双主题设计规范。
 
 ## 手机伴侣 2.5（PWA + 字幕同步 + 客厅无线遥控）
 
@@ -29,12 +28,11 @@
 
 ## English
 
-- **Connected Ecosystem (Wishlist Radar, WebDAV Sync, Online Subtitles, Cloud AI & Webhooks)**:
-  - Added Wishlist & New Release Radar (`GET/POST/PATCH/DELETE /api/wishlist` + `WishlistModal` + Actor "Check New Releases"), automatically reconciling wanted titles against local library acquisitions.
-  - Added zero-dependency WebDAV two-way incremental sync (`app/cloud_sync.py`) matching across devices by code/filename/title for progress, favorites, ratings, notes, bookmarks, playlists, and wishlist.
+- **Connected Ecosystem (WebDAV Sync, Remote Streams, Online Subtitles, Cloud AI & Webhooks)**:
+  - Added zero-dependency WebDAV two-way incremental sync (`app/cloud_sync.py`) matching across devices by code/filename/title for progress, favorites, ratings, notes, bookmarks, and playlists.
   - Added Online Subtitle Radar (`app/online_subtitles.py` + `OnlineSubtitleModal`) supporting SubtitleCat and optional OpenSubtitles API Key with managed attachment into `DATA/subtitles/<id>`.
   - Added one-click Cloud/Local AI endpoint presets (llama.cpp, DeepSeek, OpenAI, Gemini, SiliconFlow, OpenRouter) and Webhook push notifications (Bark, Feishu, WeCom, generic JSON).
-  - Added Remote Streams & WebDAV/Alist directory browser with direct independent MPV streaming playback, automatic WebDAV background sync & wishlist acquisition webhook alerts, AI Theme Playlist Generator & Viewing Report, Douban CSV / Trakt JSON history importer, and a unified dark/light modal design system across all new hub dialogs.
+  - Added Remote Streams & WebDAV/Alist directory browser with direct independent MPV streaming playback, automatic WebDAV background sync, AI Theme Playlist Generator & Viewing Report, Douban CSV / Trakt JSON history importer, and a unified dark/light modal design system across all new hub dialogs.
 - **LAN Companion 2.5**: Added offline SVG QR code pairing, PWA manifest/icon for full-screen mobile install, WebVTT subtitle attachment + cross-device progress sync, mobile `±15s` & speed controls, Living-Room TV D-pad remote mode, MPV A-B loop / frame-step / speed controls, and a mobile Bookmarks gallery with jump-to-second cast & direct playback.
 - **Lossless Multi-Bookmark Reel Export & Subtitle Tools**: Added FFmpeg `-c copy` multi-segment highlight reel export (`/api/media/{id}/export-reel`), multi-select global bookmark reels, full-library Quote Search modal (`SubtitleSearchModal`) with jump-to-second playback, and custom shift / noise cleanup / find-and-replace in `SubtitleEditorModal`.
 - **Unified Task Center, Smart Playlists on TV, Dock 2.0 & Cinema Insights**: Added topbar `BackgroundTaskCenterModal`, dynamic Smart Playlists channel in `TvTheaterMode` and `Playlists`, Desktop Playback Dock 2.0 (bookmark, screenshot, A-B loop, speed, 15/30/60m sleep timer), 24-hour viewing persona chart & Top Rated Hall of Fame playlist generator, and Actor yearly timeline view.

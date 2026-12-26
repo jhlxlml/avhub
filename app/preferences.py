@@ -3,7 +3,7 @@ import math
 import re
 from fastapi import HTTPException
 
-GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','mouseSideAction','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','scanIgnoreDirs','autoScanOnStartup','autoScanIntervalMinutes'}
+GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','mouseSideAction','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','mpvEnhancePreset','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','scanIgnoreDirs','autoScanOnStartup','autoScanIntervalMinutes'}
 
 
 def validate(key, value):
@@ -31,6 +31,8 @@ def validate(key, value):
         valid = isinstance(value,str) and value in ('chromium','mpv')
     elif key == 'mpvSeekPolicy':
         valid = isinstance(value,str) and value in ('exact','fast','smart')
+    elif key == 'mpvEnhancePreset':
+        valid = isinstance(value,str) and value in ('none','night','vivid','shadow','warm')
     elif key == 'mpvWindowMode':
         valid = isinstance(value,str) and value in ('embedded','independent')
     elif key == 'queueScope':

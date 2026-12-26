@@ -97,7 +97,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [thumbStatus,setThumbStatus]=useState<Record<string,unknown>|null>(null);
  const [failedThumbs,setFailedThumbs]=useState<{id:number;title:string;reason:string}[]>([]);
  const [diagnostics,setDiagnostics]=useState<Record<string,unknown>|null>(null);
- const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;mouseSideAction:'seek'|'playlist'|'chapter'|'bookmark'|'speed';keyboardSeekSeconds:number;keyboardLongSeekSeconds:number;autoNext:boolean;queueScope:'directory'|'series';mpvSeekPolicy:'exact'|'fast'|'smart';subtitleSize:22|26|30|34|38;subtitleColor:'#ffffff'|'#ffe38a'|'#9de7ff';subtitleBg:number;screenshotDir:string;screenshotEffective:string;loaded:boolean}>({mouseSeekSeconds:5,mouseSideAction:'seek',keyboardSeekSeconds:5,keyboardLongSeekSeconds:10,autoNext:true,queueScope:'directory',mpvSeekPolicy:'fast',subtitleSize:30,subtitleColor:'#ffffff',subtitleBg:0.65,screenshotDir:'',screenshotEffective:'',loaded:false});
+ const [serverPrefs,setServerPrefs]=useState<{mouseSeekSeconds:number;mouseSideAction:'seek'|'playlist'|'chapter'|'bookmark'|'speed';keyboardSeekSeconds:number;keyboardLongSeekSeconds:number;autoNext:boolean;queueScope:'directory'|'series';mpvSeekPolicy:'exact'|'fast'|'smart';mpvEnhancePreset:'none'|'night'|'vivid'|'shadow'|'warm';subtitleSize:22|26|30|34|38;subtitleColor:'#ffffff'|'#ffe38a'|'#9de7ff';subtitleBg:number;screenshotDir:string;screenshotEffective:string;loaded:boolean}>({mouseSeekSeconds:5,mouseSideAction:'seek',keyboardSeekSeconds:5,keyboardLongSeekSeconds:10,autoNext:true,queueScope:'directory',mpvSeekPolicy:'fast',mpvEnhancePreset:'none',subtitleSize:30,subtitleColor:'#ffffff',subtitleBg:0.65,screenshotDir:'',screenshotEffective:'',loaded:false});
  const [panelTick,setPanelTick]=useState(0);
  const [hoverPreview,setHoverPreview]=useState(()=>{try{return localStorage.getItem('cinema-os-hover-preview')!=='false';}catch{return true;}});
  const [preferredSubLang,setPreferredSubLang]=usePreference<'auto'|'zh'|'bilingual'|'ja'|'en'>('subtitle-preferred-lang','auto');
@@ -116,7 +116,6 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [whProvider,setWhProvider]=useState<'bark'|'feishu'|'wecom'|'generic'>(()=>{try{const v=localStorage.getItem('cinema-os-v2:webhook-provider');return v==='feishu'||v==='wecom'||v==='generic'?v:'bark';}catch{return 'bark';}});
  const [whUrl,setWhUrl]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webhook-url')||'';}catch{return '';}});
  const [whBusy,setWhBusy]=useState(false);
- const [extImpWish,setExtImpWish]=useState(true);
  const [extImpBusy,setExtImpBusy]=useState(false);
 
  useEffect(()=>{
@@ -153,13 +152,14 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
     const auto=vals.autoNext!==false;
     const scope=vals.queueScope==='series'?'series':'directory';
     const seek=vals.mpvSeekPolicy==='exact'||vals.mpvSeekPolicy==='smart'?vals.mpvSeekPolicy:'fast';
+    const enhance=(vals.mpvEnhancePreset==='night'||vals.mpvEnhancePreset==='vivid'||vals.mpvEnhancePreset==='shadow'||vals.mpvEnhancePreset==='warm')?vals.mpvEnhancePreset:'none';
     const sub=vals.subtitleAppearance&&typeof vals.subtitleAppearance==='object'&&!Array.isArray(vals.subtitleAppearance)?vals.subtitleAppearance as Record<string,unknown>:{};
     const subSize=([22,26,30,34,38] as const).includes(sub.size as 22|26|30|34|38)?(sub.size as 22|26|30|34|38):30;
     const subColor=(['#ffffff','#ffe38a','#9de7ff'] as const).includes(sub.color as '#ffffff'|'#ffe38a'|'#9de7ff')?(sub.color as '#ffffff'|'#ffe38a'|'#9de7ff'):'#ffffff';
     const subBg=typeof sub.background==='number'&&Number.isFinite(sub.background)?Math.max(0,Math.min(0.85,sub.background)):0.65;
     const sDir=shot&&typeof shot.directory==='string'?shot.directory:'';
     const sEff=shot&&typeof shot.effective_directory==='string'?shot.effective_directory:shot&&typeof shot.default_directory==='string'?shot.default_directory:'';
-    setServerPrefs({mouseSeekSeconds:sec,mouseSideAction:sideAct,keyboardSeekSeconds:keySec,keyboardLongSeekSeconds:longKeySec,autoNext:auto,queueScope:scope,mpvSeekPolicy:seek,subtitleSize:subSize,subtitleColor:subColor,subtitleBg:subBg,screenshotDir:sDir,screenshotEffective:sEff,loaded:true});
+    setServerPrefs({mouseSeekSeconds:sec,mouseSideAction:sideAct,keyboardSeekSeconds:keySec,keyboardLongSeekSeconds:longKeySec,autoNext:auto,queueScope:scope,mpvSeekPolicy:seek,mpvEnhancePreset:enhance,subtitleSize:subSize,subtitleColor:subColor,subtitleBg:subBg,screenshotDir:sDir,screenshotEffective:sEff,loaded:true});
    }).catch(()=>{});
   }
   return ()=>controller.abort();
@@ -276,6 +276,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
       <h2 className="settings-group-title">播放器控制</h2>
       <div className="settings-card">
        <div className="setting-row"><div><h3>跳播模式</h3><p>拖动进度条与快进时的帧定位策略</p></div><div className="segmented-inline" role="group" aria-label="跳播模式">{([['fast','快速'],['smart','智能'],['exact','精确']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvSeekPolicy===val} onClick={()=>void saveLivePlaybackPref({mpvSeekPolicy:val},{mpvSeekPolicy:val})}>{label}</button>)}</div></div>
+       <div className="setting-row"><div><h3>MPV 实时画质与夜间音效预设</h3><p>零重编码、不改原文件，启动独立 MPV 时实时生效（夜间影院启用动态压缩防半夜巨响）</p></div><div className="segmented-inline" role="group" aria-label="MPV 实时增强预设">{([['none','原画默认'],['night','夜间影院'],['vivid','清晰锐化'],['shadow','暗部提亮'],['warm','护眼柔和']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvEnhancePreset===val} onClick={()=>void saveLivePlaybackPref({mpvEnhancePreset:val},{mpvEnhancePreset:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>MPV 鼠标侧键功能</h3><p>独立播放器内按下鼠标侧键后退/前进的功能（按住 Ctrl + 侧键可执行辅助切集或快进）</p></div><div className="segmented-inline" role="group" aria-label="MPV 鼠标侧键功能">{([['seek','快退/快进'],['playlist','上一/下集'],['chapter','上一/下章节'],['bookmark','上一/下书签'],['speed','调倍速']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mouseSideAction===val} onClick={()=>void saveLivePlaybackPref({mouseSideAction:val},{mouseSideAction:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>鼠标侧键跳播步长</h3><p>1–120 秒</p></div><div className="actions"><input className="compact-num-input" aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||5}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeekSeconds)}>保存</Button></div></div>
        <div className="setting-row"><div><h3>键盘快进 / 快退步长（←/→ 与 J/L）</h3><p>短步长 1–60 秒 · 长步长 5–120 秒（下次打开播放器生效）</p></div><div className="actions"><input className="compact-num-input" aria-label="方向键跳播步长" type="number" min={1} max={60} value={serverPrefs.keyboardSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,keyboardSeekSeconds:Number(e.target.value)||5}))}/><input className="compact-num-input" aria-label="JL 键跳播步长" type="number" min={5} max={120} value={serverPrefs.keyboardLongSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,keyboardLongSeekSeconds:Number(e.target.value)||10}))}/><Button disabled={liveBusy} onClick={()=>{const k=Math.max(1,Math.min(60,Math.round(serverPrefs.keyboardSeekSeconds)));const lk=Math.max(5,Math.min(120,Math.round(serverPrefs.keyboardLongSeekSeconds)));void saveLivePlaybackPref({keyboardSeekSeconds:k,keyboardLongSeekSeconds:lk},{keyboardSeekSeconds:k,keyboardLongSeekSeconds:lk});}}>保存</Button></div></div>
@@ -504,11 +505,11 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
        <div className="setting-row">
         <div>
          <h3>同步服务器配置（坚果云 / 群晖 NAS / Alist / Nextcloud）</h3>
-         <p>仅同步观看进度、收藏、评分、观影笔记、精彩书签、片单与想看清单（不上传大视频文件），按时间戳智能增量合并。</p>
+         <p>仅同步观看进度、收藏、评分、观影笔记、精彩书签与片单（不上传大视频文件），按时间戳智能增量合并。</p>
         </div>
        </div>
        <div className="setting-row" style={{flexDirection:'column',alignItems:'stretch',gap:10}}>
-        <div style={{display:'grid',gridTemplateColumns:'2fr 1fr 1fr',gap:8}}>
+        <div className="hub-form-grid" style={{gridTemplateColumns:'2fr 1fr 1fr'}}>
          <input aria-label="WebDAV 地址" placeholder="WebDAV 目录地址，如 https://dav.jianguoyun.com/dav/AVHub" value={davUrl} onChange={e=>{setDavUrl(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-url',e.target.value);}catch{}}}/>
          <input aria-label="WebDAV 用户名" placeholder="用户名 / 邮箱" value={davUser} onChange={e=>{setDavUser(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-user',e.target.value);}catch{}}}/>
          <input aria-label="WebDAV 应用密码" type="password" placeholder="应用专用密码" value={davPass} onChange={e=>{setDavPass(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-pass',e.target.value);}catch{}}}/>
@@ -528,7 +529,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
           try{
            const res=await pushLiveWebDav(davUrl.trim(),davUser.trim(),davPass,true);
            const c=(res.counts&&typeof res.counts==='object'?res.counts:{}) as Record<string,number>;
-           const msg=`双向合并并上传成功（${formatBytes(Number(res.bytes??0))||'已写入'} · 影片状态 ${c.media??0} · 书签 ${c.bookmarks??0} · 片单 ${c.playlists??0} · 想看 ${c.wishlist??0}）`;
+           const msg=`双向合并并上传成功（${formatBytes(Number(res.bytes??0))||'已写入'} · 影片状态 ${c.media??0} · 书签 ${c.bookmarks??0} · 片单 ${c.playlists??0}）`;
            setDavStatus(msg);notify(msg);
           }catch(err){const msg=err instanceof Error?err.message:'WebDAV 上传同步失败';setDavStatus(msg);notify(msg);}
           finally{setDavBusy(false);}
@@ -538,16 +539,16 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
           try{
            const res=await pullLiveWebDav(davUrl.trim(),davUser.trim(),davPass);
            const s=(res.stats&&typeof res.stats==='object'?res.stats:{}) as Record<string,number>;
-           const msg=`已从云端拉取合并：更新影片 ${s.media_updated??0} 部 · 新增书签 ${s.bookmarks_added??0} 条 · 合并片单 ${s.playlists_merged??0} 个 · 想看 ${s.wishlist_merged??0} 条`;
+           const msg=`已从云端拉取合并：更新影片 ${s.media_updated??0} 部 · 新增书签 ${s.bookmarks_added??0} 条 · 合并片单 ${s.playlists_merged??0} 个`;
            setDavStatus(msg);notify(msg);
           }catch(err){const msg=err instanceof Error?err.message:'WebDAV 拉取合并失败';setDavStatus(msg);notify(msg);}
           finally{setDavBusy(false);}
          }}><Download size={14}/>仅从云端拉取合并</Button>
         </div>
-        {davStatus&&<p style={{fontSize:12.5,opacity:0.85,margin:0}}>{davStatus}</p>}
+        {davStatus&&<div className={`hub-banner ${davStatus.includes('失败')?'is-error':''}`}>{davStatus}</div>}
        </div>
        <div className="setting-row">
-        <div><h3>启动时自动拉取云端更新</h3><p>打开 AVHub 后自动从 WebDAV 拉取并合并其他电脑的新进度、书签与想看清单</p></div>
+        <div><h3>启动时自动拉取云端更新</h3><p>打开 AVHub 后自动从 WebDAV 拉取并合并其他电脑的新进度、书签与片单</p></div>
         <Button className={davAutoPull?'primary':undefined} aria-pressed={davAutoPull} onClick={()=>{const next=!davAutoPull;setDavAutoPull(next);try{localStorage.setItem('cinema-os-v2:webdav-auto-pull',next?'1':'0');}catch{}}}>{davAutoPull?'已开启':'已关闭'}</Button>
        </div>
        <div className="setting-row">
@@ -567,7 +568,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
         <Button className={whEnabled?'primary':undefined} aria-pressed={whEnabled} onClick={()=>{const next=!whEnabled;setWhEnabled(next);try{localStorage.setItem('cinema-os-v2:webhook-enabled',next?'1':'0');}catch{}}}>{whEnabled?'已开启':'已关闭'}</Button>
        </div>
        <div className="setting-row" style={{flexDirection:'column',alignItems:'stretch',gap:10}}>
-        <div style={{display:'grid',gridTemplateColumns:'160px 1fr auto',gap:8}}>
+        <div className="hub-form-grid" style={{gridTemplateColumns:'160px 1fr auto'}}>
          <select aria-label="推送通道类型" value={whProvider} onChange={e=>{const v=e.target.value as 'bark'|'feishu'|'wecom'|'generic';setWhProvider(v);try{localStorage.setItem('cinema-os-v2:webhook-provider',v);}catch{}}}>
           <option value="bark">Bark (iOS)</option>
           <option value="feishu">飞书机器人</option>
@@ -593,13 +594,9 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
        <div className="setting-row">
         <div>
          <h3>导入外部观影历史与评分（CSV / JSON）</h3>
-         <p>自动匹配本地片库回填「已看状态、星级评分、短评笔记」；本地硬盘未入库的影片可自动转入「想看清单」。</p>
+         <p>自动匹配本地片库回填「已看状态、星级评分、短评笔记」。</p>
         </div>
         <div className="actions">
-         <label style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12.5,cursor:'pointer'}}>
-          <input type="checkbox" checked={extImpWish} onChange={e=>setExtImpWish(e.target.checked)}/>
-          未入库转入想看清单
-         </label>
          <label className="button primary" style={{cursor:extImpBusy?'wait':'pointer'}}>
           <Upload size={14}/>{extImpBusy?'导入中…':'选择 CSV / JSON'}
           <input type="file" accept=".csv,.json,text/csv,application/json" hidden disabled={extImpBusy} onChange={e=>{
@@ -610,8 +607,8 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
            reader.onload=async()=>{
             setExtImpBusy(true);
             try{
-             const res=await importLiveExternalHistory(String(reader.result||''),extImpWish);
-             notify(`导入完成（解析 ${Number(res.total_parsed??0)} 条）：匹配本地库更新 ${Number(res.matched_updated??0)} 部，转入想看清单 ${Number(res.wishlist_added??0)} 条。`);
+             const res=await importLiveExternalHistory(String(reader.result||''));
+             notify(`导入完成（解析 ${Number(res.total_parsed??0)} 条）：匹配本地库更新 ${Number(res.matched_updated??0)} 部。`);
             }catch(err){notify(err instanceof Error?err.message:'导入观影记录失败');}
             finally{setExtImpBusy(false);}
            };

@@ -39,7 +39,7 @@ declare global {
    revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
    onUpdateDownload?:(listener:(value:unknown)=>void)=>()=>void;
    companion?:(action:'status'|'start'|'stop'|'rotate-pin')=>Promise<unknown>;
-   playRemoteStream?:(streamId:number)=>Promise<unknown>;
+   playRemoteStream?:(streamId:number,pickSubtitle?:boolean)=>Promise<unknown>;
    onTvRemote?:(listener:(action:string)=>void)=>()=>void;
   };
  }
@@ -724,43 +724,6 @@ export type LiveAiInstallJob={id:string;kind:'engine'|'model';target_id:string;l
 export type LiveAiInstallCatalog={managed_dir:string;engines:LiveAiInstallItem[];models:LiveAiInstallItem[];job:LiveAiInstallJob|null;manual_links:{engine_releases:string;models_repo:string}};
 export type LiveAiSubtitleJob={id:string;media_id:number;title:string;language:string;model:string;status:'queued'|'extracting'|'transcribing'|'translating'|'completed'|'failed'|'cancelled';progress:number;message:string;output_name:string;output_path:string;error:string;failed_stage?:string;can_retry_translate?:boolean;elapsed_sec:number;segments:number;last_ts:number;duration:number};
 export type LiveAiSubtitleStatus={available:boolean;engine:string|null;engines:{id:string;label:string}[];local_models:LiveAiLocalModel[];custom_dir:string;detected_dirs:string[];hint:string;jobs:LiveAiSubtitleJob[];install?:LiveAiInstallCatalog};
-export type LiveWishlistItem={id:number;title:string;number:string;media_type:string;year:number;release_date:string;actors:string[];cover_url:string;overview:string;source_provider:string;source_url:string;note:string;status:'wanted'|'acquired';matched_media_id:number|null;created_at:number;updated_at:number};
-export async function listLiveWishlist(signal?:AbortSignal):Promise<LiveWishlistItem[]>{
- const o=object(await readLive('/api/wishlist',signal??new AbortController().signal));
- return Array.isArray(o.items)?o.items.flatMap(it=>{
-  if(!it||typeof it!=='object'||Array.isArray(it))return [];
-  const r=it as Record<string,unknown>;
-  const id=number(r.id);
-  if(id<=0)return [];
-  return [{
-   id,
-   title:text(r.title),
-   number:text(r.number),
-   media_type:text(r.media_type)||'movie',
-   year:number(r.year),
-   release_date:text(r.release_date),
-   actors:Array.isArray(r.actors)?r.actors.filter((a):a is string=>typeof a==='string'):[],
-   cover_url:text(r.cover_url),
-   overview:text(r.overview),
-   source_provider:text(r.source_provider),
-   source_url:text(r.source_url),
-   note:text(r.note),
-   status:r.status==='acquired'?'acquired':'wanted',
-   matched_media_id:typeof r.matched_media_id==='number'&&r.matched_media_id>0?r.matched_media_id:null,
-   created_at:number(r.created_at),
-   updated_at:number(r.updated_at),
-  }];
- }):[];
-}
-export async function addLiveWishlist(input:{title:string;number?:string;media_type?:string;year?:number;release_date?:string;actors?:string[];cover_url?:string;overview?:string;source_provider?:string;source_url?:string;note?:string}){
- return object(await mutateLive('POST','/api/wishlist',input));
-}
-export async function updateLiveWishlist(id:number,patch:{note?:string;status?:'wanted'|'acquired'}){
- return object(await mutateLive('PATCH',`/api/wishlist/${id}`,patch));
-}
-export async function deleteLiveWishlist(id:number){
- return object(await mutateLive('DELETE',`/api/wishlist/${id}`));
-}
 export async function testLiveWebDav(url:string,username:string,password:string){
  return object(await mutateLive('POST','/api/sync/webdav/test',{url,username,password}));
 }
@@ -843,10 +806,13 @@ export async function browseLiveWebDavVideos(url:string,username='',password='')
  const videos=Array.isArray(o.videos)?o.videos.flatMap(v=>v&&typeof v==='object'&&!Array.isArray(v)?[{name:text((v as Record<string,unknown>).name),url:text((v as Record<string,unknown>).url),size:number((v as Record<string,unknown>).size),ext:text((v as Record<string,unknown>).ext)}]:[]):[];
  return {url:text(o.url),folders,videos};
 }
-export async function playLiveRemoteStream(streamId:number){
+export async function importLiveRemoteM3u(content:string){
+ return object(await mutateLive('POST','/api/remote-streams/import-m3u',{content}));
+}
+export async function playLiveRemoteStream(streamId:number,pickSubtitle=false){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.playRemoteStream)throw new Error('远程流播放桥接尚未就绪');
- return object(await bridge.playRemoteStream(streamId));
+ return object(await bridge.playRemoteStream(streamId,pickSubtitle));
 }
 export type LiveAiThemePlaylistResult={playlist_name:string;summary:string;picks:{id:number;title:string;res:string;rating:number|null;reason:string}[]};
 export async function curateLiveThemePlaylist(prompt:string,limit=10,options:{llama_url?:string;llama_model?:string;llama_api_key?:string}={}){
@@ -863,8 +829,8 @@ export async function generateLiveViewingReport(options:{llama_url?:string;llama
  const o=object(await mutateLive('POST','/api/ai/viewing-report',options));
  return text(o.report);
 }
-export async function importLiveExternalHistory(content:string,addUnmatchedToWishlist=true){
- return object(await mutateLive('POST','/api/library/import-history',{content,add_unmatched_to_wishlist:addUnmatchedToWishlist}));
+export async function importLiveExternalHistory(content:string){
+ return object(await mutateLive('POST','/api/library/import-history',{content}));
 }
 export type LiveSubtitleSearchHit={media_id:number;title:string;filename:string;start_sec:number;text:string};
 export async function curateLiveMedia(mediaId:number,action:'translate_overview'|'suggest_tags'|'summarize_note',options:{llama_url?:string;llama_model?:string;llama_api_key?:string;apply?:boolean}={}){

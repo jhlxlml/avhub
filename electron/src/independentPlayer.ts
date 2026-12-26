@@ -187,7 +187,9 @@ export class IndependentPlayer{
       };
       const audio=prefs.values?.audio||{volume:1,muted:false},style=subtitleStyle(prefs.values?.subtitleAppearance??defaultSubtitleAppearance);
       const savedRotate=[90,180,270].includes(Number(memory.rotate))?Number(memory.rotate):0;
-      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,...(savedRotate?[`--video-rotate=${savedRotate}`]:[]),'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0||externalSubtitles.length>0?restore:undefined,input,controller,!paused);
+      const enhance=String(prefs.values?.mpvEnhancePreset||'none');
+      const enhanceArgs=enhance==='night'?['--af=lavfi=[dynaudnorm=f=150:g=15:p=0.9]']:enhance==='vivid'?['--sharpen=0.6','--contrast=4','--saturation=6']:enhance==='shadow'?['--gamma=10','--brightness=4']:enhance==='warm'?['--gamma=-4','--contrast=-3','--saturation=-6']:[];
+      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,...(savedRotate?[`--video-rotate=${savedRotate}`]:[]),...enhanceArgs,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0||externalSubtitles.length>0?restore:undefined,input,controller,!paused);
       // OSD cannot render until the native output exists. Keep the source startup
       // budget while MPV is starting, then allow 2s for the actual controller.
       const uiStarted=performance.now(),uiDeadline=uiStarted+30000;let uiReady=false,outputReadyDeadline:number|undefined;

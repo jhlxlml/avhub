@@ -283,25 +283,6 @@ def bootstrap() -> None:
             label TEXT NOT NULL DEFAULT '',
             created_at REAL NOT NULL
           );
-          CREATE TABLE IF NOT EXISTS wishlist_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            number TEXT NOT NULL DEFAULT '',
-            media_type TEXT NOT NULL DEFAULT 'movie',
-            year INTEGER NOT NULL DEFAULT 0,
-            release_date TEXT NOT NULL DEFAULT '',
-            actors_json TEXT NOT NULL DEFAULT '[]',
-            cover_url TEXT NOT NULL DEFAULT '',
-            overview TEXT NOT NULL DEFAULT '',
-            source_provider TEXT NOT NULL DEFAULT '',
-            source_url TEXT NOT NULL DEFAULT '',
-            note TEXT NOT NULL DEFAULT '',
-            status TEXT NOT NULL DEFAULT 'wanted',
-            matched_media_id INTEGER,
-            created_at REAL NOT NULL,
-            updated_at REAL NOT NULL
-          );
-          CREATE INDEX IF NOT EXISTS idx_wishlist_status ON wishlist_items(status, created_at DESC);
           CREATE TABLE IF NOT EXISTS remote_streams (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
@@ -4539,142 +4520,6 @@ def _purge_bookmark_thumbs(media_id: int, bookmark_id: int, keep: Path | None = 
         candidate.unlink(missing_ok=True)
 
 
-class WishlistCreateInput(BaseModel):
-    title: str = Field(min_length=1, max_length=240)
-    number: str = Field(default='', max_length=80)
-    media_type: str = Field(default='movie', max_length=24)
-    year: int = Field(default=0, ge=0, le=2200)
-    release_date: str = Field(default='', max_length=40)
-    actors: list[str] = Field(default_factory=list, max_length=20)
-    cover_url: str = Field(default='', max_length=500)
-    overview: str = Field(default='', max_length=2000)
-    source_provider: str = Field(default='', max_length=40)
-    source_url: str = Field(default='', max_length=500)
-    note: str = Field(default='', max_length=500)
-
-
-class WishlistUpdateInput(BaseModel):
-    note: str | None = Field(default=None, max_length=500)
-    status: Literal['wanted', 'acquired'] | None = None
-
-
-def _norm_code(value: str) -> str:
-    return re.sub(r'[^A-Za-z0-9]+', '', value or '').upper()
-
-
-@app.get('/api/wishlist')
-def list_wishlist():
-    with read_connection() as db:
-        rows = db.execute('SELECT * FROM wishlist_items ORDER BY CASE WHEN status="wanted" THEN 0 ELSE 1 END, created_at DESC, id DESC').fetchall()
-        media_rows = db.execute(
-            'SELECT m.id, COALESCE(NULLIF(m.title, ""), m.name) AS title, m.name, COALESCE(c.number, "") AS num, COALESCE(c.normalized_number, "") AS norm_num '
-            'FROM media m LEFT JOIN media_catalog_meta c ON c.media_id = m.id WHERE m.missing = 0'
-        ).fetchall()
-    code_map: dict[str, int] = {}
-    title_map: dict[str, int] = {}
-    for mr in media_rows:
-        mid = int(mr['id'])
-        for candidate in (mr['norm_num'], mr['num']):
-            c = _norm_code(str(candidate or ''))
-            if len(c) >= 4 and c not in code_map:
-                code_map[c] = mid
-        for t in (mr['title'], mr['name']):
-            tl = str(t or '').strip().lower()
-            if len(tl) >= 3 and tl not in title_map:
-                title_map[tl] = mid
-    items = []
-    auto_acquired: list[tuple[int, int]] = []
-    for r in rows:
-        d = dict(r)
-        matched_id = d.get('matched_media_id')
-        code = _norm_code(str(d.get('number') or ''))
-        tl = str(d.get('title') or '').strip().lower()
-        found = code_map.get(code) if len(code) >= 4 else None
-        if not found and len(tl) >= 3:
-            found = title_map.get(tl)
-        if not found and len(code) >= 4:
-            for mr in media_rows:
-                if code in _norm_code(str(mr['name'] or '') + ' ' + str(mr['title'] or '')):
-                    found = int(mr['id'])
-                    break
-        if found:
-            matched_id = found
-            if d['status'] != 'acquired' or d.get('matched_media_id') != found:
-                auto_acquired.append((found, int(d['id'])))
-            d['status'] = 'acquired'
-            d['matched_media_id'] = found
-        try:
-            actors = json.loads(d.get('actors_json') or '[]')
-            if not isinstance(actors, list):
-                actors = []
-        except (ValueError, TypeError):
-            actors = []
-        d['actors'] = [str(a) for a in actors if a]
-        d.pop('actors_json', None)
-        items.append(d)
-    if auto_acquired:
-        now = time.time()
-        with connection() as db:
-            for mid, wid in auto_acquired:
-                db.execute('UPDATE wishlist_items SET status="acquired", matched_media_id=?, updated_at=? WHERE id=?', (mid, now, wid))
-    return {'items': items}
-
-
-@app.post('/api/wishlist')
-def add_wishlist(body: WishlistCreateInput):
-    now = time.time()
-    title = body.title.strip()
-    number = body.number.strip().upper()
-    actors_json = json.dumps([a.strip() for a in body.actors if a.strip()][:20], ensure_ascii=False)
-    with connection() as db:
-        existing = None
-        if number:
-            existing = db.execute('SELECT id FROM wishlist_items WHERE UPPER(number)=? LIMIT 1', (number,)).fetchone()
-        if not existing:
-            existing = db.execute('SELECT id FROM wishlist_items WHERE LOWER(title)=LOWER(?) LIMIT 1', (title,)).fetchone()
-        if existing:
-            wid = int(existing['id'])
-            db.execute(
-                'UPDATE wishlist_items SET title=?, number=COALESCE(NULLIF(?,""),number), media_type=?, year=CASE WHEN ?>0 THEN ? ELSE year END, '
-                'release_date=COALESCE(NULLIF(?,""),release_date), actors_json=CASE WHEN ?!="[]" THEN ? ELSE actors_json END, '
-                'cover_url=COALESCE(NULLIF(?,""),cover_url), overview=COALESCE(NULLIF(?,""),overview), '
-                'source_provider=COALESCE(NULLIF(?,""),source_provider), source_url=COALESCE(NULLIF(?,""),source_url), '
-                'note=COALESCE(NULLIF(?,""),note), updated_at=? WHERE id=?',
-                (title, number, body.media_type, body.year, body.year, body.release_date.strip(), actors_json, actors_json,
-                 body.cover_url.strip(), body.overview.strip(), body.source_provider.strip(), body.source_url.strip(), body.note.strip(), now, wid),
-            )
-            return {'ok': True, 'id': wid, 'updated': True}
-        cur = db.execute(
-            'INSERT INTO wishlist_items(title, number, media_type, year, release_date, actors_json, cover_url, overview, source_provider, source_url, note, status, created_at, updated_at) '
-            'VALUES(?,?,?,?,?,?,?,?,?,?,?,"wanted",?,?)',
-            (title, number, body.media_type, body.year, body.release_date.strip(), actors_json, body.cover_url.strip(),
-             body.overview.strip(), body.source_provider.strip(), body.source_url.strip(), body.note.strip(), now, now),
-        )
-        return {'ok': True, 'id': int(cur.lastrowid), 'updated': False}
-
-
-@app.patch('/api/wishlist/{item_id}')
-def update_wishlist(item_id: int, body: WishlistUpdateInput):
-    now = time.time()
-    with connection() as db:
-        row = db.execute('SELECT id, note, status FROM wishlist_items WHERE id=?', (item_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, '想看条目不存在')
-        next_note = body.note.strip() if body.note is not None else row['note']
-        next_status = body.status if body.status is not None else row['status']
-        db.execute('UPDATE wishlist_items SET note=?, status=?, updated_at=? WHERE id=?', (next_note, next_status, now, item_id))
-    return {'ok': True, 'id': item_id, 'note': next_note, 'status': next_status}
-
-
-@app.delete('/api/wishlist/{item_id}')
-def delete_wishlist(item_id: int):
-    with connection() as db:
-        cur = db.execute('DELETE FROM wishlist_items WHERE id=?', (item_id,))
-        if not cur.rowcount:
-            raise HTTPException(404, '想看条目不存在')
-    return {'ok': True, 'id': item_id}
-
-
 class WebDavSyncInput(BaseModel):
     url: str = Field(min_length=8, max_length=500)
     username: str = Field(default='', max_length=160)
@@ -4710,7 +4555,6 @@ def sync_webdav_push(body: WebDavSyncInput):
                 'media': len(payload['media']),
                 'bookmarks': len(payload['bookmarks']),
                 'playlists': len(payload['playlists']),
-                'wishlist': len(payload['wishlist']),
             },
             'merged': merged_stats,
         }
@@ -4833,6 +4677,33 @@ def delete_remote_stream(stream_id: int):
     return {'ok': True, 'id': stream_id}
 
 
+class RemoteM3uImportInput(BaseModel):
+    content: str = Field(min_length=4, max_length=2_000_000)
+
+
+@app.post('/api/remote-streams/import-m3u')
+def import_remote_m3u(body: RemoteM3uImportInput):
+    from . import remote_streams
+    parsed = remote_streams.parse_m3u_playlist(body.content)
+    if not parsed:
+        raise HTTPException(400, '未在 M3U 文件中识别到有效的 http(s) 视频流地址')
+    now = time.time()
+    added = 0
+    skipped = 0
+    with connection() as db:
+        for item in parsed:
+            if db.execute('SELECT 1 FROM remote_streams WHERE url=? LIMIT 1', (item['url'],)).fetchone():
+                skipped += 1
+                continue
+            stype = 'm3u8' if item['url'].lower().split('?', 1)[0].endswith('.m3u8') else 'direct'
+            db.execute(
+                'INSERT INTO remote_streams(title, url, source_type, username, password, note, favorite, created_at, updated_at) VALUES(?,?,?,"","",?,0,?,?)',
+                (item['title'], item['url'], stype, item['group'], now, now),
+            )
+            added += 1
+    return {'ok': True, 'total': len(parsed), 'added': added, 'skipped': skipped}
+
+
 @app.post('/api/remote-streams/webdav-browse')
 def webdav_browse_remote_streams(body: RemoteWebDavBrowseInput):
     from . import remote_streams
@@ -4942,7 +4813,6 @@ def ai_viewing_report(body: AiViewingReportInput):
 
 class ExternalHistoryImportInput(BaseModel):
     content: str = Field(min_length=2, max_length=2_500_000)
-    add_unmatched_to_wishlist: bool = True
 
 
 def _parse_external_history_entries(raw: str) -> list[dict[str, Any]]:
@@ -5036,7 +4906,6 @@ def import_external_history(body: ExternalHistoryImportInput):
 
     now = time.time()
     matched_updated = 0
-    wishlist_added = 0
     skipped = 0
     with connection() as db:
         media_rows = db.execute('''
@@ -5067,24 +4936,12 @@ def import_external_history(body: ExternalHistoryImportInput):
                     (next_rating, next_note, now, mid),
                 )
                 matched_updated += 1
-            elif body.add_unmatched_to_wishlist:
-                exists = db.execute('SELECT 1 FROM wishlist_items WHERE LOWER(title)=LOWER(?) LIMIT 1', (entry['title'],)).fetchone()
-                if not exists:
-                    db.execute(
-                        'INSERT INTO wishlist_items(title, number, media_type, year, release_date, actors_json, cover_url, overview, source_provider, source_url, note, status, created_at, updated_at) '
-                        'VALUES(?,"","movie",?,"","[]","","","import","",?,"wanted",?,?)',
-                        (entry['title'][:240], int(entry['year'] or 0), entry['comment'], now, now),
-                    )
-                    wishlist_added += 1
-                else:
-                    skipped += 1
             else:
                 skipped += 1
     return {
         'ok': True,
         'total_parsed': len(entries),
         'matched_updated': matched_updated,
-        'wishlist_added': wishlist_added,
         'skipped': skipped,
     }
 

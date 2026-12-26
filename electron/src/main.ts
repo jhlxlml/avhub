@@ -16,7 +16,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { realpath,stat } from 'node:fs/promises';
+import { mkdir,realpath,stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import {NativePlayer} from './nativePlayer';
@@ -539,13 +539,24 @@ function createWindow(): BrowserWindow {
       return {ok:true};
     },
     dataLocation:async()=>({current:dataDir,default:defaultDataDir,next:(process.env.AVHUB_DATA_DIR?undefined:readDataLocation(dataConfigFile)?.directory)||dataDir,locked:Boolean(process.env.AVHUB_DATA_DIR)}),
-    playRemoteStream:async(streamUrl:string,title:string,headers:Record<string,string>)=>{
+    playRemoteStream:async(streamUrl:string,title:string,headers:Record<string,string>,subtitlePath?:string)=>{
       const parsed=new URL(streamUrl);
       if(parsed.protocol!=='http:'&&parsed.protocol!=='https:')throw new Error('仅支持 http:// 或 https:// 远程视频流');
       const st=await nativePlayer.status();
       const exe=independentRuntime.executable;
       if(!st.available||!exe)throw new Error(st.reason||'独立 MPV 运行库尚未就绪');
-      const args=['--force-window=immediate','--cache=yes','--demuxer-max-bytes=128MiB',`--force-media-title=${title.slice(0,120)||'AVHub 远程流'}`,'--title=AVHub · ${media-title}'];
+      const watchLaterDir=path.join(dataDir,'remote-watch-later');
+      await mkdir(watchLaterDir,{recursive:true}).catch(()=>{});
+      const args=[
+        '--force-window=immediate',
+        '--cache=yes',
+        '--demuxer-max-bytes=128MiB',
+        '--save-position-on-quit=yes',
+        `--watch-later-directory=${watchLaterDir}`,
+        `--force-media-title=${title.slice(0,120)||'AVHub 远程流'}`,
+        '--title=AVHub · ${media-title}',
+      ];
+      if(subtitlePath&&subtitlePath.trim())args.push(`--sub-file=${subtitlePath.trim()}`);
       const headerEntries=Object.entries(headers).filter(([k,v])=>/^[A-Za-z0-9-]+$/.test(k)&&!/[\r\n]/.test(v));
       if(headerEntries.length)args.push(`--http-header-fields=${headerEntries.map(([k,v])=>`${k}: ${v}`).join(',')}`);
       const child=spawn(exe,[...args,streamUrl],{detached:false,windowsHide:false,stdio:'ignore'});

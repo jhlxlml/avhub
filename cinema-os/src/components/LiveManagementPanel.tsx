@@ -5,7 +5,7 @@ import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
 import {VersionCompareModal,type CompareVersionItem} from './VersionCompareModal';
-import {exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
+import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -899,7 +899,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
           const plName=`高分殿堂精选 (${new Date().getFullYear()})`;
           const created=await mutateLive('POST','/api/playlists',{name:plName}) as {id?:number};
           if(typeof created?.id==='number'){
-           await mutateLive('POST',`/api/playlists/${created.id}/items`,{media_ids:statsData.top_rated.map(x=>x.id)});
+           for(const item of statsData.top_rated)await addLivePlaylistItem(created.id,item.id);
            onReload();
            notify(`已生成高分纪念片单「${plName}」（共 ${statsData.top_rated.length} 部）。`);
           }
