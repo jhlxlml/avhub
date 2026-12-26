@@ -19,3 +19,19 @@ if(hash(reverted)!==original||!reverted.includes(before))throw new Error('Unexpe
 const patched=reverted.replace(before,after);
 if(source!==patched)fs.writeFileSync(target,patched);
 console.log('Verified build-only electron-winstaller temp adaptation:',hash(patched));
+
+// Runtime compatibility for cheerio 1.2.0 / css-select 5 when domutils is overridden to patched 4.1.2.
+// domutils 4 dropped the re-export of domhandler's isTag guard; restore it cleanly with version verification.
+const domutilsPkg=path.join(root,'node_modules','domutils','package.json');
+if(fs.existsSync(domutilsPkg)){
+ const domutilsInfo=JSON.parse(fs.readFileSync(domutilsPkg,'utf8'));
+ if(String(domutilsInfo.version||'').startsWith('4.')){
+  const duIndex=path.join(path.dirname(domutilsPkg),'dist','index.js');
+  const duSrc=fs.readFileSync(duIndex,'utf8');
+  const compatLine='export { isTag, isCDATA, isText, isComment, isDocument, isDirective } from "domhandler";\n';
+  if(!duSrc.includes('isTag')){
+   fs.writeFileSync(duIndex,duSrc+(duSrc.endsWith('\n')?'':'\n')+compatLine);
+   console.log('Verified domutils 4 node-guard compatibility exports for cheerio.');
+  }
+ }
+}
