@@ -183,6 +183,9 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 随身影院</div><span id="hd
    <button class="btn" onclick="cmd('speed-down')">🐢 倍速 −</button>
    <button class="btn" onclick="cmd('speed-reset')">1× 原速</button>
    <button class="btn" onclick="cmd('speed-up')">🐇 倍速 +</button>
+   <button class="btn" onclick="cmd('sub-delay-delta',-0.5)">💬 字幕 −0.5s</button>
+   <button class="btn" onclick="cmd('toggle-pip')">📺 画中画</button>
+   <button class="btn" onclick="cmd('sub-delay-delta',0.5)">💬 字幕 +0.5s</button>
    <button class="btn danger wide" onclick="cmd('close')">✕ 关闭电脑 MPV 窗口</button>
    <button class="btn danger wide" onclick="cmd('boss-hide')">🛡 老板键（立即隐身并停播）</button>
   </div>
@@ -509,13 +512,20 @@ export class LanCompanionServer{
     return;
    }
    if(!this.opts.playback){sendJson(res,503,{error:'播放器桥接未就绪'});return;}
-   const snap=await this.opts.playback('snapshot').catch(()=>null) as {session?:string}|null;
+   const snap=await this.opts.playback('snapshot').catch(()=>null) as {session?:string;properties?:Record<string,unknown>}|null;
    if(!snap?.session){sendJson(res,409,{error:'当前电脑未在播放影片'});return;}
    const session=snap.session;
    if(action==='close'){await this.opts.playback('close',session);sendJson(res,200,{ok:true,message:'已关闭播放窗口'});return;}
-   if(['toggle-pause','toggle-mute','bookmark','screenshot','cycle-sub','cycle-audio','next','previous','ab-loop','frame-step','frame-back-step','speed-down','speed-up','speed-reset'].includes(action)){
+   if(['toggle-pause','toggle-mute','toggle-pip','reset-video','bookmark','screenshot','cycle-sub','cycle-audio','next','previous','ab-loop','frame-step','frame-back-step','speed-down','speed-up','speed-reset'].includes(action)){
     await this.opts.playback(action,{session});
-    sendJson(res,200,{ok:true,message:'已执行'});
+    sendJson(res,200,{ok:true,message:action==='toggle-pip'?'已切换画中画小窗':'已执行'});
+    return;
+   }
+   if(action==='sub-delay-delta'&&typeof body.value==='number'&&Number.isFinite(body.value)&&Math.abs(body.value)<=10){
+    const cur=typeof snap.properties?.['sub-delay']==='number'&&Number.isFinite(snap.properties['sub-delay'])?Number(snap.properties['sub-delay']):0;
+    const next=Math.max(-30,Math.min(30,Number((cur+body.value).toFixed(2))));
+    await this.opts.playback('sub-delay',{session,value:next});
+    sendJson(res,200,{ok:true,message:`字幕延迟 ${next>0?`+${next}`:next}s`});
     return;
    }
    if(['seek','seek-relative','volume-delta'].includes(action)&&typeof body.value==='number'&&Number.isFinite(body.value)){

@@ -4,6 +4,7 @@ import {Badge,Button,Empty,Modal,Notice,SectionTitle} from '../components/ui';
 import {FloatingPagination} from '../components/FloatingPagination';
 import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
+import {downloadPlaylistPoster} from '../lib/playlistPoster';
 import {formatBytes,formatClock as formatDurationClock} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 import type {MediaActions,SmartFilterPreset} from './Library';
@@ -106,6 +107,8 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
   const unwatchedPlayable=playable.filter(m=>!m.watched);
   const watchedMedia=allSelectedMedia.filter(m=>m.watched);
   const watchedCount=watchedMedia.length;
+  const watchedPct=allSelectedMedia.length?Math.round((watchedCount/allSelectedMedia.length)*100):0;
+  const remainSeconds=allSelectedMedia.filter(m=>!m.watched).reduce((sum,m)=>sum+(m.nativeData?.durationSeconds??0),0);
   const totalSeconds=allSelectedMedia.reduce((sum,m)=>sum+(m.nativeData?.durationSeconds??0),0);
   const totalBytes=allSelectedMedia.reduce((sum,m)=>sum+(m.fileSizeBytes??0),0);
   const coverMedia=allSelectedMedia[0];
@@ -139,7 +142,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
       {editingName?<form className="pl-inline-rename" onSubmit={e=>{e.preventDefault();const n=name.trim();if(!n)return;void liveOps.rename(Number(selected.id),n).then(()=>setEditingName(false)).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'重命名失败'));}}>
        <input aria-label="片单名称" maxLength={80} autoFocus value={name} onChange={e=>setName(e.target.value)}/>
        <div className="actions"><Button className="primary" type="submit" disabled={!name.trim()}>保存</Button><Button type="button" onClick={()=>setEditingName(false)}>取消</Button></div>
-       </form>:<><h3>{selected.name}</h3><small>{selected.ids.length} 个视频{allSelectedMedia.length>0?` · 已看 ${watchedCount}/${allSelectedMedia.length}`:''}{playable.length<selected.ids.length?` · ${playable.length} 个可播放`:''}{totalSeconds>0?` · ${formatClock(totalSeconds)}`:''}{totalBytes>0?` · ${formatBytes(totalBytes)}`:''}</small></>}
+       </form>:<><h3>{selected.name}</h3><small>{selected.ids.length} 个视频{allSelectedMedia.length>0?` · 已看 ${watchedCount}/${allSelectedMedia.length} (${watchedPct}%)`:''}{remainSeconds>0&&watchedCount>0&&watchedCount<allSelectedMedia.length?` · 剩余 ${(remainSeconds/3600).toFixed(1)} 小时`:''}{playable.length<selected.ids.length?` · ${playable.length} 个可播放`:''}{totalSeconds>0?` · ${formatClock(totalSeconds)}`:''}{totalBytes>0?` · ${formatBytes(totalBytes)}`:''}</small>{allSelectedMedia.length>0&&<div style={{height:5,borderRadius:999,background:'color-mix(in srgb,var(--text) 10%,transparent)',overflow:'hidden',marginTop:8}} aria-label={`片单观影进度 ${watchedPct}%`}><div style={{height:'100%',width:`${watchedPct}%`,borderRadius:999,background:'var(--accent)',transition:'width .25s ease'}}/></div>}</>}
       </div>
       <div className="pl-start-actions">
        <Button className="primary" disabled={!playable.length} onClick={()=>playAll(false)}><Play size={15}/>播放全部</Button>
@@ -155,6 +158,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
       {liveOps.exportList&&<>
        <Button disabled={!selected.ids.length} onClick={()=>{void liveOps.exportList?.(Number(selected.id),selected.name,'m3u8').catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导出 M3U8 失败'));}}><Download size={14}/>导出 M3U8</Button>
        <Button disabled={!selected.ids.length} onClick={()=>{void liveOps.exportList?.(Number(selected.id),selected.name,'json').catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导出 JSON 失败'));}}><Download size={14}/>导出 JSON</Button>
+       <Button disabled={!allSelectedMedia.length} onClick={()=>{void downloadPlaylistPoster(selected.name,allSelectedMedia,privacy).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'导出分享海报失败'));}}><Download size={14}/>分享海报</Button>
       </>}
      </div>}
     </aside>

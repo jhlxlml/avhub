@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Clock,Play,Replace,RotateCcw,Save,Search,Sparkles,Trash2,Undo2} from 'lucide-react';
 import {Badge,Button,Modal,Notice} from './ui';
 import {formatClock,readLiveSubtitleContent,saveLiveSubtitleEdit,type LiveSubtitleEntry} from '../services/LiveCatalog';
+import {convertTradToSimp} from '../lib/tradToSimp';
 
 export function SubtitleEditorModal({
  mediaId,
@@ -154,6 +155,20 @@ export function SubtitleEditorModal({
   setCleanNotice(`已一键清理 ${removed} 条空白或异常重复行（可点击「撤销」恢复）。`);
  };
 
+ const handleConvertTradToSimp=()=>{
+  let changedLines=0,changedChars=0;
+  const next=entries.map(e=>{
+   const res=convertTradToSimp(e.text);
+   if(res.changed>0){changedLines++;changedChars+=res.changed;return {...e,text:res.text};}
+   return e;
+  });
+  if(changedChars===0){setCleanNotice('当前字幕未检测到可转换的繁体中文字符。');return;}
+  setUndoEntries(entries);
+  setEntries(next);
+  setDirty(true);
+  setCleanNotice(`已离线将 ${changedLines} 条字幕中的 ${changedChars} 个繁体字转为简体（可点击「撤销」恢复）。`);
+ };
+
  const handleReplaceAll=()=>{
   const find=query.trim();
   if(!find)return;
@@ -208,6 +223,7 @@ export function SubtitleEditorModal({
      </label>}
      <span>共 <strong>{entries.length}</strong> 条字幕{query?` · 匹配 ${filtered.length} 条`:''}{filtered.length>visible.length?`（显示前 ${visible.length} 条）`:''}</span>
      <Button className="sub-editor-del-btn" title="清除空白行、纯符号行与连续 3 条以上重复幻觉行" onClick={handleCleanNoise}><Sparkles size={13}/>智能净化</Button>
+     <Button className="sub-editor-del-btn" title="纯本地离线将繁体中文字幕一键转为简体（零网络、毫秒级完成）" onClick={handleConvertTradToSimp}>繁 → 简</Button>
      {selectedIds.size>0&&<>
       <Button className="danger sub-editor-del-btn" onClick={()=>deleteIndices(selectedIds)}><Trash2 size={13}/>删除所选 ({selectedIds.size})</Button>
       <button type="button" className="text-button" onClick={()=>setSelectedIds(new Set())}>取消选择</button>
