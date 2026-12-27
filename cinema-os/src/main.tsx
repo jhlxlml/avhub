@@ -219,6 +219,16 @@ function App(){
   return ()=>window.removeEventListener('keydown',onBracket);
  },[route.page,prevDetailId,nextDetailId]);
  useEffect(()=>{
+  if(!liveMode||route.page!=='detail')return;
+  const targets=[nextDetailId,prevDetailId].filter(id=>id.startsWith('live:media:')).map(id=>Number(id.slice('live:media:'.length))).filter(n=>Number.isSafeInteger(n)&&n>0);
+  if(!targets.length)return;
+  const ctrl=new AbortController();
+  const timer=window.setTimeout(()=>{
+   targets.forEach(mid=>{void live.loadDetail(mid,ctrl.signal).catch(()=>{});});
+  },260);
+  return ()=>{window.clearTimeout(timer);ctrl.abort();};
+ },[liveMode,route.page,prevDetailId,nextDetailId]);
+ useEffect(()=>{
   const unsub=window.cinemaReadOnly?.onNav?.(dir=>handleSideNavRef.current(dir));
   const onMouseUp=(e:MouseEvent)=>{
    if(e.button===3){e.preventDefault();handleSideNavRef.current('back');}
@@ -566,6 +576,9 @@ function App(){
     if(totalUpdated>0){live.reload();notify(`扫描完成，自动归类规则已为 ${totalUpdated} 部作品补打标签。`);}
    })();
   }catch{}
+  if(live.scan.updated>0){
+   notify(`目录扫描完成，发现 ${live.scan.updated} 部新增/更新作品（可前往「待刮削」或「最近入库」快速整理）。`);
+  }
  },[liveMode,live.scan?.status,live.scan?.scanned,live.scan?.updated]);
  useEffect(()=>{
   if(!liveMode)return;

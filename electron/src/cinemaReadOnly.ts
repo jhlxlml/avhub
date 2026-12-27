@@ -386,12 +386,23 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    if(!window.isMinimized())window.minimize();
   }
  };
+ const launchRemoteStreamById=async(streamId:number,subtitlePath?:string)=>{
+  if(!desktopActions?.playRemoteStream)throw new Error('远程流播放桥接尚未就绪');
+  const res=await fetch(new URL(`/api/remote-streams/${streamId}/launch-target`,origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!res.ok)throw new Error('无法读取远程流信息');
+  const data=await res.json() as {url?:string;title?:string;headers?:Record<string,string>};
+  if(!data.url)throw new Error('远程流地址无效');
+  const out=await desktopActions.playRemoteStream(data.url,String(data.title||'AVHub 远程流'),data.headers&&typeof data.headers==='object'?data.headers:{},subtitlePath||undefined);
+  void fetch(new URL(`/api/remote-streams/${streamId}`,origin),{method:'PATCH',headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},body:JSON.stringify({touch_played:true}),signal:AbortSignal.timeout(5000)}).catch(()=>{});
+  return out;
+ };
  const companion=new LanCompanionServer({
   origin,
   token,
   playback:playback?(action,input)=>playback(action as Parameters<PlaybackBridge>[0],input):undefined,
   onBossHide:triggerBossHide,
   onTvRemote:(action)=>{if(!window.isDestroyed())window.webContents.send('avhub:tv-remote',action);},
+  onPlayRemoteStream:async(streamId)=>{await launchRemoteStreamById(streamId);},
  });
  ipcMain.handle('cinema:companion',async(event,action:unknown)=>{
   trusted(event);
@@ -406,7 +417,6 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   const streamId=typeof input==='number'?input:(input&&typeof input==='object'&&!Array.isArray(input)?(input as {streamId?:unknown}).streamId:0);
   const pickSubtitle=Boolean(input&&typeof input==='object'&&!Array.isArray(input)&&(input as {pickSubtitle?:unknown}).pickSubtitle===true);
   if(typeof streamId!=='number'||!Number.isInteger(streamId)||streamId<=0)throw new Error('远程流 ID 无效');
-  if(!desktopActions?.playRemoteStream)throw new Error('远程流播放桥接尚未就绪');
   let subtitlePath='';
   if(pickSubtitle){
    const picked=await dialog.showOpenDialog(window,{
@@ -417,13 +427,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    if(picked.canceled||!picked.filePaths.length)return {cancelled:true};
    subtitlePath=picked.filePaths[0];
   }
-  const res=await fetch(new URL(`/api/remote-streams/${streamId}/launch-target`,origin),{method:'GET',headers:{'X-AVHub-Token':token},redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!res.ok)throw new Error('无法读取远程流信息');
-  const data=await res.json() as {url?:string;title?:string;headers?:Record<string,string>};
-  if(!data.url)throw new Error('远程流地址无效');
-  const out=await desktopActions.playRemoteStream(data.url,String(data.title||'AVHub 远程流'),data.headers&&typeof data.headers==='object'?data.headers:{},subtitlePath||undefined);
-  void fetch(new URL(`/api/remote-streams/${streamId}`,origin),{method:'PATCH',headers:{'X-AVHub-Token':token,'Content-Type':'application/json'},body:JSON.stringify({touch_played:true}),signal:AbortSignal.timeout(5000)}).catch(()=>{});
-  return out;
+  return launchRemoteStreamById(streamId,subtitlePath||undefined);
  });
  try{globalShortcut.register('CommandOrControl+Shift+H',triggerBossHide);}catch{}
  ipcMain.handle('cinema:app-command',async(event,command:unknown)=>{

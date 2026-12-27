@@ -423,7 +423,7 @@ function resolutionTag(raw:string){
  return w>0?'SD':'';
 }
 
-export function renderRenameTemplate(template:string,m:Media,options?:{findText?:string;replaceText?:string;maxLen?:number}){
+export function renderRenameTemplate(template:string,m:Media,options?:{findText?:string;replaceText?:string;maxLen?:number;stripAds?:boolean}){
  const number=m.mediaType==='jav'?m.number:'';
  const title=(m.localizedTitle||m.title||'').trim();
  const actor=m.cast.slice(0,2).map(a=>a.name).join(' ');
@@ -437,7 +437,14 @@ export function renderRenameTemplate(template:string,m:Media,options?:{findText?
  const hdr=/hdr|pq|hlg|smpte2084|dolby/i.test(m.technical.color||'')?'HDR':'';
  const fn=m.filename||'';
  const dot=fn.lastIndexOf('.');
- const orig=dot>0?fn.slice(0,dot):fn;
+ let orig=dot>0?fn.slice(0,dot):fn;
+ if(options?.stripAds){
+  orig=orig
+   .replace(/(?:\[[^\]]*(?:\.com|\.net|\.org|\.cc|\.tv|\.xyz|hhd800|javdb|sis001|98t|1024)[^\]]*\]|【[^】]*(?:\.com|\.net|\.org|广告|首发|论坛)[^】]*】)/gi,' ')
+   .replace(/^[a-z0-9.-]+\.(?:com|net|org|cc|tv|xyz)\s*[@\-_]+\s*/i,'')
+   .replace(/\s{2,}/g,' ')
+   .trim();
+ }
  let replaced=template
   .replace(/\{number\}/g,number)
   .replace(/\{title\}/g,title)
@@ -470,6 +477,7 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
  });
  const [findText,setFindText]=useState('');
  const [replaceText,setReplaceText]=useState('');
+ const [stripAds,setStripAds]=useState(true);
  const [autoTruncate,setAutoTruncate]=useState(true);
  const [statusFilter,setStatusFilter]=useState<'all'|'ready'|'conflict'|'skip'>('all');
  const [excluded,setExcluded]=useState<Record<string,boolean>>({});
@@ -491,7 +499,7 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
    const oldStem=dot>0?filename.slice(0,dot):filename;
    const ext=dot>0?filename.slice(dot):'';
    const maxStem=autoTruncate?Math.max(40,Math.min(140,240-(m.folder.length+1+ext.length))):160;
-   const nextStem=renderRenameTemplate(template,m,{findText,replaceText,maxLen:maxStem});
+   const nextStem=renderRenameTemplate(template,m,{findText,replaceText,maxLen:maxStem,stripAds});
    const fullLen=m.folder.length+1+nextStem.length+ext.length;
    const key=`${m.folder.toLowerCase()}::${nextStem.toLowerCase()}${ext.toLowerCase()}`;
    if(nextStem&&!excluded[m.id])folderCounts.set(key,(folderCounts.get(key)??0)+1);
@@ -509,7 +517,7 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
    else if((folderCounts.get(row.key)??0)>1){status='conflict';reason='同目录重名冲突';}
    return {...row,status,reason};
   });
- },[mediaList,template,findText,replaceText,autoTruncate,excluded]);
+ },[mediaList,template,findText,replaceText,stripAds,autoTruncate,excluded]);
 
  const readyRows=previewRows.filter(r=>r.status==='ready');
  const conflictCount=previewRows.filter(r=>r.status==='conflict').length;
@@ -546,8 +554,9 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
  return <Modal title={`智能片库整理引擎 · Dry-Run 预检（已选 ${mediaList.length} 项）`} onClose={()=>{if(!busy)onClose();}} wide>
   <div className="stack">
    <Notice>扩展名锁定不变；强制先 Dry-Run 差异预览并检测重名与 Windows 路径长度上限，严格遵守各目录「允许重命名」授权，不覆盖现有文件，完成后支持一键全部撤销。</Notice>
-   <div className="actions">
-    {RENAME_TEMPLATES.map(t=><Button key={t.label} type="button" aria-pressed={template===t.value} onClick={()=>updateTemplate(t.value)}>{t.label}</Button>)}
+   <div className="hub-chips">
+    {RENAME_TEMPLATES.map(t=><button key={t.label} type="button" className={`hub-chip ${template===t.value?'is-active':''}`} onClick={()=>updateTemplate(t.value)}>{t.label}</button>)}
+    <button type="button" className={`hub-chip ${template==='{orig}'?'is-active':''}`} onClick={()=>{setStripAds(true);updateTemplate('{orig}');}}>仅清广告前缀</button>
    </div>
    <label>归档命名模板（支持 {'{number}'} {'{title}'} {'{actor}'} {'{year}'} {'{maker}'} {'{label}'} {'{series}'} {'{date}'} {'{resolution}'} {'{codec}'} {'{hdr}'} {'{orig}'}）
     <input value={template} onChange={e=>updateTemplate(e.target.value)} maxLength={140} placeholder="例如：{title} ({year}) [{resolution} {codec}]"/>
@@ -563,7 +572,10 @@ export function LiveBatchRenameModal({mediaList,onDone,onClose}:{mediaList:Media
      <Button aria-pressed={statusFilter==='conflict'} onClick={()=>setStatusFilter('conflict')}>冲突拦截 ({conflictCount})</Button>
      <Button aria-pressed={statusFilter==='skip'} onClick={()=>setStatusFilter('skip')}>跳过 ({skipCount})</Button>
     </div>
-    <label className="checkbox-line"><input type="checkbox" checked={autoTruncate} onChange={e=>setAutoTruncate(e.target.checked)}/>超长路径自动安全截断</label>
+    <div className="actions">
+     <label className="checkbox-line"><input type="checkbox" checked={stripAds} onChange={e=>setStripAds(e.target.checked)}/>智能清除广告/网址前缀</label>
+     <label className="checkbox-line"><input type="checkbox" checked={autoTruncate} onChange={e=>setAutoTruncate(e.target.checked)}/>超长路径自动安全截断</label>
+    </div>
    </div>
    {error&&<Notice tone="error">{error}</Notice>}
    <div className="table-wrap" style={{maxHeight:'320px',overflowY:'auto'}}>

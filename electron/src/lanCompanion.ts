@@ -20,6 +20,7 @@ type CompanionOptions={
  playback?:CompanionPlaybackBridge;
  onBossHide:()=>void;
  onTvRemote?:(action:string)=>void;
+ onPlayRemoteStream?:(streamId:number)=>Promise<void>;
 };
 
 function srtToVtt(raw:string):string{
@@ -229,9 +230,10 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 随身影院</div><span id="hd
  <div class="actor-grid" id="actor-grid"></div>
 </section>
 <section id="view-playlists" style="display:none">
- <div class="mode-switch">
-  <button id="pl-tab-list" class="active" onclick="setPlMode('lists')">📑 我的片单</button>
-  <button id="pl-tab-bm" onclick="setPlMode('bookmarks')">★ 精彩书签</button>
+ <div class="mode-switch" style="grid-template-columns:repeat(3,1fr)">
+  <button id="pl-tab-list" class="active" onclick="setPlMode('lists')">📑 片单</button>
+  <button id="pl-tab-bm" onclick="setPlMode('bookmarks')">★ 书签</button>
+  <button id="pl-tab-rs" onclick="setPlMode('streams')">☁ 直链</button>
  </div>
  <div id="pl-wrap">
   <div id="pl-list"></div>
@@ -242,6 +244,9 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 随身影院</div><span id="hd
  </div>
  <div id="bm-wrap" style="display:none">
   <div id="bm-list"></div>
+ </div>
+ <div id="rs-wrap" style="display:none">
+  <div id="rs-list"></div>
  </div>
 </section>
 </main>
@@ -275,6 +280,7 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 随身影院</div><span id="hd
   </div>
   <div style="display:flex;gap:8px;margin-bottom:8px">
    <button class="btn" id="sh-fav" style="flex:1;flex-direction:row" onclick="toggleFav(curDetailId)">♡ 收藏</button>
+   <a class="btn" id="sh-dl" style="flex:1;flex-direction:row;text-decoration:none" href="#" download>⬇ 下载原片</a>
   </div>
   <p id="sh-overview" class="sheet-text"></p>
   <p id="sh-note" class="sheet-text" style="color:var(--accent)"></p>
@@ -298,7 +304,9 @@ function renderCards(container,items,append){if(!append)container.innerHTML='';i
 async function loadLib(append){const q=$('q').value.trim();const p=new URLSearchParams({filter,q,page:String(page)});if(actorFilter)p.set('actor',actorFilter);const r=await fetch('/companion/api/media?'+p.toString());if(!r.ok)return;const d=await r.json();const items=d.items||[];libItems=append?libItems.concat(items):items;renderCards($('grid'),items,append);$('btn-more').style.display=(d.hasMore?'':'none');}
 async function loadActors(){const q=$('aq').value.trim();const r=await fetch('/companion/api/actors?q='+encodeURIComponent(q));if(!r.ok)return;const d=await r.json();const g=$('actor-grid');g.innerHTML='';(d.items||[]).forEach(a=>{const b=document.createElement('button');b.className='actor-card';b.onclick=()=>{actorFilter=a.name;$('actor-filter-name').textContent='当前演员：'+a.name;$('actor-filter-bar').style.display='flex';page=1;setTab('lib');loadLib(false);};b.innerHTML='<img loading="lazy" src="/companion/api/actor-portrait/'+a.id+'" onerror="this.style.visibility=\'hidden\'"><strong></strong><small></small>';b.querySelector('strong').textContent=a.name;b.querySelector('small').textContent=(a.count||0)+' 部';g.appendChild(b);});}
 async function loadPlaylists(){$('pl-detail').style.display='none';$('pl-list').style.display='';const r=await fetch('/companion/api/playlists');if(!r.ok)return;const d=await r.json();const el=$('pl-list');el.innerHTML='';(d.items||[]).forEach(pl=>{const b=document.createElement('button');b.className='pl-row';b.onclick=()=>openPlaylist(pl.id,pl.name);b.innerHTML='<strong></strong><span style="color:var(--muted);font-size:12.5px"></span>';b.querySelector('strong').textContent=pl.name;b.querySelector('span').textContent=(pl.count||0)+' 部 ›';el.appendChild(b);});}
-function setPlMode(m){$('pl-tab-list').className=m==='lists'?'active':'';$('pl-tab-bm').className=m==='bookmarks'?'active':'';$('pl-wrap').style.display=m==='lists'?'':'none';$('bm-wrap').style.display=m==='bookmarks'?'':'none';if(m==='bookmarks')loadBookmarks();}
+function setPlMode(m){$('pl-tab-list').className=m==='lists'?'active':'';$('pl-tab-bm').className=m==='bookmarks'?'active':'';$('pl-tab-rs').className=m==='streams'?'active':'';$('pl-wrap').style.display=m==='lists'?'':'none';$('bm-wrap').style.display=m==='bookmarks'?'':'none';$('rs-wrap').style.display=m==='streams'?'':'none';if(m==='bookmarks')loadBookmarks();if(m==='streams')loadRemoteStreams();}
+function fmtBytes(b){if(!b||b<=0)return '';const u=['B','KB','MB','GB'];let i=0,v=b;while(v>=1024&&i<u.length-1){v/=1024;i++;}return (i>=2?v.toFixed(1):Math.round(v))+' '+u[i];}
+async function loadRemoteStreams(){const el=$('rs-list');el.innerHTML='<p style="color:var(--muted);text-align:center;font-size:13px">加载直链影院中…</p>';const r=await fetch('/companion/api/remote-streams');if(!r.ok){el.innerHTML='<p style="color:var(--muted);text-align:center">无法读取直链影院</p>';return;}const d=await r.json();const items=d.items||[];el.innerHTML='';if(!items.length){el.innerHTML='<p style="color:var(--muted);text-align:center;font-size:13px;padding:24px 0">暂无远程直链，可在电脑端「工具箱 → 远程直链影院」添加或导入 M3U</p>';return;}items.forEach(it=>{const card=document.createElement('div');card.className='bm-card';card.innerHTML='<div style="padding:12px 12px 8px"><div style="font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div><div style="font-size:11.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div></div><div class="bm-acts"><button class="btn primary" style="padding:9px;font-size:12px;flex-direction:row">📺 推播电脑 MPV</button><a class="btn" style="padding:9px;font-size:12px;flex-direction:row;text-decoration:none" target="_blank" rel="noopener">📱 手机直开</a></div>';const divs=card.querySelectorAll('div > div');divs[0].textContent=it.title||'远程流';divs[1].textContent=[String(it.source_type||'').toUpperCase(),it.note||'',it.url||''].filter(Boolean).join(' · ');card.querySelector('button').onclick=async()=>{const cr=await fetch('/companion/api/remote-streams/'+it.id+'/cast',{method:'POST'});const cd=await cr.json();toast(cr.ok?'已推播电脑 MPV 原画直播':(cd.error||'推播失败'));};const link=card.querySelector('a');if(it.has_auth||!it.url){link.style.opacity='0.45';link.onclick=e=>{e.preventDefault();toast('带鉴权 WebDAV 流请使用「推播电脑 MPV」');};}else{link.href=it.url;}el.appendChild(card);});}
 async function loadBookmarks(){const el=$('bm-list');el.innerHTML='<p style="color:var(--muted);text-align:center;font-size:13px">加载书签中…</p>';const r=await fetch('/companion/api/bookmarks');if(!r.ok){el.innerHTML='<p style="color:var(--muted);text-align:center">无法读取书签</p>';return;}const d=await r.json();const items=d.items||[];el.innerHTML='';if(!items.length){el.innerHTML='<p style="color:var(--muted);text-align:center;font-size:13px;padding:24px 0">暂无精彩书签，在电脑 MPV 按 B/N 键即可保存</p>';return;}items.forEach(bm=>{const card=document.createElement('div');card.className='bm-card';card.innerHTML='<div class="bm-top"><img loading="lazy" src="/companion/api/bookmark-thumb/'+bm.media_id+'/'+bm.id+'" onerror="this.style.opacity=0"><div style="min-width:0;flex:1"><div style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div><div style="font-size:12px;color:var(--accent);margin-top:3px"></div><div style="font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div></div></div><div class="bm-acts"><button class="btn primary" style="padding:9px;font-size:12px;flex-direction:row">📺 推播空降</button><button class="btn" style="padding:9px;font-size:12px;flex-direction:row">📱 本机空降</button></div>';const texts=card.querySelectorAll('.bm-top div div');texts[0].textContent=bm.label||('书签 '+fmt(bm.position));texts[1].textContent=fmt(bm.position)+(bm.tag?' · '+bm.tag:'');texts[2].textContent=bm.media_title||'';const btns=card.querySelectorAll('.bm-acts button');btns[0].onclick=()=>castPlay(bm.media_id,bm.position);btns[1].onclick=async()=>{await openDetail(bm.media_id);playMobile(bm.media_id,bm.position);};el.appendChild(card);});}
 function mobSkip(delta){const v=$('sh-video');if(!v.src)return;v.currentTime=Math.max(0,Math.min(v.duration||1e8,(v.currentTime||0)+delta));}
 function mobSpeed(rate){const v=$('sh-video');if(v)v.playbackRate=rate;}
@@ -306,7 +314,7 @@ async function openPlaylist(id,name){const r=await fetch('/companion/api/playlis
 function closePlaylist(){$('pl-detail').style.display='none';$('pl-list').style.display='';}
 async function syncMobileProgress(force){const v=$('sh-video');if(!curDetailId||v.style.display==='none'||!v.src||!Number.isFinite(v.currentTime))return;const pos=Math.floor(v.currentTime);if(!force&&Math.abs(pos-lastSyncedPos)<3)return;lastSyncedPos=pos;const dur=Number.isFinite(v.duration)&&v.duration>0?v.duration:(curDetailData?.duration||0);try{await fetch('/companion/api/media/'+curDetailId+'/progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({progress:pos,duration:dur})});}catch{}}
 function applyMobileSubtitle(idx){const v=$('sh-video');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());if(idx<0||!curDetailId)return;const tr=document.createElement('track');tr.kind='subtitles';tr.label='字幕';tr.srclang='zh';tr.src='/companion/api/media/'+curDetailId+'/subtitle/'+idx;tr.default=true;v.appendChild(tr);if(v.textTracks&&v.textTracks[0])v.textTracks[0].mode='showing';}
-async function openDetail(id){curDetailId=id;curDetailData=null;lastSyncedPos=-1;clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());v.style.display='none';$('sh-mob-ctrl').style.display='none';$('sh-sub-wrap').style.display='none';$('sh-img').style.display='';$('sh-img').src='/companion/api/thumb/'+id;$('sh-title').textContent='加载中…';$('sh-meta').textContent='';$('sh-overview').textContent='';$('sh-note').textContent='';$('sh-mobile-play').textContent='📱 本机原画播放';$('sheet').classList.add('open');const r=await fetch('/companion/api/media/'+id);if(!r.ok)return;const d=await r.json();curDetailData=d;$('sh-title').textContent=d.title;$('sh-res').textContent=[d.res,d.ext,d.duration?Math.round(d.duration/60)+' 分钟':'',d.progress>5?'上次 '+fmt(d.progress):''].filter(Boolean).join(' · ');$('sh-meta').textContent=(d.actors||[]).slice(0,4).join(' / ');$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';$('sh-overview').textContent=d.overview||'';$('sh-note').textContent=d.user_note?('📝 观影笔记：'+d.user_note):'';if(d.progress>5)$('sh-mobile-play').textContent='📱 本机续播 ('+fmt(d.progress)+')';const subs=d.subtitles||[];const sel=$('sh-sub-select');sel.innerHTML='<option value="-1">关闭字幕</option>';subs.forEach(s=>{const o=document.createElement('option');o.value=String(s.index);o.textContent=s.label;sel.appendChild(o);});}
+async function openDetail(id){curDetailId=id;curDetailData=null;lastSyncedPos=-1;clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());v.style.display='none';$('sh-mob-ctrl').style.display='none';$('sh-sub-wrap').style.display='none';$('sh-img').style.display='';$('sh-img').src='/companion/api/thumb/'+id;$('sh-title').textContent='加载中…';$('sh-meta').textContent='';$('sh-overview').textContent='';$('sh-note').textContent='';$('sh-mobile-play').textContent='📱 本机原画播放';$('sheet').classList.add('open');const r=await fetch('/companion/api/media/'+id);if(!r.ok)return;const d=await r.json();curDetailData=d;$('sh-title').textContent=d.title;$('sh-res').textContent=[d.res,d.ext,d.duration?Math.round(d.duration/60)+' 分钟':'',d.progress>5?'上次 '+fmt(d.progress):''].filter(Boolean).join(' · ');$('sh-meta').textContent=(d.actors||[]).slice(0,4).join(' / ');$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';$('sh-dl').href='/companion/api/download/'+id;$('sh-dl').textContent='⬇ 下载原片'+(d.size?' ('+fmtBytes(d.size)+')':'');$('sh-overview').textContent=d.overview||'';$('sh-note').textContent=d.user_note?('📝 观影笔记：'+d.user_note):'';if(d.progress>5)$('sh-mobile-play').textContent='📱 本机续播 ('+fmt(d.progress)+')';const subs=d.subtitles||[];const sel=$('sh-sub-select');sel.innerHTML='<option value="-1">关闭字幕</option>';subs.forEach(s=>{const o=document.createElement('option');o.value=String(s.index);o.textContent=s.label;sel.appendChild(o);});}
 function closeSheet(){void syncMobileProgress(true);clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());$('sh-mob-ctrl').style.display='none';$('sheet').classList.remove('open');}
 function playMobile(id,jumpSec){const v=$('sh-video');$('sh-img').style.display='none';v.style.display='block';$('sh-mob-ctrl').style.display='flex';v.src='/companion/api/stream/'+id;const subs=(curDetailData&&curDetailData.subtitles)||[];if(subs.length){$('sh-sub-wrap').style.display='flex';$('sh-sub-select').value='0';applyMobileSubtitle(0);}else{$('sh-sub-wrap').style.display='none';}const resumeAt=typeof jumpSec==='number'&&jumpSec>0?jumpSec:(curDetailData&&curDetailData.progress>5&&(!curDetailData.duration||curDetailData.progress<curDetailData.duration-15)?curDetailData.progress:0);v.onloadedmetadata=()=>{if(resumeAt>0){try{v.currentTime=resumeAt;}catch{}}};v.onpause=()=>void syncMobileProgress(true);v.onended=()=>void syncMobileProgress(true);clearInterval(progTimer);progTimer=setInterval(()=>void syncMobileProgress(false),8000);v.play().catch(()=>{});toast(typeof jumpSec==='number'&&jumpSec>0?'已空降至 '+fmt(jumpSec)+' 原画播放':subs.length?'本机原画播放中 · 已自动挂载外挂字幕并同步进度':'本机原画播放中 · 进度将自动同步回电脑');}
 async function toggleFav(id){const r=await fetch('/companion/api/media/'+id+'/favorite',{method:'POST'});if(!r.ok)return;const d=await r.json();$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';toast(d.favorite?'已加入收藏':'已取消收藏');}
@@ -545,6 +553,7 @@ export class LanCompanionServer{
     id:Number(r.id),
     title:String(r.catalog_localized_title||r.title||r.name||''),
     duration:Number(r.duration||0),
+    size:Number(r.size||0),
     progress:Number(r.progress||0),
     res:resLabel,
     ext:String(r.ext||'').replace(/^\./,'').toUpperCase(),
@@ -656,6 +665,44 @@ export class LanCompanionServer{
     return {id:Number(r.id),title:String(r.catalog_localized_title||r.title||r.name||''),duration:Number(r.duration||0),res:resLabel,favorite:Boolean(r.favorite),watched:Boolean(r.watched)};
    });
    sendJson(res,200,{items});
+   return;
+  }
+
+  if(method==='GET'&&/^\/companion\/api\/download\/[1-9]\d*$/.test(url.pathname)){
+   const id=url.pathname.split('/').pop();
+   const pathRes=await fetch(new URL(`/api/media/${id}/native-path`,this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!pathRes.ok){sendJson(res,404,{error:'视频文件不可用'});return;}
+   const pathData=await pathRes.json() as {path?:string};
+   const filePath=typeof pathData.path==='string'?pathData.path:'';
+   if(!filePath){sendJson(res,404,{error:'视频路径不可用'});return;}
+   const st=await stat(filePath).catch(()=>null);
+   if(!st||!st.isFile()){sendJson(res,404,{error:'视频文件离线或不存在'});return;}
+   const baseName=path.basename(filePath);
+   const encoded=encodeURIComponent(baseName);
+   res.writeHead(200,{
+    'Content-Type':'application/octet-stream',
+    'Content-Length':String(st.size),
+    'Content-Disposition':`attachment; filename="video${path.extname(filePath)||'.mp4'}"; filename*=UTF-8''${encoded}`,
+    'Accept-Ranges':'bytes',
+    'Cache-Control':'no-store',
+   });
+   createReadStream(filePath).pipe(res);
+   return;
+  }
+
+  if(method==='GET'&&url.pathname==='/companion/api/remote-streams'){
+   const upstream=await fetch(new URL('/api/remote-streams',this.opts.origin),{headers:{'X-AVHub-Token':this.opts.token},signal:AbortSignal.timeout(8000)});
+   if(!upstream.ok){sendJson(res,502,{error:'无法读取直链影院'});return;}
+   const data=await upstream.json() as {items?:Record<string,unknown>[]};
+   sendJson(res,200,{items:data.items??[]});
+   return;
+  }
+
+  if(method==='POST'&&/^\/companion\/api\/remote-streams\/[1-9]\d*\/cast$/.test(url.pathname)){
+   const id=Number(url.pathname.split('/')[4]);
+   if(!this.opts.onPlayRemoteStream){sendJson(res,503,{error:'远程流播放桥接未就绪'});return;}
+   await this.opts.onPlayRemoteStream(id);
+   sendJson(res,200,{ok:true});
    return;
   }
 

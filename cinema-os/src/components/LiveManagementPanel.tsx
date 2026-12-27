@@ -5,6 +5,7 @@ import {FloatingPagination} from './FloatingPagination';
 import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
 import {VersionCompareModal,type CompareVersionItem} from './VersionCompareModal';
+import {downloadInsightsPoster} from '../lib/insightsPoster';
 import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
@@ -761,6 +762,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   {tab==='stats'&&<>
    <SectionTitle title="媒体库统计与观影足迹">
     <div className="actions">
+     {statsData&&statsData.total_items>0&&<Button className="primary" onClick={()=>{try{downloadInsightsPoster(statsData);notify('已导出高清观影足迹海报 (.png)');}catch(err){notify(err instanceof Error?err.message:'导出观影海报失败');}}}>导出观影海报 (.png)</Button>}
      <Button disabled={exportingNfo} onClick={async()=>{setExportingNfo(true);try{const res=await exportLiveCsv();if(!res.cancelled)notify(`已导出 ${Number(res.count??0)} 条片库清单至 ${String(res.path??'')}`);}catch(err){notify(err instanceof Error?err.message:'导出 CSV 失败');}finally{setExportingNfo(false);}}}>导出片库清单 (.csv)</Button>
      <Button disabled={exportingNfo} onClick={async()=>{setExportingNfo(true);try{const res=await exportLiveNfo({onlyMatched:true});if(!res.cancelled)notify(`已导出 ${Number(res.count??0)} 份已匹配作品 .nfo 至 ${String(res.path??'')}`);}catch(err){notify(err instanceof Error?err.message:'导出 .nfo 失败');}finally{setExportingNfo(false);}}}>{exportingNfo?'导出中…':'批量导出已匹配 .nfo'}</Button>
      <Button disabled={statsLoading} onClick={()=>setStatsTick(v=>v+1)}><RefreshCw size={15}/>{statsLoading?'统计中…':'刷新统计'}</Button>
