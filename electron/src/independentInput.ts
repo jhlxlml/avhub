@@ -1,7 +1,8 @@
 /** Allowlisted native input. No native file opening, watch-later writes,
  * arbitrary console, or screenshots outside the AVHub screenshot service. */
 export type MouseSideAction='seek'|'playlist'|'chapter'|'bookmark'|'speed';
-export function independentInput(mouseSeconds:number,keySeconds=5,longKeySeconds=10,mouseSideAction:MouseSideAction='seek'){
+export type WheelAction='volume'|'seek';
+export function independentInput(mouseSeconds:number,keySeconds=5,longKeySeconds=10,mouseSideAction:MouseSideAction='seek',wheelAction:WheelAction='volume'){
   if(!Number.isInteger(mouseSeconds)||mouseSeconds<1||mouseSeconds>120)throw new Error('鼠标跳播步长无效');
   const k=Number.isInteger(keySeconds)&&keySeconds>=1&&keySeconds<=60?keySeconds:5;
   const lk=Number.isInteger(longKeySeconds)&&longKeySeconds>=5&&longKeySeconds<=120?longKeySeconds:10;
@@ -54,8 +55,8 @@ Ctrl+MBTN_BACK ${ctrlBack}
 Ctrl+MBTN_FORWARD ${ctrlForward}
 MBTN_LEFT_DBL script-message avhub dbl-click
 MBTN_RIGHT cycle pause
-WHEEL_UP add volume 2
-WHEEL_DOWN add volume -2
+WHEEL_UP ${wheelAction==='seek'?`script-message-to avhub_ui seek-relative ${k}`:'add volume 2'}
+WHEEL_DOWN ${wheelAction==='seek'?`script-message-to avhub_ui seek-relative -${k}`:'add volume -2'}
 r script-message-to avhub_ui rotate 90
 R script-message-to avhub_ui rotate -90
 Alt+1 script-message avhub pip-size-sm

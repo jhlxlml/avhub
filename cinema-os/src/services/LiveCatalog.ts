@@ -322,7 +322,13 @@ export async function fetchLiveRelatedMedia(mediaId:number,limit=10,signal:Abort
  const raw=object(await readLive(`/api/media/${mediaId}/related?limit=${Math.max(1,Math.min(24,limit))}`,signal));
  return array(raw.items??[]).flatMap(item=>{
   if(!item||typeof item!=='object'||Array.isArray(item))return [];
-  try{return [adaptLiveMedia(item as Record<string,unknown>)];}catch{return [];}
+  const rec=item as Record<string,unknown>;
+  try{
+   const adapted=adaptLiveMedia(rec);
+   const reason=typeof rec.related_reason==='string'?rec.related_reason.trim():'';
+   if(reason&&adapted.nativeData)adapted.nativeData={...adapted.nativeData,relatedReason:reason};
+   return [adapted];
+  }catch{return [];}
  });
 }
 export async function setLiveActorPortrait(actorId:number,dataUrl:string){

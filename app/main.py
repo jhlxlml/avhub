@@ -3290,12 +3290,18 @@ def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24
         meta_row = db.execute('SELECT maker, label FROM media_catalog_meta WHERE media_id=?', (media_id,)).fetchone()
         actor_ids = [r[0] for r in db.execute('SELECT actor_id FROM media_actors WHERE media_id=?', (media_id,)).fetchall()]
         maker = (meta_row['maker'] if meta_row else '') or ''
+        label = (meta_row['label'] if meta_row else '') or ''
         series_id = current['series_id']
         try:
-            tags = [t for t in json.loads(current['tags'] or '[]') if isinstance(t, str) and t.strip()][:6]
+            tags = [t for t in json.loads(current['tags'] or '[]') if isinstance(t, str) and t.strip()][:8]
         except Exception:
             tags = []
         scores: dict[int, int] = {}
+        reasons: dict[int, list[str]] = {}
+        def add_reason(mid: int, text: str):
+            lst = reasons.setdefault(mid, [])
+            if text not in lst:
+                lst.append(text)
         if actor_ids:
             ph = ','.join('?' for _ in actor_ids)
             for r in db.execute(
@@ -3303,13 +3309,16 @@ def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24
                 f'WHERE m.missing=0 AND ma.media_id!=? AND ma.actor_id IN ({ph}) GROUP BY ma.media_id LIMIT 120',
                 [media_id, *actor_ids],
             ):
-                scores[r[0]] = scores.get(r[0], 0) + 30 * int(r[1])
+                cnt = int(r[1])
+                scores[r[0]] = scores.get(r[0], 0) + 30 * cnt
+                add_reason(r[0], f'{cnt} 位共同演员' if cnt > 1 else '同演员')
         if series_id is not None:
             for r in db.execute(
                 'SELECT id FROM media WHERE missing=0 AND id!=? AND series_id=? LIMIT 60',
                 (media_id, series_id),
             ):
                 scores[r[0]] = scores.get(r[0], 0) + 25
+                add_reason(r[0], '同系列')
         if maker:
             for r in db.execute(
                 'SELECT c.media_id FROM media_catalog_meta c JOIN media m ON m.id=c.media_id '
@@ -3317,14 +3326,25 @@ def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24
                 (media_id, maker),
             ):
                 scores[r[0]] = scores.get(r[0], 0) + 15
-        if len(scores) < limit and tags:
+                add_reason(r[0], '同片商')
+        if label:
+            for r in db.execute(
+                'SELECT c.media_id FROM media_catalog_meta c JOIN media m ON m.id=c.media_id '
+                'WHERE m.missing=0 AND c.media_id!=? AND c.label=? LIMIT 80',
+                (media_id, label),
+            ):
+                scores[r[0]] = scores.get(r[0], 0) + 12
+                add_reason(r[0], '同厂牌')
+        if tags:
             ph = ','.join('?' for _ in tags)
             for r in db.execute(
                 f'SELECT m.id, COUNT(*) AS cnt FROM media m, json_each(m.tags) j '
-                f'WHERE m.missing=0 AND m.id!=? AND j.value IN ({ph}) GROUP BY m.id LIMIT 80',
+                f'WHERE m.missing=0 AND m.id!=? AND j.value IN ({ph}) GROUP BY m.id LIMIT 100',
                 [media_id, *tags],
             ):
-                scores[r[0]] = scores.get(r[0], 0) + 6 * int(r[1])
+                cnt = int(r[1])
+                scores[r[0]] = scores.get(r[0], 0) + 7 * cnt
+                add_reason(r[0], f'{cnt} 个共同标签')
         if len(scores) < limit and current['path']:
             parent_dir = str(Path(current['path']).parent)
             if parent_dir:
@@ -3334,6 +3354,7 @@ def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24
                     [media_id, *folder_args],
                 ):
                     scores[r[0]] = scores.get(r[0], 0) + 3
+                    add_reason(r[0], '同目录')
         if not scores:
             return {'items': []}
         ranked_ids = [mid for mid, _ in sorted(scores.items(), key=lambda kv: (-kv[1], -kv[0]))[:limit]]
@@ -3363,6 +3384,8 @@ def list_related_media(media_id: int, limit: int = Query(default=10, ge=1, le=24
                 item['catalog_release_date'] = meta['release_date']
                 item['catalog_localized_title'] = meta['localized_title']
                 item['catalog_year'] = meta['year']
+            if reasons.get(mid):
+                item['related_reason'] = ' · '.join(reasons[mid][:2])
             items.append(item)
         return {'items': items}
 

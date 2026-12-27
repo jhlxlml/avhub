@@ -182,7 +182,7 @@ export class IndependentPlayer{
       s.themeSent=nativeColorsJson(initialTheme);
       await Promise.all([
         this.activity(s,true),
-        writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5,prefs.values?.keyboardSeekSeconds??5,prefs.values?.keyboardLongSeekSeconds??10,prefs.values?.mouseSideAction??'seek'),{encoding:'utf8',flag:'wx'}),
+        writeFile(input,independentInput(prefs.values?.mouseSeekSeconds??5,prefs.values?.keyboardSeekSeconds??5,prefs.values?.keyboardLongSeekSeconds??10,prefs.values?.mouseSideAction??'seek',prefs.values?.mpvWheelAction==='seek'?'seek':'volume'),{encoding:'utf8',flag:'wx'}),
         writeFile(controller,independentControllerForTheme(initialTheme,client.snapshot.seekPolicy),{encoding:'utf8',flag:'wx'}),
       ]);
       if(this.cancelled)throw new Error('独立播放启动已取消');
@@ -194,7 +194,9 @@ export class IndependentPlayer{
       const savedRotate=[90,180,270].includes(Number(memory.rotate))?Number(memory.rotate):0;
       const enhance=String(prefs.values?.mpvEnhancePreset||'none');
       const enhanceArgs=enhance==='night'?['--af=lavfi=[dynaudnorm=f=150:g=15:p=0.9]']:enhance==='vivid'?['--sharpen=0.6','--contrast=4','--saturation=6']:enhance==='shadow'?['--gamma=10','--brightness=4']:enhance==='warm'?['--gamma=-4','--contrast=-3','--saturation=-6']:[];
-      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,...(savedRotate?[`--video-rotate=${savedRotate}`]:[]),...enhanceArgs,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0||externalSubtitles.length>0?restore:undefined,input,controller,!paused);
+      const startWindow=String(prefs.values?.mpvStartWindow||'normal');
+      const windowArgs=startWindow==='fullscreen'?['--fullscreen=yes']:startWindow==='ontop'?['--ontop=yes']:[];
+      await client.start(this.deps.runtime(),String(source.path),null,start,[`--volume=${Math.max(0,Math.min(100,Number(audio.volume)*100))}`,'--volume-max=150',`--mute=${audio.muted===true?'yes':'no'}`,`--speed=${Number(prefs.values?.playbackSpeed)||1}`,...(savedRotate?[`--video-rotate=${savedRotate}`]:[]),...enhanceArgs,...windowArgs,'--sub-ass-override=no',...(shaderCache?[`--gpu-shader-cache-dir=${shaderCache}`]:[]),...subtitleOptions(style).map(([key,value])=>`--${key}=${value}`)],memory.audio!==null||memory.subtitle!==null||memory.delay!==0||externalSubtitles.length>0?restore:undefined,input,controller,!paused);
       // OSD cannot render until the native output exists. Keep the source startup
       // budget while MPV is starting, then allow 2s for the actual controller.
       const uiStarted=performance.now(),uiDeadline=uiStarted+30000;let uiReady=false,outputReadyDeadline:number|undefined;
