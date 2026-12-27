@@ -28,7 +28,7 @@ declare global {
    play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean,notice?:string,upNext?:string)=>Promise<unknown>;
    showPlayback?:(session:string)=>Promise<unknown>;
    closePlayback?:(session:string)=>Promise<unknown>;
-   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number)=>Promise<unknown>;
+   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number)=>Promise<unknown>;
    onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
@@ -180,7 +180,7 @@ export async function closeLivePlayback(session:string){
  if(!bridge?.closePlayback)return;
  await bridge.closePlayback(session);
 }
-export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number){
+export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.controlPlayback)return;
  await bridge.controlPlayback(action,session,value);

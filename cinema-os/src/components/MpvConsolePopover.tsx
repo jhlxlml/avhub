@@ -3,7 +3,7 @@ import {Bookmark,Camera,Gauge,Repeat,RotateCcw,RotateCw,SlidersHorizontal,Timer,
 import {Button} from './ui';
 import {addLiveBookmark,formatClock} from '../services/LiveCatalog';
 
-type ConsoleControl=(action:'seek-relative'|'screenshot'|'ab-loop'|'speed-up'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',value?:number)=>Promise<void>;
+type ConsoleControl=(action:'seek-relative'|'screenshot'|'ab-loop'|'speed-up'|'pip-size'|'pip-corner'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',value?:number)=>Promise<void>;
 
 export function MpvConsolePopover({
  mediaId,
@@ -110,6 +110,13 @@ export function MpvConsolePopover({
      <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>stepDelay('audio-delay',audioDelay,0,10,setAudioDelay)}>0</Button>
      <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>stepDelay('audio-delay',audioDelay,0.05,10,setAudioDelay)}>+0.05s</Button>
      <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>stepDelay('audio-delay',audioDelay,0.2,10,setAudioDelay)}>+0.2s</Button>
+    </div>
+   </div>
+   <div className="mpv-console-delay-row">
+    <span>小窗尺寸 / 停靠角</span>
+    <div className="actions" style={{gap:4}}>
+     {(['迷你','标准','舒适'] as const).map((lbl,i)=><Button key={lbl} style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>void onControl('pip-size',i).then(()=>onNotify(`小窗默认尺寸已设为「${lbl}」`)).catch(()=>{})}>{lbl}</Button>)}
+     {(['右下','左下','右上','左上'] as const).map((lbl,i)=><Button key={lbl} style={{minHeight:24,padding:'2px 6px',fontSize:11}} onClick={()=>void onControl('pip-corner',i).then(()=>onNotify(`小窗默认停靠角已设为「${lbl}」`)).catch(()=>{})}>{lbl}</Button>)}
     </div>
    </div>
   </div>

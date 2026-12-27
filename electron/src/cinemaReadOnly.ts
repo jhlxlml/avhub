@@ -8,7 +8,7 @@ import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 import {LanCompanionServer} from './lanCompanion';
 
-type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'seek'|'seek-relative'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -843,7 +843,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    if(typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw new Error('原生播放会话无效');
    return playback(input.action as Parameters<PlaybackBridge>[0],{session});
   }
-  if(['seek','seek-relative','brightness','contrast','saturation','gamma','sub-delay','audio-delay'].includes(input.action)){
+  if(['seek','seek-relative','pip-size','pip-corner','brightness','contrast','saturation','gamma','sub-delay','audio-delay'].includes(input.action)){
    const body=input as {session?:unknown;value?:unknown};
    if(typeof body.session!=='string'||!/^[a-f0-9]{32}$/.test(body.session)||typeof body.value!=='number'||!Number.isFinite(body.value))throw new Error('原生播放控制参数无效');
    return playback(input.action as Parameters<PlaybackBridge>[0],{session:body.session,value:body.value});

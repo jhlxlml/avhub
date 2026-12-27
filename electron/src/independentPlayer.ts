@@ -1,4 +1,4 @@
-import {mkdir,mkdtemp,writeFile,lstat,realpath,rm,rename,stat,unlink} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,writeFile,lstat,realpath,rm,rename,stat,unlink} from 'node:fs/promises';
 import {spawn,type ChildProcess} from 'node:child_process';
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
@@ -18,6 +18,8 @@ type Activity={owner:string;media_id:number;present:boolean;playing:boolean;prep
 /** A true MPV-owned window: no Electron video host or controls renderer. */
 export class IndependentPlayer{
   private active:Session|null=null;private closing:Promise<void>|null=null;private cancelled=false;
+  private pipPrefs:{size:'sm'|'md'|'lg';corner:'br'|'bl'|'tr'|'tl'}={size:'md',corner:'br'};
+  private pipPrefsLoaded=false;
   private activityWrites=new WeakMap<Session,Promise<unknown>>();
   private activityWanted=new WeakMap<Session,Activity>();
   private activityState=new WeakMap<Session,string>();
@@ -151,6 +153,7 @@ export class IndependentPlayer{
         else if(cmd==='toggle-ontop')void this.toggleOntop(s).catch(()=>{});
         else if(cmd==='ab-loop')void this.toggleAbLoop(s).catch(()=>{});
         else if(cmd==='dbl-click'){if(s.pip)void this.setPip(s,false).catch(()=>{});else void s.client.command(['cycle','fullscreen']).catch(()=>{});}
+        else if(cmd==='pip-size-sm'||cmd==='pip-size-md'||cmd==='pip-size-lg'){const sz=cmd.slice(9) as 'sm'|'md'|'lg';void this.updatePipPrefs(s,{size:sz}).catch(()=>{});}
         else if(cmd==='speed-down'||cmd==='speed-up'||cmd==='speed-reset')void this.adjustSpeed(s,cmd).catch(()=>{});
         else if(cmd==='set-intro'||cmd==='set-outro'){
           const p=s.client.playbackProperties??s.client.snapshot.properties;
@@ -588,15 +591,43 @@ export class IndependentPlayer{
       }
     })();s.themePending=task.finally(()=>{s.themePending=undefined;});return s.themePending;
   }
+  private async loadPipPrefs(){
+    if(this.pipPrefsLoaded)return;
+    this.pipPrefsLoaded=true;
+    try{
+      const raw=await readFile(path.join(this.deps.data(),'pip-prefs.json'),'utf8');
+      const o=JSON.parse(raw) as {size?:unknown;corner?:unknown};
+      if(o.size==='sm'||o.size==='md'||o.size==='lg')this.pipPrefs.size=o.size;
+      if(o.corner==='br'||o.corner==='bl'||o.corner==='tr'||o.corner==='tl')this.pipPrefs.corner=o.corner;
+    }catch{}
+  }
+  private async savePipPrefs(){
+    try{await writeFile(path.join(this.deps.data(),'pip-prefs.json'),JSON.stringify(this.pipPrefs),'utf8');}catch{}
+  }
+  private async updatePipPrefs(s:Session,patch:Partial<{size:'sm'|'md'|'lg';corner:'br'|'bl'|'tr'|'tl'}>){
+    await this.loadPipPrefs();
+    this.pipPrefs={...this.pipPrefs,...patch};
+    await this.savePipPrefs();
+    if(s.pip&&!s.stopped){
+      const geom=this.computePipGeometry();
+      await s.client.command(['set_property','geometry',geom]).catch(()=>{});
+      const sizeLabels={sm:'迷你 320×180',md:'标准 432×243',lg:'舒适 560×315'};
+      await this.toast(s,`小窗尺寸：${sizeLabels[this.pipPrefs.size]}`,1.4);
+    }
+  }
   private computePipGeometry(){
-    const dockW=432,pipH=243,margin=24;
+    const sizes={sm:[320,180],md:[432,243],lg:[560,315]} as const;
+    const [dockW,pipH]=sizes[this.pipPrefs.size]??sizes.md;
+    const margin=24;
+    const corner=this.pipPrefs.corner;
     try{
       const {screen}=require('electron') as typeof import('electron');
       const win=this.deps.main?.();
       const disp=win&&!win.isDestroyed()?screen.getDisplayMatching(win.getBounds()):screen.getPrimaryDisplay();
       const wa=disp.workArea;
-      const dip={x:Math.round(wa.x+wa.width-margin-dockW),y:Math.round(wa.y+wa.height-margin-pipH),width:dockW,height:pipH};
-      const r=screen.dipToScreenRect(null,dip);
+      const x=corner==='bl'||corner==='tl'?Math.round(wa.x+margin):Math.round(wa.x+wa.width-margin-dockW);
+      const y=corner==='tl'||corner==='tr'?Math.round(wa.y+margin):Math.round(wa.y+wa.height-margin-pipH);
+      const r=screen.dipToScreenRect(null,{x,y,width:dockW,height:pipH});
       return `${r.width}x${r.height}${r.x>=0?`+${r.x}`:r.x}${r.y>=0?`+${r.y}`:r.y}`;
     }catch{
       return `${dockW}x${pipH}-${margin}-${margin}`;
@@ -605,6 +636,7 @@ export class IndependentPlayer{
   private async setPip(s:Session,next:boolean){
     if(s.stopped)throw new Error('播放窗口已关闭');
     if(next){
+      await this.loadPipPrefs();
       const curOntop=await s.client.command(['get_property','ontop']).catch(()=>false);
       s.savedOntop=Boolean(curOntop);
       const geom=this.computePipGeometry();
@@ -615,7 +647,7 @@ export class IndependentPlayer{
       await s.client.command(['set_property','ontop',true]).catch(()=>{});
       await s.client.command(['set_property','geometry',geom]).catch(()=>{});
       s.pip=true;
-      await this.toast(s,'画中画小窗（可拖动 · 双击还原大窗）',2.0);
+      await this.toast(s,'画中画小窗（可拖动 · 双击还原 · Alt+1/2/3 切尺寸）',2.2);
     }else{
       s.pipUnbind?.();s.pipUnbind=undefined;
       await s.client.command(['set_property','window-minimized',false]).catch(()=>{});
@@ -694,6 +726,8 @@ export class IndependentPlayer{
     }
     if(action==='bookmark'){await this.bookmark(s);return {ok:true};}
     if(action==='toggle-pip'){await this.setPip(s,!s.pip);return {ok:true,pip:Boolean(s.pip)};}
+    if(action==='pip-size'){const list=['sm','md','lg'] as const;const idx=typeof request.value==='number'?Math.max(0,Math.min(2,Math.round(request.value))):1;await this.updatePipPrefs(s,{size:list[idx]});return {ok:true,size:list[idx]};}
+    if(action==='pip-corner'){const list=['br','bl','tr','tl'] as const;const idx=typeof request.value==='number'?Math.max(0,Math.min(3,Math.round(request.value))):0;await this.updatePipPrefs(s,{corner:list[idx]});return {ok:true,corner:list[idx]};}
     if(action==='ab-loop'){await this.toggleAbLoop(s);return {ok:true};}
     if(action==='frame-step'){if(s.stopped)throw new Error('播放窗口已关闭');await s.client.command(['frame-step']);return {ok:true};}
     if(action==='frame-back-step'){if(s.stopped)throw new Error('播放窗口已关闭');await s.client.command(['frame-back-step']);return {ok:true};}

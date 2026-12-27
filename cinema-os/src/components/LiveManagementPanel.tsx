@@ -792,7 +792,28 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       <div className="panel insights-kpi"><span>观影完成率</span><strong>{watchedPct}%</strong><small>已看 {statsData.watched_count} · 在看 {statsData.in_progress_count} · 收藏 {statsData.favorite_count}</small></div>
      </div>
      <article className="panel insights-card">
-      <h3>资料完整度体检</h3>
+      {(()=>{
+       const tot=Math.max(1,statsData.total_items);
+       const coverScore=(1-Math.min(1,statsData.completeness.missing_cover/tot))*30;
+       const matchScore=(statsData.matched_count/tot)*25;
+       const metaScore=(1-Math.min(1,(statsData.completeness.missing_overview+statsData.completeness.missing_actors)/(tot*2)))*20;
+       const subScore=(1-Math.min(1,statsData.completeness.missing_subtitles/tot))*15;
+       const fileScore=(1-Math.min(1,stateData.total/tot))*10;
+       const healthScore=Math.max(0,Math.min(100,Math.round(coverScore+matchScore+metaScore+subScore+fileScore)));
+       const healthTone=healthScore>=85?'green':healthScore>=60?'amber':undefined;
+       return <div className="section-heading" style={{marginBottom:10}}>
+        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+         <h3 style={{margin:0}}>片库健康度综合体检</h3>
+         <Badge tone={healthTone}>健康分 {healthScore} / 100</Badge>
+         {stateData.total>0&&<Badge tone="amber">{stateData.total} 项文件状态待核对</Badge>}
+        </div>
+        <div className="actions" style={{gap:6}}>
+         <Button onClick={()=>setTab('duplicates')}>排查重复大文件</Button>
+         <Button onClick={()=>setTab('space')}>空间瘦身治理</Button>
+         <Button onClick={()=>setTab('states')}>文件异常与缩略图</Button>
+        </div>
+       </div>;
+      })()}
       <div className="insights-kpi-grid">
        {([
         ['unmatched','待刮削',statsData.completeness.unmatched,'尚未匹配外部元数据'],
