@@ -6,7 +6,7 @@ import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
 import {VersionCompareModal,type CompareVersionItem} from './VersionCompareModal';
 import {downloadInsightsPoster} from '../lib/insightsPoster';
-import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
+import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveJournalByDate,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveJournalDay,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -47,6 +47,16 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [statsLoading,setStatsLoading]=useState(false);
  const [statsTick,setStatsTick]=useState(0);
  const [activityRange,setActivityRange]=useState<'30d'|'12m'>('30d');
+ const [journalDate,setJournalDate]=useState('');
+ const [journalDay,setJournalDay]=useState<LiveJournalDay|null>(null);
+ const [journalLoading,setJournalLoading]=useState(false);
+ useEffect(()=>{
+  if(!journalDate){setJournalDay(null);return;}
+  const ctrl=new AbortController();
+  setJournalLoading(true);
+  void fetchLiveJournalByDate(journalDate,ctrl.signal).then(res=>{if(!ctrl.signal.aborted)setJournalDay(res);}).catch(()=>{if(!ctrl.signal.aborted)setJournalDay(null);}).finally(()=>{if(!ctrl.signal.aborted)setJournalLoading(false);});
+  return ()=>ctrl.abort();
+ },[journalDate]);
  const [rootMeta,setRootMeta]=useState<Record<string,{label:string;coldArchive:boolean}>>(()=>{
   try{
    const raw=localStorage.getItem('cinema-os-v2:root-archive-meta');
@@ -850,15 +860,44 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
         const yearTotal=statsData.yearly_heatmap.reduce((s,d)=>s+d.count,0);
         return <div className="yearly-heatmap-wrap">
          <div className="yearly-heatmap-head">
-          <span>近 364 天观影热力日历</span>
+          <span>近 364 天观影热力日历（点击有记录的日期查看当日观影日记）</span>
           <small>活跃 {activeDays} 天 · 累计 {yearTotal} 部</small>
          </div>
          <div className="yearly-heatmap-grid" role="img" aria-label={`近 364 天观影热力日历，活跃 ${activeDays} 天`}>
           {statsData.yearly_heatmap.map(cell=>{
            const lvl=cell.count<=0?0:cell.count===1?1:cell.count<=3?2:cell.count<=6?3:4;
-           return <span key={cell.date} className={`heatmap-cell lvl-${lvl}`} title={`${cell.date}：${cell.count} 部`}/>;
+           const selected=journalDate===cell.date;
+           return cell.count>0?<button key={cell.date} type="button" className={`heatmap-cell lvl-${lvl}`} style={{border:selected?'1.5px solid var(--text)':'0',padding:0,cursor:'pointer',transform:selected?'scale(1.25)':undefined}} aria-label={`查看 ${cell.date} 观影日记（${cell.count} 部）`} aria-pressed={selected} title={`${cell.date}：${cell.count} 部（点击展开当日观影日记）`} onClick={()=>setJournalDate(selected?'':cell.date)}/>:<span key={cell.date} className="heatmap-cell lvl-0" title={`${cell.date}：0 部`}/>;
           })}
          </div>
+         {journalDate&&<div className="hub-section-card" style={{marginTop:12,padding:'12px 14px'}}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8}}>
+           <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+            <strong style={{fontSize:13.5}}>📅 观影日记 · {journalDate}</strong>
+            {journalDay&&<Badge tone="green">{journalDay.count} 部 · {Math.round(journalDay.total_duration_seconds/60)} 分钟</Badge>}
+           </div>
+           <Button style={{minHeight:26,padding:'2px 8px',fontSize:12}} onClick={()=>setJournalDate('')}><X size={12}/>收起</Button>
+          </div>
+          {journalLoading?<p className="tab-context">正在载入当日观影记录…</p>:!journalDay||!journalDay.items.length?<p className="tab-context">当日暂无详细观影记录。</p>:<div style={{display:'flex',flexDirection:'column',gap:6}}>
+           {journalDay.items.map(item=>{
+            const short=Math.min(item.width||0,item.height||0);
+            const resLbl=short>=4320?'8K':short>=2160?'4K':short>=1440?'2K':short>=1080?'1080P':short>=720?'720P':'';
+            return <div key={item.id} style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:10,padding:'8px 10px',borderRadius:9,background:'color-mix(in srgb,var(--bg) 45%,var(--surface))'}}>
+             <div style={{minWidth:0,flex:1}}>
+              <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
+               {item.played_at&&<Badge>{item.played_at}</Badge>}
+               <strong style={{fontSize:13}}>{item.title}</strong>
+               {resLbl&&<Badge>{resLbl}</Badge>}
+               {item.rating!=null&&<Badge tone="amber">★ {item.rating}/5</Badge>}
+               {item.watched&&<Badge tone="green">已看完</Badge>}
+              </div>
+              {item.user_note&&<p style={{margin:'5px 0 0',fontSize:12,color:'var(--muted)',lineHeight:1.45,whiteSpace:'pre-wrap'}}>{item.user_note.slice(0,180)}{item.user_note.length>180?'…':''}</p>}
+             </div>
+             {onOpenMedia&&<Button style={{minHeight:28,padding:'3px 10px',fontSize:12,flexShrink:0}} onClick={()=>onOpenMedia(item.id)}><ArrowUpRight size={13}/>详情</Button>}
+            </div>;
+           })}
+          </div>}
+         </div>}
         </div>;
        })()}
       </article>;

@@ -4425,3 +4425,34 @@ html[data-color-scheme=dark] .hub-seg-btn.is-active {
   color: #edf1ee;
   background: rgba(11, 15, 19, 0.92);
 }
+
+/* ── MPV Real-Time Console Popover above Playback Dock ── */
+.mpv-console-popover{position:absolute;right:12px;bottom:calc(100% + 10px);width:min(390px,calc(100vw - 32px));padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--surface) 94%,var(--bg));border:1px solid var(--border);box-shadow:0 16px 40px rgba(0,0,0,.38);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);display:flex;flex-direction:column;gap:10px;z-index:45;color:var(--text)}
+.mpv-console-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.mpv-console-head strong{display:inline-flex;align-items:center;gap:6px}
+.mpv-console-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.mpv-console-slider{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.mpv-console-slider span{display:flex;justify-content:space-between;align-items:center}
+.mpv-console-slider em{font-style:normal;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.mpv-console-slider input[type="range"]{width:100%;accent-color:var(--accent)}
+.mpv-console-delays{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--border)}
+.mpv-console-delay-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.mpv-console-delay-row strong{color:var(--text);font-variant-numeric:tabular-nums;margin-left:4px}
+.mpv-console-bm{display:flex;align-items:center;gap:6px;padding-top:8px;border-top:1px solid var(--border)}
+.mpv-console-bm input{flex:1;min-width:0;min-height:30px;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:color-mix(in srgb,var(--bg) 55%,var(--surface));color:var(--text);font-size:12px}
+
+/* ── Playback Dock Minimized Mini-Card & PiP Unified Cinema Chrome ── */
+.playback-dock.is-minimized{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent),0 16px 40px rgba(0,0,0,.32)}
+.playback-dock.is-pip{
+  border-radius:0 0 14px 14px !important;
+  border-top:0 !important;
+  background:color-mix(in srgb,var(--surface-raised) 97%,var(--bg)) !important;
+  box-shadow:0 18px 44px rgba(0,0,0,.36) !important;
+}
+html[data-color-scheme=light] .playback-dock.is-pip{
+  background:color-mix(in srgb,var(--surface) 98%,#fff) !important;
+  box-shadow:0 16px 38px rgba(15,23,42,.18),inset 0 1px 0 rgba(0,0,0,.06) !important;
+}
+.playback-dock-thumb{flex:0 0 auto;width:48px;height:28px;padding:0;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--bg);cursor:pointer;transition:transform .15s ease,border-color .15s ease}
+.playback-dock-thumb:hover{transform:scale(1.04);border-color:var(--accent)}
+.playback-dock-thumb img{width:100%;height:100%;object-fit:cover;display:block}

@@ -2,6 +2,7 @@ import {mkdir,mkdtemp,writeFile,lstat,realpath,rm,rename,stat,unlink} from 'node
 import {spawn,type ChildProcess} from 'node:child_process';
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
+import type {BrowserWindow} from 'electron';
 import {MpvClient} from './mpvClient';
 import {independentInput} from './independentInput';
 import {independentControllerForTheme} from './independentController';
@@ -11,8 +12,8 @@ import {nativeTrackChoice,rememberedTrack,type MediaPlaybackState} from './nativ
 import {defaultSubtitleAppearance,subtitleOptions,subtitleStyle} from './nativeSubtitle';
 import {startupFailure} from './nativeFailure';
 import {prepareNativeShaderCache} from './nativeShaderCache';
-type Deps={data:()=>string;runtime:()=>string;origin:()=>string;token:()=>string;log:(text:string)=>void;api:(route:string,method?:string,body?:unknown)=>Promise<any>;send:(channel:string,value?:unknown)=>void};
-type Session={client:MpvClient;mediaId:number;title:string;sourcePath?:string;owner:string;shaderCache?:string;directory?:string;thumbCache?:Map<number,{path:string;w:number;h:number}>;thumbWanted?:number;thumbBusy?:boolean;thumbChild?:ChildProcess;closing:boolean;stopped:boolean;cleanupError:string;failed:boolean;failure?:unknown;ended:boolean;ready:boolean;timer:ReturnType<typeof setInterval>;publishTimer?:ReturnType<typeof setTimeout>;persist:Promise<unknown>;pending?:Promise<unknown>;capture?:Promise<unknown>;memory:MediaPlaybackState;externalSubtitles:string[];memoryRetired:boolean;lastMemory:string;lastAudio:string;saveError:string;revision:number;started:number;theme?:NativeColors;themeSent?:string;themePending?:Promise<void>};
+type Deps={data:()=>string;runtime:()=>string;origin:()=>string;token:()=>string;log:(text:string)=>void;api:(route:string,method?:string,body?:unknown)=>Promise<any>;send:(channel:string,value?:unknown)=>void;main?:()=>BrowserWindow|null};
+type Session={client:MpvClient;mediaId:number;title:string;sourcePath?:string;owner:string;shaderCache?:string;directory?:string;thumbCache?:Map<number,{path:string;w:number;h:number}>;thumbWanted?:number;thumbBusy?:boolean;thumbChild?:ChildProcess;closing:boolean;stopped:boolean;cleanupError:string;failed:boolean;failure?:unknown;ended:boolean;ready:boolean;timer:ReturnType<typeof setInterval>;publishTimer?:ReturnType<typeof setTimeout>;persist:Promise<unknown>;pending?:Promise<unknown>;capture?:Promise<unknown>;memory:MediaPlaybackState;externalSubtitles:string[];memoryRetired:boolean;lastMemory:string;lastAudio:string;saveError:string;revision:number;started:number;theme?:NativeColors;themeSent?:string;themePending?:Promise<void>;pip?:boolean;savedOntop?:boolean;pipUnbind?:()=>void};
 type Activity={owner:string;media_id:number;present:boolean;playing:boolean;preparing:boolean};
 /** A true MPV-owned window: no Electron video host or controls renderer. */
 export class IndependentPlayer{
@@ -106,7 +107,7 @@ export class IndependentPlayer{
     if(!s.failed)throw new Error('请先关闭当前独立播放器');
     try{await this.close(!s.ready);}catch(cleanup){throw startupFailure(s.failure??new Error(s.client.snapshot.error||'原生会话清理未完成'),cleanup);}
   }
-  private view(s:Session){return {...s.client.snapshot,session:s.client.session,mediaId:s.mediaId,sourceIdentity:s.memory.source,title:s.title,presentation:'independent',embedded:false,revision:s.revision,saveError:s.saveError,stopped:s.stopped||s.client.snapshot.phase==='closed',recovery:s.stopped?(s.saveError?'save':'cleanup'):null,cleanupError:s.cleanupError};}
+  private view(s:Session){return {...s.client.snapshot,session:s.client.session,mediaId:s.mediaId,sourceIdentity:s.memory.source,title:s.title,presentation:'independent',embedded:false,pip:Boolean(s.pip),revision:s.revision,saveError:s.saveError,stopped:s.stopped||s.client.snapshot.phase==='closed',recovery:s.stopped?(s.saveError?'save':'cleanup'):null,cleanupError:s.cleanupError};}
   private event(s:Session,kind:string,detail?:string){this.deps.send('avhub:native-event',{session:s.client.session,kind,detail});}
   private publish(s:Session){
     if(this.active!==s||s.closing)return;s.revision++;
@@ -149,6 +150,7 @@ export class IndependentPlayer{
         else if(cmd==='cycle-sub')void this.cycleTrack(s,'sub').catch(()=>{});
         else if(cmd==='toggle-ontop')void this.toggleOntop(s).catch(()=>{});
         else if(cmd==='ab-loop')void this.toggleAbLoop(s).catch(()=>{});
+        else if(cmd==='dbl-click'){if(s.pip)void this.setPip(s,false).catch(()=>{});else void s.client.command(['cycle','fullscreen']).catch(()=>{});}
         else if(cmd==='speed-down'||cmd==='speed-up'||cmd==='speed-reset')void this.adjustSpeed(s,cmd).catch(()=>{});
         else if(cmd==='set-intro'||cmd==='set-outro'){
           const p=s.client.playbackProperties??s.client.snapshot.properties;
@@ -586,6 +588,45 @@ export class IndependentPlayer{
       }
     })();s.themePending=task.finally(()=>{s.themePending=undefined;});return s.themePending;
   }
+  private computePipGeometry(){
+    const dockW=432,pipH=243,margin=24;
+    try{
+      const {screen}=require('electron') as typeof import('electron');
+      const win=this.deps.main?.();
+      const disp=win&&!win.isDestroyed()?screen.getDisplayMatching(win.getBounds()):screen.getPrimaryDisplay();
+      const wa=disp.workArea;
+      const dip={x:Math.round(wa.x+wa.width-margin-dockW),y:Math.round(wa.y+wa.height-margin-pipH),width:dockW,height:pipH};
+      const r=screen.dipToScreenRect(null,dip);
+      return `${r.width}x${r.height}${r.x>=0?`+${r.x}`:r.x}${r.y>=0?`+${r.y}`:r.y}`;
+    }catch{
+      return `${dockW}x${pipH}-${margin}-${margin}`;
+    }
+  }
+  private async setPip(s:Session,next:boolean){
+    if(s.stopped)throw new Error('播放窗口已关闭');
+    if(next){
+      const curOntop=await s.client.command(['get_property','ontop']).catch(()=>false);
+      s.savedOntop=Boolean(curOntop);
+      const geom=this.computePipGeometry();
+      await s.client.command(['set_property','fullscreen',false]).catch(()=>{});
+      await s.client.command(['set_property','window-minimized',false]).catch(()=>{});
+      await s.client.command(['set_property','border',false]).catch(()=>{});
+      await s.client.command(['set_property','window-dragging',true]).catch(()=>{});
+      await s.client.command(['set_property','ontop',true]).catch(()=>{});
+      await s.client.command(['set_property','geometry',geom]).catch(()=>{});
+      s.pip=true;
+      await this.toast(s,'画中画小窗（可拖动 · 双击还原大窗）',2.0);
+    }else{
+      s.pipUnbind?.();s.pipUnbind=undefined;
+      await s.client.command(['set_property','window-minimized',false]).catch(()=>{});
+      await s.client.command(['set_property','border',true]).catch(()=>{});
+      await s.client.command(['set_property','ontop',Boolean(s.savedOntop)]).catch(()=>{});
+      await s.client.command(['set_property','geometry','1280x720']).catch(()=>{});
+      s.pip=false;
+      await this.toast(s,'已还原播放窗口',1.4);
+    }
+    this.publish(s);
+  }
   async invoke(action:unknown,input:unknown){
     const s=this.active;if(!s)throw new Error('独立播放已关闭');
     if(action==='snapshot')return this.view(s);
@@ -601,7 +642,10 @@ export class IndependentPlayer{
       else if(action==='flush')await this.save(s,true);
       else{
         if(s.stopped)throw new Error('播放窗口已关闭，请先处理未保存进度');
-        if(action==='show')await s.client.command(['set_property','window-minimized',false]);
+        if(action==='show'){
+          if(s.pip)await this.setPip(s,false);
+          else await s.client.command(['set_property','window-minimized',false]);
+        }
         else{s.client.seek(0);await s.client.command(['set_property','pause',false]);}
       }
       return {ok:true};
@@ -649,10 +693,40 @@ export class IndependentPlayer{
       return {ok:true,volume:next};
     }
     if(action==='bookmark'){await this.bookmark(s);return {ok:true};}
+    if(action==='toggle-pip'){await this.setPip(s,!s.pip);return {ok:true,pip:Boolean(s.pip)};}
     if(action==='ab-loop'){await this.toggleAbLoop(s);return {ok:true};}
     if(action==='frame-step'){if(s.stopped)throw new Error('播放窗口已关闭');await s.client.command(['frame-step']);return {ok:true};}
     if(action==='frame-back-step'){if(s.stopped)throw new Error('播放窗口已关闭');await s.client.command(['frame-back-step']);return {ok:true};}
     if(action==='speed-down'||action==='speed-up'||action==='speed-reset'){await this.adjustSpeed(s,action);return {ok:true};}
+    if(action==='brightness'||action==='contrast'||action==='saturation'||action==='gamma'){
+      if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value))throw new Error('画面参数无效');
+      const v=Math.max(-50,Math.min(50,Math.round(request.value)));
+      await s.client.command(['set_property',action,v]);
+      const names:Record<string,string>={brightness:'亮度',contrast:'对比度',saturation:'饱和度',gamma:'伽马'};
+      await this.toast(s,`${names[action]} ${v>0?`+${v}`:v}`,1.2);
+      return {ok:true,value:v};
+    }
+    if(action==='sub-delay'||action==='audio-delay'){
+      if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value))throw new Error('延迟参数无效');
+      const limit=action==='sub-delay'?30:10;
+      const v=Math.max(-limit,Math.min(limit,Number(request.value.toFixed(2))));
+      await s.client.command(['set_property',action,v]);
+      await this.toast(s,`${action==='sub-delay'?'字幕延迟':'音频延迟'} ${v>0?`+${v}`:v}s`,1.4);
+      return {ok:true,value:v};
+    }
+    if(action==='reset-video'){
+      if(s.stopped)throw new Error('播放窗口已关闭');
+      await Promise.all([
+        s.client.command(['set_property','brightness',0]).catch(()=>{}),
+        s.client.command(['set_property','contrast',0]).catch(()=>{}),
+        s.client.command(['set_property','saturation',0]).catch(()=>{}),
+        s.client.command(['set_property','gamma',0]).catch(()=>{}),
+        s.client.command(['set_property','sub-delay',0]).catch(()=>{}),
+        s.client.command(['set_property','audio-delay',0]).catch(()=>{}),
+      ]);
+      await this.toast(s,'已恢复原画默认参数',1.6);
+      return {ok:true};
+    }
     if(action==='cycle-sub'){await this.cycleTrack(s,'sub');return {ok:true};}
     if(action==='cycle-audio'){await this.cycleTrack(s,'audio');return {ok:true};}
     if(action==='next'||action==='previous'){this.event(s,action);return {ok:true};}
@@ -663,7 +737,7 @@ export class IndependentPlayer{
   close(discard=false):Promise<void>{
     if(this.closing)return this.closing;const s=this.active;if(!s)return Promise.resolve();
     this.closing=(async()=>{
-      s.closing=true;s.thumbWanted=undefined;if(s.thumbChild){try{s.thumbChild.kill();}catch{}s.thumbChild=undefined;}clearInterval(s.timer);clearTimeout(s.publishTimer);
+      s.closing=true;s.pipUnbind?.();s.pipUnbind=undefined;s.thumbWanted=undefined;if(s.thumbChild){try{s.thumbChild.kill();}catch{}s.thumbChild=undefined;}clearInterval(s.timer);clearTimeout(s.publishTimer);
       s.publishTimer=undefined;s.cleanupError='';
       if(s.capture){let timer:ReturnType<typeof setTimeout>|undefined;try{await Promise.race([s.capture.catch(()=>{}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('截图仍在保存，请稍后重试关闭')),5000);})]);}finally{clearTimeout(timer);}}
       // Saving can fail after the user has closed the native window. Confirm

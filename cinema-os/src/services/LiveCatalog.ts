@@ -28,7 +28,7 @@ declare global {
    play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean,notice?:string,upNext?:string)=>Promise<unknown>;
    showPlayback?:(session:string)=>Promise<unknown>;
    closePlayback?:(session:string)=>Promise<unknown>;
-   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset',session:string,value?:number)=>Promise<unknown>;
+   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number)=>Promise<unknown>;
    onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
@@ -180,7 +180,7 @@ export async function closeLivePlayback(session:string){
  if(!bridge?.closePlayback)return;
  await bridge.closePlayback(session);
 }
-export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset',session:string,value?:number){
+export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.controlPlayback)return;
  await bridge.controlPlayback(action,session,value);
@@ -516,6 +516,18 @@ export async function applyLiveTagRule(keyword:string,tag:string,scope:'all'|'fi
  return object(await mutateLive('POST','/api/library/tags/apply-rule',{keyword,tag,scope,preview}));
 }
 export type LiveLargestItem={id:number;title:string;name:string;path:string;root_id:number|null;ext:string;size:number;duration:number;width:number;height:number;video_codec:string;watched:boolean;favorite:boolean;bitrate_mbps:number};
+export type LiveJournalItem={id:number;title:string;name:string;duration:number;progress:number;watched:boolean;favorite:boolean;rating:number|null;user_note:string;played_at:string;width:number;height:number;ext:string};
+export type LiveJournalDay={date:string;count:number;total_duration_seconds:number;items:LiveJournalItem[]};
+export async function fetchLiveJournalByDate(date:string,signal?:AbortSignal):Promise<LiveJournalDay>{
+ const raw=object(await readLive(`/api/library/journal?date=${encodeURIComponent(date)}`,signal??new AbortController().signal));
+ const items=array(raw.items??[]).flatMap(entry=>{
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+  const o=entry as Record<string,unknown>;
+  if(typeof o.id!=='number')return [];
+  return [{id:o.id,title:text(o.title),name:text(o.name),duration:number(o.duration),progress:number(o.progress),watched:Boolean(o.watched),favorite:Boolean(o.favorite),rating:typeof o.rating==='number'?o.rating:null,user_note:text(o.user_note),played_at:text(o.played_at),width:number(o.width),height:number(o.height),ext:text(o.ext)}];
+ });
+ return {date:text(raw.date)||date,count:number(raw.count,items.length),total_duration_seconds:number(raw.total_duration_seconds),items};
+}
 export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number};gallery:{files:number;bytes:number};native_captures:{files:number;bytes:number};ai_temp:{files:number;bytes:number}};
 export async function reingestLiveSidecar(mediaId:number){
  return object(await mutateLive('POST',`/api/media/${mediaId}/reingest-sidecar`));

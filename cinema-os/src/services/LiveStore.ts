@@ -27,7 +27,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  const autoScanTriggeredRef=useRef(false);
  const autoScanPendingRef=useRef(false);
  const activeScanRef=useRef(false);
- const [playback,setPlayback]=useState<{session?:string;mediaId:number;seriesId?:number|null;title:string;phase:string;error?:string;queueIndex?:number;queueTotal?:number;timePos?:number;duration?:number;paused?:boolean;muted?:boolean}|null>(null);
+ const [playback,setPlayback]=useState<{session?:string;mediaId:number;seriesId?:number|null;title:string;phase:string;error?:string;queueIndex?:number;queueTotal?:number;timePos?:number;duration?:number;paused?:boolean;muted?:boolean;minimized?:boolean;pip?:boolean}|null>(null);
  const playbackRef=useRef(playback);
  playbackRef.current=playback;
  const playBusy=useRef(false);
@@ -234,6 +234,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     const duration=props&&typeof props.duration==='number'&&Number.isFinite(props.duration)&&props.duration>0?props.duration:undefined;
     const paused=props&&typeof props.pause==='boolean'?props.pause:undefined;
     const muted=props&&typeof props.mute==='boolean'?props.mute:undefined;
+    const minimized=props&&typeof props['window-minimized']==='boolean'?props['window-minimized']:undefined;
+    const pip=typeof state.pip==='boolean'?state.pip:undefined;
     setPlayback(current=>current&&(!state.session||!current.session||state.session===current.session)?{
      ...current,
      session:typeof state.session==='string'?state.session:current.session,
@@ -243,6 +245,8 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
      ...(duration!==undefined?{duration}:{}),
      ...(paused!==undefined?{paused}:{}),
      ...(muted!==undefined?{muted}:{}),
+     ...(minimized!==undefined?{minimized}:{}),
+     ...(pip!==undefined?{pip}:{}),
     }:current);
     const active=playbackRef.current;
     const bmIdx=bookmarkIndexRef.current;
@@ -667,7 +671,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- const controlPlay=useCallback(async(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset',value?:number)=>{
+ const controlPlay=useCallback(async(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',value?:number)=>{
   const session=playbackRef.current?.session;
   if(!session)return;
   await controlLivePlayback(action,session,value);

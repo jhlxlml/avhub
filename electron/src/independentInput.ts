@@ -52,7 +52,7 @@ MBTN_BACK ${sideBack}
 MBTN_FORWARD ${sideForward}
 Ctrl+MBTN_BACK ${ctrlBack}
 Ctrl+MBTN_FORWARD ${ctrlForward}
-MBTN_LEFT_DBL cycle fullscreen
+MBTN_LEFT_DBL script-message avhub dbl-click
 MBTN_RIGHT cycle pause
 WHEEL_UP add volume 2
 WHEEL_DOWN add volume -2

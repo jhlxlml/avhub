@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  play:(mediaId:number,start=0,paused=false,replace=false,notice?:string,upNext?:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'open',mediaId,start,paused,replace,...(notice?{notice}:{}),...(upNext?{upNext}:{})}),
  showPlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'show',session}),
  closePlayback:(session:string):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action:'close',session}),
- controlPlayback:(action:'toggle-pause'|'toggle-mute'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset',session:string,value?:number):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action,session,...(value!==undefined?{value}:{})}),
+ controlPlayback:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number):Promise<unknown>=>ipcRenderer.invoke('cinema:playback',{action,session,...(value!==undefined?{value}:{})}),
  onPlaybackState:(listener:(value:unknown)=>void)=>subscribe('avhub:native-state',listener),
  onPlaybackEvent:(listener:(value:unknown)=>void)=>subscribe('avhub:native-event',listener),
  onPlaybackClosed:(listener:(value:unknown)=>void)=>subscribe('avhub:native-closed',listener),

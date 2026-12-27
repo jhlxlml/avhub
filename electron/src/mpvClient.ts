@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {startupFailure} from './nativeFailure';
 import {audioOutputStatus,audioOutputFailure,type AudioOutputStatus} from './nativeAudio';
 
-export const mpvProperties=['time-pos','duration','pause','paused-for-cache','seeking','eof-reached','volume','mute','speed','video-params','video-codec','audio-codec-name','current-ao','avsync','hwdec-current','frame-drop-count','decoder-frame-drop-count','track-list','aid','sid','sub-delay','video-rotate','video-zoom','video-pan-x','video-pan-y','mpv-version'] as const;
+export const mpvProperties=['time-pos','duration','pause','paused-for-cache','seeking','eof-reached','volume','mute','speed','window-minimized','video-params','video-codec','audio-codec-name','current-ao','avsync','hwdec-current','frame-drop-count','decoder-frame-drop-count','track-list','aid','sid','sub-delay','video-rotate','video-zoom','video-pan-x','video-pan-y','mpv-version'] as const;
 export type SeekPolicy='exact'|'fast'|'smart';
 export type SeekDiagnostics={strategy:'exact'|'keyframe';target:number;position:number;errorSec:number;inputToDispatchMs?:number|null;queueMs:number|null;nativeQueueMs?:number|null;seekEventMs:number|null;restartMs:number|null;restartToFrameMs:number|null;frameMs:number|null;confirmationMs:number;corrections:number;correctionMs?:number|null;avSyncSec?:unknown;cacheWaitMs:number|null;sourceLoads:number;hwdec:unknown};
 // Evidence is scoped to one open source and far seeks during playback.

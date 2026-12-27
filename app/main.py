@@ -3862,6 +3862,55 @@ def library_stats():
     }
 
 
+@app.get('/api/library/journal')
+def library_journal(date: str = Query(..., pattern=r'^\d{4}-\d{2}-\d{2}$')):
+    import datetime as _dt
+    try:
+        target_day = _dt.date.fromisoformat(date)
+    except ValueError:
+        raise HTTPException(400, '日期格式无效')
+    day_start = _dt.datetime(target_day.year, target_day.month, target_day.day, 0, 0, 0).timestamp()
+    day_end = day_start + 86400.0
+    with connect() as db:
+        rows = db.execute(
+            'SELECT id, title, name, catalog_localized_title, duration, progress, watched, favorite, rating, user_note, last_played, width, height, ext '
+            'FROM media WHERE last_played IS NOT NULL AND last_played > 0 '
+            'AND ((last_played >= ? AND last_played < ?) OR (last_played >= ? AND last_played < ?)) '
+            'ORDER BY last_played DESC LIMIT 100',
+            (day_start, day_end, day_start * 1000.0, day_end * 1000.0),
+        ).fetchall()
+    items = []
+    total_dur = 0.0
+    for r in rows:
+        ts = float(r['last_played'] or 0)
+        if ts > 1e11:
+            ts /= 1000.0
+        dur = float(r['duration'] or 0)
+        total_dur += dur
+        time_str = _dt.datetime.fromtimestamp(ts).strftime('%H:%M') if ts > 0 else ''
+        items.append({
+            'id': int(r['id']),
+            'title': str(r['catalog_localized_title'] or r['title'] or r['name'] or ''),
+            'name': str(r['name'] or ''),
+            'duration': round(dur, 1),
+            'progress': round(float(r['progress'] or 0), 1),
+            'watched': bool(r['watched']),
+            'favorite': bool(r['favorite']),
+            'rating': int(r['rating']) if r['rating'] is not None else None,
+            'user_note': str(r['user_note'] or ''),
+            'played_at': time_str,
+            'width': int(r['width'] or 0),
+            'height': int(r['height'] or 0),
+            'ext': str(r['ext'] or '').lstrip('.').upper(),
+        })
+    return {
+        'date': date,
+        'count': len(items),
+        'total_duration_seconds': round(total_dur, 1),
+        'items': items,
+    }
+
+
 @app.get('/api/library/incomplete')
 def library_incomplete(kind: Literal['unmatched', 'cover', 'overview', 'actors', 'anomalous'] = 'unmatched', limit: int = Query(default=60, ge=1, le=120)):
     with read_connection() as db:
