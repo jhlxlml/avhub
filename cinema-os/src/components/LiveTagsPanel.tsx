@@ -68,6 +68,29 @@ export function LiveTagsPanel({active,revision,onReload,onExploreQuery,notify}:{
      <p>按文件名、路径或标题关键词批量补打标签，自动跳过已有该标签的作品，不修改原文件。</p>
     </div>
    </div>
+   <div className="hub-chips" style={{marginBottom:'10px'}} role="group" aria-label="常用自动打标规则模板">
+    <span className="muted-inline" style={{fontSize:'12px',alignSelf:'center'}}>快捷模板：</span>
+    {([
+     ['HDR','HDR','all'],
+     ['60fps','高帧率','filename'],
+     ['Remux','原盘Remux','filename'],
+     ['IMAX','IMAX','all'],
+     ['中字','中文字幕','all'],
+     ['无码','无码','all'],
+    ] as const).map(([kw,tg,sc])=><button key={kw} type="button" className="hub-chip" disabled={busy} onClick={async()=>{
+     setRuleKeyword(kw);setRuleTag(tg);setRuleScope(sc);setBusy(true);
+     try{
+      const res=await applyLiveTagRule(kw,tg,sc,true);
+      const samples=Array.isArray(res.samples)?res.samples.flatMap(s=>{
+       if(!s||typeof s!=='object'||Array.isArray(s))return [];
+       const o=s as Record<string,unknown>;
+       return typeof o.id==='number'?[{id:o.id,title:String(o.title??''),name:String(o.name??'')}]:[];
+      }):[];
+      setRulePreview({keyword:kw,tag:tg,scope:sc,matched:Number(res.matched??0),samples});
+     }catch(err){notify(err instanceof Error?err.message:'预览匹配失败');}
+     finally{setBusy(false);}
+    }}>{kw} → #{tg}</button>)}
+   </div>
    <div className="tag-rule-form">
     <input aria-label="匹配关键词" placeholder="匹配关键词，如 HDR / 无码 / 中字..." value={ruleKeyword} maxLength={80} onChange={e=>{setRuleKeyword(e.target.value);setRulePreview(null);}}/>
     <input aria-label="目标标签名" placeholder="要打上的标签名..." value={ruleTag} maxLength={60} onChange={e=>{setRuleTag(e.target.value);setRulePreview(null);}}/>
@@ -132,7 +155,7 @@ export function LiveTagsPanel({active,revision,onReload,onExploreQuery,notify}:{
      }}><Sparkles size={13}/>立即执行全部规则</Button>
     </div>
     <div className="tag-row">
-     {savedRules.map(r=><span className="tag-chip" key={`${r.scope}:${r.keyword}:${r.tag}`}><span>{r.keyword} → #{r.tag}</span><button type="button" aria-label={`移除规则 ${r.keyword}`} onClick={()=>persistRules(savedRules.filter(x=>!(x.keyword===r.keyword&&x.tag===r.tag&&x.scope===r.scope)))}><X size={12}/></button></span>)}
+     {savedRules.map(r=><span className="tag-chip" key={`${r.scope}:${r.keyword}:${r.tag}`}><button type="button" className="tag-chip-link" title="点击立即预览此规则命中数" onClick={async()=>{setRuleKeyword(r.keyword);setRuleTag(r.tag);setRuleScope(r.scope);setBusy(true);try{const res=await applyLiveTagRule(r.keyword,r.tag,r.scope,true);const samples=Array.isArray(res.samples)?res.samples.flatMap(s=>{if(!s||typeof s!=='object'||Array.isArray(s))return [];const o=s as Record<string,unknown>;return typeof o.id==='number'?[{id:o.id,title:String(o.title??''),name:String(o.name??'')}]:[];}):[];setRulePreview({keyword:r.keyword,tag:r.tag,scope:r.scope,matched:Number(res.matched??0),samples});}catch(err){notify(err instanceof Error?err.message:'预览匹配失败');}finally{setBusy(false);}}}>{r.keyword} → #{r.tag}</button><button type="button" aria-label={`移除规则 ${r.keyword}`} onClick={()=>persistRules(savedRules.filter(x=>!(x.keyword===r.keyword&&x.tag===r.tag&&x.scope===r.scope)))}><X size={12}/></button></span>)}
     </div>
    </div>}
   </article>

@@ -705,6 +705,7 @@ function App(){
  {liveMode&&recycledNotice.length>0&&<div className="toast" role="status" style={{bottom:toast?'74px':'24px'}}><Trash2 size={17}/>已将 {recycledNotice.length===1?recycledNotice[0].title:`${recycledNotice.length} 个视频`} 移入系统回收站{recycledNotice.length===1&&<Button onClick={async()=>{const rec=recycledNotice[0];try{await fileOpLive({action:'restore-record',id:rec.id});setRecycledNotice([]);live.reload();notify(`已恢复「${rec.title}」。`);}catch(err){notify(err instanceof Error?err.message:'恢复失败');}}}>恢复视频</Button>}<Button onClick={()=>{setRecycledNotice([]);setRecycleRecordsOpen(true);}}>查看回收记录</Button><Button aria-label="关闭回收提示" onClick={()=>setRecycledNotice([])}><X size={14}/></Button></div>}
  {tvModeOpen&&<TvTheaterMode rows={liveMode?[
   ...(live.homeContinue.length?[{id:'continue',title:'继续观看',items:live.homeContinue}]:[]),
+  ...(homeRecommendations.length?[{id:'recommend',title:'猜你想看',items:homeRecommendations}]:[]),
   ...(live.homeFavorites.length?[{id:'fav',title:'我的收藏',items:live.homeFavorites}]:[]),
   ...(live.home4kUnwatched.length?[{id:'4k',title:'4K 未看精选',items:live.home4kUnwatched}]:[]),
   ...(()=>{const topRated=items.filter(m=>(m.nativeData?.userRating??0)>=4).slice(0,24);return topRated.length?[{id:'top',title:'高分精选',items:topRated}]:[];})(),

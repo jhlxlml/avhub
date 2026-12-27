@@ -701,6 +701,9 @@ export function TvTheaterMode({
     <div className="tv-hero-badges">
      {heroSpecs.map(s=><Badge key={s}>{s}</Badge>)}
      {focused.duration>0&&<Badge>{focused.duration} 分钟</Badge>}
+     {Boolean(focused.technical.color&&/hdr|bt\.?2020|10-?bit|dolby/i.test(focused.technical.color))&&<Badge tone="amber">HDR</Badge>}
+     {((focused.nativeData?.embeddedSubtitles?.length??0)>0||focused.genres.some(g=>g.includes('字幕')||g.includes('中字')))&&<Badge tone="green">有字幕</Badge>}
+     {Boolean(focused.nativeData?.userNote?.trim())&&<Badge>有笔记</Badge>}
      {focused.nativeData?.userRating&&<Badge tone="amber"><Star size={12} fill="currentColor"/>{focused.nativeData.userRating}/5</Badge>}
      {focused.watched&&<Badge tone="green">已看</Badge>}
      {focused.progress>0&&!focused.watched&&<Badge>已播 {Math.round(focused.progress)}%</Badge>}
