@@ -147,19 +147,19 @@ export function LiveCatalogHubModal({facets,onSelect,onClose}:{facets:LiveFacets
  const q=query.trim().toLowerCase();
  const visible=q?list.filter(item=>item.toLowerCase().includes(q)):list;
  return <Modal title="片商 / 系列 / 厂牌探索" onClose={onClose}>
-  <div className="stack">
-   <div className="tabs">
-    <Button aria-pressed={tab==='maker'} onClick={()=>setTab('maker')}>片商 ({facets.makers.length})</Button>
-    <Button aria-pressed={tab==='series'} onClick={()=>setTab('series')}>系列 ({facets.series.length})</Button>
-    <Button aria-pressed={tab==='label'} onClick={()=>setTab('label')}>厂牌 ({facets.labels.length})</Button>
+  <div className="hub-modal">
+   <div className="hub-segmented" role="tablist" aria-label="探索维度">
+    <button type="button" role="tab" aria-selected={tab==='maker'} className={`hub-seg-btn ${tab==='maker'?'is-active':''}`} onClick={()=>setTab('maker')}>片商 ({facets.makers.length})</button>
+    <button type="button" role="tab" aria-selected={tab==='series'} className={`hub-seg-btn ${tab==='series'?'is-active':''}`} onClick={()=>setTab('series')}>系列 ({facets.series.length})</button>
+    <button type="button" role="tab" aria-selected={tab==='label'} className={`hub-seg-btn ${tab==='label'?'is-active':''}`} onClick={()=>setTab('label')}>厂牌 ({facets.labels.length})</button>
    </div>
-   <div className="inline-search-box" style={{width:'100%'}}>
+   <div className="inline-search-box" style={{width:'100%',minHeight:38}}>
     <Search size={14}/>
-    <input aria-label="筛选专题" placeholder="输入名称快速筛选…" value={query} onChange={e=>setQuery(e.target.value)}/>
+    <input autoFocus aria-label="筛选专题" placeholder="输入名称快速筛选…" value={query} onChange={e=>setQuery(e.target.value)}/>
     {query&&<button type="button" className="search-clear-btn" aria-label="清空筛选" onClick={()=>setQuery('')}><X size={12}/></button>}
    </div>
-   {!visible.length?<Empty title="暂无可探索条目">刮削并绑定作品元数据后，此处会自动聚合片商、系列与厂牌。</Empty>:<div className="insights-chip-list" style={{maxHeight:'340px',overflowY:'auto'}}>
-    {visible.map(name=><button key={name} type="button" className="insights-chip" onClick={()=>{onSelect(tab,name);onClose();}}><span>{name}</span></button>)}
+   {!visible.length?<Empty title="暂无可探索条目">刮削并绑定作品元数据后，此处会自动聚合片商、系列与厂牌。</Empty>:<div className="hub-chips" style={{maxHeight:'340px',overflowY:'auto',alignContent:'flex-start'}}>
+    {visible.map(name=><button key={name} type="button" className="hub-chip" onClick={()=>{onSelect(tab,name);onClose();}}>{name}</button>)}
    </div>}
   </div>
  </Modal>;
@@ -196,13 +196,29 @@ export function LiveRandomPickerModal({items,liveQuery,privacy,onOpen,onPlay,onC
   return ()=>controller.abort();
  },[scope,liveQuery,items,pickFrom]);
 
+ useEffect(()=>{
+  const onKey=(e:KeyboardEvent)=>{
+   if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return;
+   if(e.key===' '||e.key.toLowerCase()==='r'){
+    if(pool.length>1){e.preventDefault();setPicked(cur=>pickFrom(pool,cur?.id));}
+   }else if(e.key==='Enter'&&picked){
+    e.preventDefault();onClose();onPlay(picked);
+   }
+  };
+  window.addEventListener('keydown',onKey);
+  return ()=>window.removeEventListener('keydown',onKey);
+ },[pool,picked,pickFrom,onClose,onPlay]);
+
  const hidden=Boolean(picked&&privacy&&picked.mediaType==='jav');
  return <Modal title="今晚看什么 · 随机抽片" onClose={onClose} wide>
-  <div className="stack">
-   <div className="tabs" role="tablist" aria-label="抽片范围">
-    {([['unwatched','未看优先'],['all','全部影片'],['4k','4K 高清'],['favorite','我的收藏']] as const).map(([id,label])=><Button key={id} role="tab" aria-selected={scope===id} aria-pressed={scope===id} onClick={()=>setScope(id)}>{label}</Button>)}
+  <div className="hub-modal">
+   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'10px',flexWrap:'wrap'}}>
+    <div className="hub-segmented" role="tablist" aria-label="抽片范围">
+     {([['unwatched','未看优先'],['all','全部影片'],['4k','4K 高清'],['favorite','我的收藏']] as const).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={scope===id} className={`hub-seg-btn ${scope===id?'is-active':''}`} onClick={()=>setScope(id)}>{label}</button>)}
+    </div>
+    <span className="muted-inline" style={{fontSize:'12px'}}>按 <kbd>Space</kbd> / <kbd>R</kbd> 换一部 · <kbd>Enter</kbd> 播放</span>
    </div>
-   {loading?<div className="skeleton" style={{height:'200px'}} aria-label="正在抽选影片"/>:!picked?<Empty title="当前范围暂无可抽选影片">切换上方筛选条件再试一次。</Empty>:<div className="random-picker-card">
+   {loading?<div className="skeleton" style={{height:'200px'}} aria-label="正在抽选影片"/>:!picked?<Empty title="当前范围暂无可抽选影片">切换上方筛选条件再试一次。</Empty>:<div className="random-picker-card hub-section-card" style={{padding:'14px'}}>
     <div className="random-picker-thumb">{picked.landscape||picked.poster?<img src={picked.landscape||picked.poster} alt="" className={hidden?'private-image':''}/>:<div className="no-poster"><Film size={28}/></div>}</div>
     <div className="random-picker-info">
      <h3>{hidden?'隐私作品':picked.mediaType==='jav'&&picked.number?`${picked.number} · ${picked.title}`:picked.title}</h3>
@@ -214,7 +230,7 @@ export function LiveRandomPickerModal({items,liveQuery,privacy,onOpen,onPlay,onC
      </div>
      {picked.overview&&!hidden&&<p className="random-picker-overview">{picked.overview}</p>}
      {picked.genres.length>0&&!hidden&&<div className="actions">{picked.genres.slice(0,5).map(g=><Badge key={g}>{g}</Badge>)}</div>}
-     <div className="actions" style={{marginTop:'auto',paddingTop:'8px'}}>
+     <div className="actions" style={{marginTop:'auto',paddingTop:'10px'}}>
       <Button className="primary" onClick={()=>{onClose();onPlay(picked);}}><Play size={15} fill="currentColor"/>立即播放</Button>
       <Button onClick={()=>{onClose();onOpen(picked);}}><ArrowUpRight size={15}/>查看详情</Button>
       <Button disabled={pool.length<=1} onClick={()=>setPicked(cur=>pickFrom(pool,cur?.id))}><Shuffle size={15}/>换一部</Button>
