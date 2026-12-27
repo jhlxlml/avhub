@@ -1290,6 +1290,8 @@ def native_prepare_enabled():
 @app.patch('/api/preferences')
 def set_preferences(body:PreferencesInput):
     values={key:validate_preference(key,value) for key,value in body.values.items()}
+    if 'subtitleAppearance' in values and isinstance(values['subtitleAppearance'], dict):
+        ai_subtitles.set_bilingual_ass_style(values['subtitleAppearance'])
     with connection() as db:
         for key,value in values.items():
             if body.import_only_missing:
@@ -3664,6 +3666,23 @@ def library_stats():
             SELECT COUNT(*) FROM media m
             WHERE m.missing = 0 AND NOT EXISTS (SELECT 1 FROM media_actors ma WHERE ma.media_id = m.id)
         ''').fetchone()[0]
+        sub_root = DATA / 'subtitles'
+        attached_sub_ids: set[int] = set()
+        if sub_root.is_dir():
+            try:
+                for ent in sub_root.iterdir():
+                    if ent.is_dir() and ent.name.isdigit():
+                        try:
+                            if any(f.is_file() and f.suffix.lower() in {'.srt', '.ass', '.ssa', '.vtt'} for f in ent.iterdir()):
+                                attached_sub_ids.add(int(ent.name))
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+        no_emb_rows = db.execute('''
+            SELECT id FROM media WHERE missing = 0 AND (subtitles IS NULL OR subtitles = '' OR subtitles = '[]')
+        ''').fetchall()
+        missing_subtitles_count = sum(1 for r in no_emb_rows if int(r['id']) not in attached_sub_ids)
         actor_rows = db.execute('''
             SELECT a.id, a.name, COUNT(ma.media_id) AS cnt
             FROM actors a
@@ -3838,6 +3857,7 @@ def library_stats():
             'missing_cover': missing_cover_count,
             'missing_overview': missing_overview_count,
             'missing_actors': int(missing_actors_count),
+            'missing_subtitles': int(missing_subtitles_count),
         },
     }
 
@@ -4226,13 +4246,15 @@ def preview_cache_status():
         'gallery': measure(DATA / 'gallery', recursive=True),
         'native_captures': measure(DATA / 'native-captures', recursive=True),
         'ai_temp': measure(DATA / 'ai-subtitles-tmp', recursive=True),
+        'exports': measure(DATA / 'exports', recursive=True),
+        'managed_subtitles': measure(DATA / 'subtitles', recursive=True),
     }
 
 
 @app.post('/api/storage/preview-cache/clear')
 def clear_preview_cache():
     removed, freed = 0, 0
-    for name in ('hover-previews', 'storyboards', 'native-captures', 'ai-subtitles-tmp'):
+    for name in ('hover-previews', 'storyboards', 'native-captures', 'ai-subtitles-tmp', 'exports'):
         folder = (DATA / name).resolve()
         if not folder.is_dir():
             continue

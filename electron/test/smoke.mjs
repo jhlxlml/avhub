@@ -42,8 +42,11 @@ async function waitFor(predicate, label, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return;
-    if (child && child.exitCode !== null) throw new Error(`Electron exited early (${child.exitCode}) while waiting for ${label}`);
-    await delay(200);
+    if (child && child.exitCode !== null) {
+      if (child.exitCode === 0 && predicate()) return;
+      throw new Error(`Electron exited early (${child.exitCode}) while waiting for ${label}`);
+    }
+    await delay(150);
   }
   throw new Error(`Timed out waiting for ${label}`);
 }

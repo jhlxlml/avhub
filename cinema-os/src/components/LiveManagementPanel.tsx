@@ -22,7 +22,7 @@ const fileStateLabels:Record<string,string>={missing:'文件缺失',recycled:'�
 const opActionLabels:Record<string,string>={rename:'重命名','external-rename':'外部改名识别',forget:'仅移除记录',recycle:'系统回收'};
 const opStateLabels:Record<string,string>={prepared:'操作未完成',completed:'已完成',failed:'未执行或失败',review:'需要核对',undone:'已撤销'};
 
-export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onClearScanErrors,onRetryScanErrors,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,onBatchScrape,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onClearScanErrors?:()=>Promise<unknown>;onRetryScanErrors?:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;onBatchScrape?:(items:Media[])=>void;notify:(msg:string)=>void}){
+export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddRoot,onStartScan,onPauseScan,onResumeScan,onCancelScan,onClearScanErrors,onRetryScanErrors,onRelocateRoot,onRemoveRoot,onSetPermission,onReload,onOpenMedia,onExploreQuery,onExploreNoSubtitles,onBatchScrape,notify}:{active:boolean;roots:readonly RootItem[];rootPerms:Record<string,{rename:boolean;recycle:boolean;permanentDelete:boolean}>;scan:ScanState;revision:number;onAddRoot:()=>Promise<unknown>;onStartScan:(rootId?:number)=>Promise<unknown>;onPauseScan:()=>Promise<unknown>;onResumeScan:()=>Promise<unknown>;onCancelScan:()=>Promise<unknown>;onClearScanErrors?:()=>Promise<unknown>;onRetryScanErrors?:()=>Promise<unknown>;onRelocateRoot:(rootId:number)=>Promise<unknown>;onRemoveRoot:(rootId:number)=>Promise<unknown>;onSetPermission:(rootId:number,rename:boolean,recycle:boolean,permanentDelete:boolean)=>Promise<unknown>;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;onExploreQuery?:(q:string)=>void;onExploreNoSubtitles?:()=>void;onBatchScrape?:(items:Media[])=>void;notify:(msg:string)=>void}){
  const [tab,setTab]=useState<'roots'|'states'|'duplicates'|'stats'|'space'|'tags'|'recycle'|'ops'>('roots');
  const [scanErrorsOpen,setScanErrorsOpen]=useState(false);
  const [dismissedScanKey,setDismissedScanKey]=useState('');
@@ -795,6 +795,12 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
         <small>{desc}</small>
         {cnt>0&&onBatchScrape&&<Button onClick={async()=>{try{const batch=await fetchLiveIncompleteMedia(kind,60);if(!batch.length){notify(`当前没有「${label}」作品。`);return;}onBatchScrape(batch);}catch(err){notify(err instanceof Error?err.message:'加载缺失作品失败');}}}>送入批量刮削 ({Math.min(cnt,60)})</Button>}
        </div>)}
+       <div className="panel insights-kpi">
+        <span>缺外挂字幕</span>
+        <strong>{statsData.completeness.missing_subtitles}</strong>
+        <small>未检测到同目录或托管字幕</small>
+        {statsData.completeness.missing_subtitles>0&&(onExploreNoSubtitles||onExploreQuery)&&<Button onClick={()=>onExploreNoSubtitles?onExploreNoSubtitles():onExploreQuery?.('')}>前往筛选无字幕 ({statsData.completeness.missing_subtitles})</Button>}
+       </div>
       </div>
      </article>
      {statsData.resolutions.length>0&&<article className="panel insights-card">

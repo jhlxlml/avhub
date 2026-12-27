@@ -6,6 +6,7 @@ import {clearLivePreviewCache,fetchLiveLargestMedia,fetchLivePreviewCache,fileOp
 export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedia,notify}:{active:boolean;roots:readonly {id:number;path:string}[];revision:number;onReload:()=>void;onOpenMedia?:(mediaId:number)=>void;notify:(msg:string)=>void}){
  const [mode,setMode]=useState<'largest'|'short'>('largest');
  const [watchStatus,setWatchStatus]=useState<'all'|'watched'|'unwatched'>('all');
+ const [slimPreset,setSlimPreset]=useState(false);
  const [rootId,setRootId]=useState<number|undefined>(undefined);
  const [items,setItems]=useState<LiveLargestItem[]>([]);
  const [totalBytes,setTotalBytes]=useState(0);
@@ -21,7 +22,7 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
   const controller=new AbortController();
   setLoading(true);
   void Promise.all([
-   fetchLiveLargestMedia(watchStatus,rootId,50,controller.signal,mode).then(res=>{
+   fetchLiveLargestMedia(slimPreset?'watched':watchStatus,rootId,slimPreset?100:50,controller.signal,slimPreset?'largest':mode).then(res=>{
     if(!controller.signal.aborted){setItems(res.items);setTotalBytes(res.total_bytes);}
    }).catch(()=>{}),
    fetchLivePreviewCache(controller.signal).then(res=>{
@@ -31,7 +32,10 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
    if(!controller.signal.aborted)setLoading(false);
   });
   return ()=>controller.abort();
- },[active,mode,watchStatus,rootId,revision,tick]);
+ },[active,mode,watchStatus,slimPreset,rootId,revision,tick]);
+
+ const displayItems=slimPreset?items.filter(it=>it.watched&&!it.favorite&&it.size>=4*1024**3):items;
+ const displayBytes=slimPreset?displayItems.reduce((s,it)=>s+it.size,0):totalBytes;
 
  const resLabel=(w:number,h:number)=>{const s=Math.min(w,h);return s>=4320?'8K':s>=2160?'4K':s>=1440?'2K':s>=1080?'1080P':s>=720?'720P':s>0?'SD':'-';};
 
@@ -83,25 +87,26 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
     })}
    </div>
   </article>}
-  <SectionTitle title={mode==='short'?`疑似样本 / 极短片 ≤60s (${items.length})`:`空间占用排行 Top ${items.length || 50}`}>
+  <SectionTitle title={slimPreset?`已看大文件瘦身视图 (${displayItems.length})`:mode==='short'?`疑似样本 / 极短片 ≤60s (${displayItems.length})`:`空间占用排行 Top ${displayItems.length || 50}`}>
    <div className="actions">
     <div className="tabs" role="group" aria-label="空间筛查模式">
-     <Button aria-pressed={mode==='largest'} onClick={()=>setMode('largest')}>大文件排行</Button>
-     <Button aria-pressed={mode==='short'} onClick={()=>setMode('short')}>疑似样本 (&le;60s)</Button>
+     <Button aria-pressed={!slimPreset&&mode==='largest'} onClick={()=>{setSlimPreset(false);setMode('largest');}}>大文件排行</Button>
+     <Button aria-pressed={slimPreset} onClick={()=>{setSlimPreset(true);setMode('largest');setWatchStatus('watched');}}>已看·未收藏 ≥4GB</Button>
+     <Button aria-pressed={!slimPreset&&mode==='short'} onClick={()=>{setSlimPreset(false);setMode('short');}}>疑似样本 (&le;60s)</Button>
     </div>
-    <div className="tabs" role="group" aria-label="按观看状态筛选大文件">
+    {!slimPreset&&<div className="tabs" role="group" aria-label="按观看状态筛选大文件">
      {([['all','全部'],['watched','已看完'],['unwatched','未看']] as const).map(([v,lbl])=><Button key={v} aria-pressed={watchStatus===v} onClick={()=>setWatchStatus(v)}>{lbl}</Button>)}
-    </div>
+    </div>}
     {roots.length>1&&<select aria-label="按目录筛选大文件" value={rootId===undefined?'':String(rootId)} onChange={e=>setRootId(e.target.value===''?undefined:Number(e.target.value))}><option value="">全部目录</option>{roots.map(r=><option key={r.id} value={r.id}>{r.path}</option>)}</select>}
     <Button disabled={loading} onClick={()=>setTick(v=>v+1)}><RefreshCw size={14}/>刷新</Button>
    </div>
   </SectionTitle>
-  {items.length>0&&<Notice>{mode==='short'?`共筛选出 ${items.length} 个时长不超过 60 秒的极短视频（合计 ${formatBytes(totalBytes)}），常见于下载残留样本或片头；移入回收站严格遵循目录权限授权。`:`当前榜单前 ${items.length} 部影片共占用 ${formatBytes(totalBytes)} 磁盘空间；移入回收站严格遵循各目录写权限授权，不会静默永久删除。`}</Notice>}
-  {loading&&!items.length?<div className="skeleton"/>:!items.length?<Empty title={mode==='short'?'未发现 ≤60 秒的极短片':'暂无匹配的大文件'}>切换上方筛选条件或扫描媒体目录后查看。</Empty>:<div className="table-wrap">
+  {displayItems.length>0&&<Notice>{slimPreset?`共筛出 ${displayItems.length} 部「已看完 · 未收藏 · 体积 ≥ 4 GB」影片，预计可释放 ${formatBytes(displayBytes)} 磁盘空间；移入系统回收站严格遵循各目录权限授权，可随时恢复。`:mode==='short'?`共筛选出 ${displayItems.length} 个时长不超过 60 秒的极短视频（合计 ${formatBytes(displayBytes)}），常见于下载残留样本或片头；移入回收站严格遵循目录权限授权。`:`当前榜单前 ${displayItems.length} 部影片共占用 ${formatBytes(displayBytes)} 磁盘空间；移入回收站严格遵循各目录写权限授权，不会静默永久删除。`}</Notice>}
+  {loading&&!displayItems.length?<div className="skeleton"/>:!displayItems.length?<Empty title={slimPreset?'暂无符合「已看·未收藏 ≥4GB」条件的影片':mode==='short'?'未发现 ≤60 秒的极短片':'暂无匹配的大文件'}>切换上方筛选条件或扫描媒体目录后查看。</Empty>:<div className="table-wrap">
    <table>
     <thead><tr><th>#</th><th>作品</th><th>{mode==='short'?'时长 / 体积':'体积'}</th><th>规格 / 码率</th><th>状态</th><th>操作</th></tr></thead>
     <tbody>
-     {items.map((item,idx)=><tr key={item.id}>
+     {displayItems.map((item,idx)=><tr key={item.id}>
       <td><small>{idx+1}</small></td>
       <td><div className="stack" style={{gap:'2px'}}><strong title={item.path}>{item.title}</strong><small style={{color:'var(--muted)'}}>{item.name}</small></div></td>
       <td><strong>{mode==='short'?`${fmtDur(item.duration)} · ${formatBytes(item.size)}`:formatBytes(item.size)}</strong></td>

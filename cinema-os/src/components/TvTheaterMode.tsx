@@ -548,6 +548,10 @@ export function TvTheaterMode({
     else exitTheater();
    }else if(action==='favorite'&&st.focused)handleFavorite(st.focused);
    else if(action==='random')pickRandom();
+   else if(action.startsWith('search:')){
+    const q=action.slice(7).trim();
+    if(q){openSearch(q);showOsd(`手机搜片：${q}`);}
+   }
   };
   window.addEventListener('avhub:tv-remote-action',onRemote);
   return ()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('avhub:tv-remote-action',onRemote);};

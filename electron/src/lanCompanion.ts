@@ -193,6 +193,10 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 随身影院</div><span id="hd
    <button class="btn" onclick="tvCmd('fullscreen')">⛶ 切全屏</button>
    <button class="btn danger" onclick="tvCmd('exit')">✕ 退大屏</button>
   </div>
+  <div style="display:flex;gap:8px;margin-top:8px">
+   <input id="tv-q" placeholder="手机输入片名/番号/演员，直推大屏搜片…" style="flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13.5px" onkeydown="if(event.key==='Enter')sendTvSearch()">
+   <button class="btn primary" style="padding:10px 14px;flex-direction:row" onclick="sendTvSearch()">🔍 搜片</button>
+  </div>
   <div class="dpad">
    <div></div>
    <button class="btn" onclick="tvCmd('up')">▲</button>
@@ -284,6 +288,13 @@ ${authed?`<header><div class="brand">AV<b>HUB</b> 随身影院</div><span id="hd
   </div>
   <p id="sh-overview" class="sheet-text"></p>
   <p id="sh-note" class="sheet-text" style="color:var(--accent)"></p>
+  <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <strong style="font-size:12.5px;color:var(--muted)">📝 随手写观影笔记</strong>
+    <button class="chip active" id="sh-note-save" type="button" onclick="saveMobileNote()">💾 保存笔记</button>
+   </div>
+   <textarea id="sh-note-input" rows="3" maxlength="4000" placeholder="记录观后感、精彩片段或来源备注，保存后实时同步到电脑端…" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px;line-height:1.5;resize:vertical;font-family:inherit"></textarea>
+  </div>
  </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -294,6 +305,7 @@ function fmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math
 function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',2000);}
 function setRemoteMode(m){$('rm-mpv').className=m==='mpv'?'active':'';$('rm-tv').className=m==='tv'?'active':'';$('panel-mpv').style.display=m==='mpv'?'':'none';$('panel-tv').style.display=m==='tv'?'':'none';}
 async function tvCmd(action){try{const r=await fetch('/companion/api/tv-remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});const d=await r.json();if(!r.ok)toast(d.error||'发送失败');else toast(d.message||'已遥控客厅大屏');}catch{toast('连接电脑失败');}}
+async function sendTvSearch(){const q=$('tv-q').value.trim();if(!q){toast('请输入搜片关键词');return;}try{const r=await fetch('/companion/api/tv-remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'search',query:q})});const d=await r.json();if(!r.ok)toast(d.error||'发送失败');else{toast('已推送大屏搜片：'+q);$('tv-q').blur();}}catch{toast('连接电脑失败');}}
 function setTab(t){['remote','lib','actors','playlists'].forEach(k=>{$('view-'+k).style.display=k===t?'':'none';$('tab-'+k).className=k===t?'active':'';});if(t==='lib'&&!libItems.length)loadLib(false);if(t==='actors')loadActors();if(t==='playlists')loadPlaylists();}
 async function poll(){try{const r=await fetch('/companion/api/status');if(r.status===401){location.reload();return;}const d=await r.json();if(d.active){$('now-title').textContent=d.title||'播放中';$('hdr-status').textContent=d.paused?'电脑已暂停':'电脑播放中';lastDur=d.duration||0;$('now-clock').textContent=fmt(d.timePos)+' / '+fmt(lastDur);$('now-vol').textContent=(d.muted?'已静音':'音量 '+Math.round(d.volume??100)+'%');$('btn-play').textContent=d.paused?'▶ 继续播放':'⏸ 暂停';if(!seeking&&lastDur>0){$('scrubber').max=Math.floor(lastDur);$('scrubber').value=Math.floor(d.timePos||0);}}else{$('now-title').textContent='当前未播放影片（可切到「片库」选片）';$('hdr-status').textContent='待机中';$('now-clock').textContent='00:00 / 00:00';$('now-vol').textContent='';}}catch{}}
 async function cmd(action,value){try{const r=await fetch('/companion/api/remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});const d=await r.json();if(!r.ok)toast(d.error||'操作失败');else{toast(d.message||'已发送指令');poll();}}catch{toast('连接电脑失败');}}
@@ -314,7 +326,8 @@ async function openPlaylist(id,name){const r=await fetch('/companion/api/playlis
 function closePlaylist(){$('pl-detail').style.display='none';$('pl-list').style.display='';}
 async function syncMobileProgress(force){const v=$('sh-video');if(!curDetailId||v.style.display==='none'||!v.src||!Number.isFinite(v.currentTime))return;const pos=Math.floor(v.currentTime);if(!force&&Math.abs(pos-lastSyncedPos)<3)return;lastSyncedPos=pos;const dur=Number.isFinite(v.duration)&&v.duration>0?v.duration:(curDetailData?.duration||0);try{await fetch('/companion/api/media/'+curDetailId+'/progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({progress:pos,duration:dur})});}catch{}}
 function applyMobileSubtitle(idx){const v=$('sh-video');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());if(idx<0||!curDetailId)return;const tr=document.createElement('track');tr.kind='subtitles';tr.label='字幕';tr.srclang='zh';tr.src='/companion/api/media/'+curDetailId+'/subtitle/'+idx;tr.default=true;v.appendChild(tr);if(v.textTracks&&v.textTracks[0])v.textTracks[0].mode='showing';}
-async function openDetail(id){curDetailId=id;curDetailData=null;lastSyncedPos=-1;clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());v.style.display='none';$('sh-mob-ctrl').style.display='none';$('sh-sub-wrap').style.display='none';$('sh-img').style.display='';$('sh-img').src='/companion/api/thumb/'+id;$('sh-title').textContent='加载中…';$('sh-meta').textContent='';$('sh-overview').textContent='';$('sh-note').textContent='';$('sh-mobile-play').textContent='📱 本机原画播放';$('sheet').classList.add('open');const r=await fetch('/companion/api/media/'+id);if(!r.ok)return;const d=await r.json();curDetailData=d;$('sh-title').textContent=d.title;$('sh-res').textContent=[d.res,d.ext,d.duration?Math.round(d.duration/60)+' 分钟':'',d.progress>5?'上次 '+fmt(d.progress):''].filter(Boolean).join(' · ');$('sh-meta').textContent=(d.actors||[]).slice(0,4).join(' / ');$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';$('sh-dl').href='/companion/api/download/'+id;$('sh-dl').textContent='⬇ 下载原片'+(d.size?' ('+fmtBytes(d.size)+')':'');$('sh-overview').textContent=d.overview||'';$('sh-note').textContent=d.user_note?('📝 观影笔记：'+d.user_note):'';if(d.progress>5)$('sh-mobile-play').textContent='📱 本机续播 ('+fmt(d.progress)+')';const subs=d.subtitles||[];const sel=$('sh-sub-select');sel.innerHTML='<option value="-1">关闭字幕</option>';subs.forEach(s=>{const o=document.createElement('option');o.value=String(s.index);o.textContent=s.label;sel.appendChild(o);});}
+async function openDetail(id){curDetailId=id;curDetailData=null;lastSyncedPos=-1;clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());v.style.display='none';$('sh-mob-ctrl').style.display='none';$('sh-sub-wrap').style.display='none';$('sh-img').style.display='';$('sh-img').src='/companion/api/thumb/'+id;$('sh-title').textContent='加载中…';$('sh-meta').textContent='';$('sh-overview').textContent='';$('sh-note').textContent='';$('sh-note-input').value='';$('sh-mobile-play').textContent='📱 本机原画播放';$('sheet').classList.add('open');const r=await fetch('/companion/api/media/'+id);if(!r.ok)return;const d=await r.json();curDetailData=d;$('sh-title').textContent=d.title;$('sh-res').textContent=[d.res,d.ext,d.duration?Math.round(d.duration/60)+' 分钟':'',d.progress>5?'上次 '+fmt(d.progress):''].filter(Boolean).join(' · ');$('sh-meta').textContent=(d.actors||[]).slice(0,4).join(' / ');$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';$('sh-dl').href='/companion/api/download/'+id;$('sh-dl').textContent='⬇ 下载原片'+(d.size?' ('+fmtBytes(d.size)+')':'');$('sh-overview').textContent=d.overview||'';$('sh-note').textContent=d.user_note?('📝 观影笔记：'+d.user_note):'';$('sh-note-input').value=d.user_note||'';if(d.progress>5)$('sh-mobile-play').textContent='📱 本机续播 ('+fmt(d.progress)+')';const subs=d.subtitles||[];const sel=$('sh-sub-select');sel.innerHTML='<option value="-1">关闭字幕</option>';subs.forEach(s=>{const o=document.createElement('option');o.value=String(s.index);o.textContent=s.label;sel.appendChild(o);});}
+async function saveMobileNote(){if(!curDetailId)return;const btn=$('sh-note-save');const note=$('sh-note-input').value;btn.disabled=true;btn.textContent='保存中…';try{const r=await fetch('/companion/api/media/'+curDetailId+'/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note})});const d=await r.json();if(!r.ok)toast(d.error||'保存笔记失败');else{if(curDetailData)curDetailData.user_note=d.user_note||'';$('sh-note').textContent=d.user_note?('📝 观影笔记：'+d.user_note):'';toast('观影笔记已同步保存到电脑');}}catch{toast('连接电脑失败');}finally{btn.disabled=false;btn.textContent='💾 保存笔记';}}
 function closeSheet(){void syncMobileProgress(true);clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());$('sh-mob-ctrl').style.display='none';$('sheet').classList.remove('open');}
 function playMobile(id,jumpSec){const v=$('sh-video');$('sh-img').style.display='none';v.style.display='block';$('sh-mob-ctrl').style.display='flex';v.src='/companion/api/stream/'+id;const subs=(curDetailData&&curDetailData.subtitles)||[];if(subs.length){$('sh-sub-wrap').style.display='flex';$('sh-sub-select').value='0';applyMobileSubtitle(0);}else{$('sh-sub-wrap').style.display='none';}const resumeAt=typeof jumpSec==='number'&&jumpSec>0?jumpSec:(curDetailData&&curDetailData.progress>5&&(!curDetailData.duration||curDetailData.progress<curDetailData.duration-15)?curDetailData.progress:0);v.onloadedmetadata=()=>{if(resumeAt>0){try{v.currentTime=resumeAt;}catch{}}};v.onpause=()=>void syncMobileProgress(true);v.onended=()=>void syncMobileProgress(true);clearInterval(progTimer);progTimer=setInterval(()=>void syncMobileProgress(false),8000);v.play().catch(()=>{});toast(typeof jumpSec==='number'&&jumpSec>0?'已空降至 '+fmt(jumpSec)+' 原画播放':subs.length?'本机原画播放中 · 已自动挂载外挂字幕并同步进度':'本机原画播放中 · 进度将自动同步回电脑');}
 async function toggleFav(id){const r=await fetch('/companion/api/media/'+id+'/favorite',{method:'POST'});if(!r.ok)return;const d=await r.json();$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';toast(d.favorite?'已加入收藏':'已取消收藏');}
@@ -605,12 +618,35 @@ export class LanCompanionServer{
   if(method==='POST'&&url.pathname==='/companion/api/tv-remote'){
    const body=await readBody(req);
    const action=typeof body.action==='string'?body.action:'';
+   if(action==='search'){
+    const query=typeof body.query==='string'?body.query.trim().slice(0,80):'';
+    if(!query){sendJson(res,400,{error:'请输入搜片关键词'});return;}
+    if(!this.opts.onTvRemote){sendJson(res,503,{error:'桌面大屏遥控桥接未就绪'});return;}
+    this.opts.onTvRemote(`search:${query}`);
+    sendJson(res,200,{ok:true,message:`已推送大屏搜片：${query}`});
+    return;
+   }
    if(!['enter','exit','fullscreen','up','down','left','right','ok','back','favorite','random'].includes(action)){
     sendJson(res,400,{error:'不支持的客厅遥控指令'});return;
    }
    if(!this.opts.onTvRemote){sendJson(res,503,{error:'桌面大屏遥控桥接未就绪'});return;}
    this.opts.onTvRemote(action);
    sendJson(res,200,{ok:true,message:'已发送客厅大屏指令'});
+   return;
+  }
+
+  if(method==='POST'&&/^\/companion\/api\/media\/[1-9]\d*\/note$/.test(url.pathname)){
+   const id=url.pathname.split('/')[4];
+   const body=await readBody(req);
+   const note=typeof body.note==='string'?body.note.slice(0,4000):'';
+   const upstream=await fetch(new URL(`/api/media/${id}`,this.opts.origin),{
+    method:'PATCH',
+    headers:{'X-AVHub-Token':this.opts.token,'Content-Type':'application/json'},
+    body:JSON.stringify({user_note:note}),
+    signal:AbortSignal.timeout(8000),
+   });
+   if(!upstream.ok){sendJson(res,502,{error:'保存观影笔记失败'});return;}
+   sendJson(res,200,{ok:true,user_note:note});
    return;
   }
 

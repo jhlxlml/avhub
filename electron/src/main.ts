@@ -581,7 +581,7 @@ function createWindow(): BrowserWindow {
     if(isMainFrame)appendDesktopLog(`renderer-document-failed code=${code}`);
   });
   if(!isPackaged&&process.env.AVHUB_SMOKE_TEST==='1'){
-    window.webContents.once('did-finish-load',()=>{setTimeout(()=>app.quit(),300);});
+    window.webContents.once('did-finish-load',()=>{setTimeout(()=>app.quit(),1200);});
     window.webContents.once('did-fail-load',(_event,code,description,_url,isMainFrame)=>{
       if(!isMainFrame)return;
       appendDesktopLog(`renderer-load-failed code=${code} ${description}`);

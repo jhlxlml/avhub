@@ -165,7 +165,30 @@ def _escape_ass_text(text: str) -> str:
     return text.replace('{', '（').replace('}', '）').replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\\N').strip()
 
 
-def render_bilingual_ass(entries: list[tuple[str, str, str]]) -> str:
+_CURRENT_ASS_STYLE: dict[str, Any] = {}
+
+
+def set_bilingual_ass_style(style: dict[str, Any] | None) -> None:
+    global _CURRENT_ASS_STYLE
+    _CURRENT_ASS_STYLE = dict(style) if isinstance(style, dict) else {}
+
+
+def _hex_to_ass_bgr(hex_color: str, fallback: str = '&H00FFFFFF') -> str:
+    m = re.fullmatch(r'#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})', (hex_color or '').strip())
+    if not m:
+        return fallback
+    r, g, b = m.group(1).upper(), m.group(2).upper(), m.group(3).upper()
+    return f'&H00{b}{g}{r}'
+
+
+def render_bilingual_ass(entries: list[tuple[str, str, str]], style: dict[str, Any] | None = None) -> str:
+    st = style if isinstance(style, dict) else {}
+    raw_size = int(st.get('size') or 30)
+    scale = max(0.75, min(1.35, raw_size / 30.0))
+    primary_size = max(40, min(78, int(round(56 * scale))))
+    secondary_size = max(26, min(52, int(round(36 * scale))))
+    primary_color = _hex_to_ass_bgr(str(st.get('color') or '#ffffff'), '&H00FFFFFF')
+    margin_v = max(20, min(100, int(st.get('margin_v') or 42)))
     header = (
         '[Script Info]\n'
         'Title: AVHub Bilingual Subtitles\n'
@@ -178,8 +201,8 @@ def render_bilingual_ass(entries: list[tuple[str, str, str]]) -> str:
         'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, '
         'Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, '
         'Alignment, MarginL, MarginR, MarginV, Encoding\n'
-        'Style: Primary,Microsoft YaHei UI,56,&H00FFFFFF,&H000000FF,&H0014181C,&H64000000,-1,0,0,0,100,100,0,0,1,2.4,1.2,2,48,48,42,1\n'
-        'Style: Secondary,Microsoft YaHei UI,36,&H00CFD6D3,&H000000FF,&H0014181C,&H64000000,0,0,0,0,100,100,0,0,1,1.8,0.8,2,48,48,42,1\n\n'
+        f'Style: Primary,Microsoft YaHei UI,{primary_size},{primary_color},&H000000FF,&H0014181C,&H64000000,-1,0,0,0,100,100,0,0,1,2.4,1.2,2,48,48,{margin_v},1\n'
+        f'Style: Secondary,Microsoft YaHei UI,{secondary_size},&H00CFD6D3,&H000000FF,&H0014181C,&H64000000,0,0,0,0,100,100,0,0,1,1.8,0.8,2,48,48,{margin_v},1\n\n'
         '[Events]\n'
         'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
     )
@@ -560,7 +583,7 @@ def translate_srt_file(
 
     if bilingual and bilingual_ass and dst_srt.suffix.lower() == '.ass':
         ass_rows = [(entries[i][0], mono_entries[i][1], entries[i][1]) for i in range(len(entries))]
-        dst_srt.write_text(render_bilingual_ass(ass_rows), encoding='utf-8')
+        dst_srt.write_text(render_bilingual_ass(ass_rows, style=_CURRENT_ASS_STYLE), encoding='utf-8')
     else:
         dst_srt.write_text(render_srt(result_entries), encoding='utf-8')
     if bilingual and mono_dst_srt is not None and mono_dst_srt != dst_srt:

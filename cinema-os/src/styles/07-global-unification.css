@@ -4382,3 +4382,46 @@ html[data-color-scheme=dark] .hub-seg-btn.is-active {
   font-size: 11.5px;
   color: var(--muted);
 }
+.dock-scrub-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.dock-scrub-preview {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  transform: translateX(-50%);
+  width: 176px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0d1216;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+  z-index: 80;
+}
+.dock-scrub-preview img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+  background: #141a20;
+}
+.dock-scrub-preview-empty {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 11.5px;
+}
+.dock-scrub-preview-clock {
+  padding: 4px 8px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #edf1ee;
+  background: rgba(11, 15, 19, 0.92);
+}

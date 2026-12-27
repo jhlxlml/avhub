@@ -455,6 +455,7 @@ export function Library({items,category,query,privacy,actions,onBatch,onCategory
   <span className="bulk-sep" aria-hidden="true"/>
   <div className="bulk-group">
    <Button className="primary" disabled={!selection.length} onClick={()=>onBatch(selection,'metadata',visible.filter(m=>selection.includes(m.id)))}><RefreshCw size={15}/>批量刮削</Button>
+   <Button disabled={!selection.length} onClick={()=>onBatch(selection,'ai-subtitles',visible.filter(m=>selection.includes(m.id)))}>AI 字幕</Button>
    {onPlayQueue&&<Button disabled={!selection.length} onClick={()=>onPlayQueue(visible.filter(m=>selection.includes(m.id)),false)}><Play size={15}/>连播所选</Button>}
    <Button disabled={!selection.length} onClick={()=>onBatch(selection,'edit')}><SquarePen size={15}/>编辑所选</Button>
    <Button disabled={!selection.length} onClick={()=>onBatch(selection,'rename-batch',visible.filter(m=>selection.includes(m.id)))}><FileCog size={15}/>智能命名</Button>
