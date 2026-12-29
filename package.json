@@ -1,7 +1,7 @@
 {
   "name": "avhub",
   "private": true,
-  "version": "0.2.49",
+  "version": "0.2.50",
   "main": "electron/dist/main.js",
   "scripts": {
     "postinstall": "node scripts/patch-build-toolchain.cjs",

@@ -168,6 +168,15 @@ details.pro-drawer summary::-webkit-details-marker{display:none}
 .star-bar{display:flex;align-items:center;gap:6px;margin-bottom:10px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
 .star-btn{border:0;background:transparent;color:rgba(255,255,255,.22);font-size:21px;line-height:1;padding:2px 3px;cursor:pointer}
 .star-btn.on{color:var(--accent)}
+.bm-quick-box{display:none;flex-direction:column;gap:8px;padding:10px 12px;margin-bottom:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(226,185,111,.28)}
+.bm-quick-box.open{display:flex}
+.bm-tag-row{display:flex;gap:6px;flex-wrap:wrap}
+.bm-tag-pill{border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--muted);border-radius:999px;padding:4px 10px;font-size:11.5px;cursor:pointer}
+.bm-tag-pill.active{background:var(--accent-soft);border-color:rgba(226,185,111,.45);color:var(--accent);font-weight:700}
+.vid-stage{position:relative;display:none;margin-bottom:10px;border-radius:14px;overflow:hidden;background:#000}
+.vid-stage video{display:block!important;margin-bottom:0!important;border-radius:0}
+.vid-gesture-layer{position:absolute;top:0;left:0;right:0;bottom:46px;z-index:2;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.vid-osd{position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(9,11,16,.84);border:1px solid rgba(226,185,111,.4);color:var(--accent);font-size:12px;font-weight:700;pointer-events:none;z-index:3;display:none;white-space:nowrap}
 .btn{border:1px solid var(--line);border-radius:13px;background:var(--raised);color:var(--text);padding:11px 8px;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;transition:transform .1s,opacity .15s}
 .btn:active{transform:scale(.96);opacity:.85}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:700}
@@ -258,10 +267,22 @@ ${authed?`<header><div class="brand"><span class="brand-dot">A</span><span>AV<b>
    <span class="vol-val" id="now-vol">100%</span>
   </div>
   <div class="quick-row">
-   <button class="q-btn" onclick="cmd('bookmark')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg><span>存书签</span></button>
+   <button class="q-btn" id="btn-bm-toggle" onclick="toggleBmQuick()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg><span>存书签</span></button>
    <button class="q-btn" onclick="cmd('screenshot')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span>原画截图</span></button>
    <button class="q-btn" id="btn-pip" onclick="cmd('toggle-pip')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1"/></svg><span>画中画</span></button>
    <button class="q-btn" onclick="cmd('cycle-sub')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg><span>切字幕</span></button>
+  </div>
+  <div id="bm-quick-box" class="bm-quick-box">
+   <div class="bm-tag-row" id="bm-tags">
+    <button type="button" class="bm-tag-pill active" onclick="pickBmTag('高光',this)">高光</button>
+    <button type="button" class="bm-tag-pill" onclick="pickBmTag('名场面',this)">名场面</button>
+    <button type="button" class="bm-tag-pill" onclick="pickBmTag('台词',this)">台词</button>
+    <button type="button" class="bm-tag-pill" onclick="pickBmTag('片尾',this)">片尾</button>
+   </div>
+   <div class="search-row" style="margin-bottom:0">
+    <input id="bm-note-in" maxlength="120" placeholder="可选：输入高光备注（留空直接打点）…" onkeydown="if(event.key==='Enter')submitQuickBm()">
+    <button class="btn primary" style="padding:8px 14px;flex-shrink:0" onclick="submitQuickBm()">打点</button>
+   </div>
   </div>
   <details class="pro-drawer">
    <summary><span>更多专业控制（音轨 / 倍速 / 字幕延迟 / 窗口）</span><span>▾</span></summary>
@@ -376,7 +397,11 @@ ${authed?`<header><div class="brand"><span class="brand-dot">A</span><span>AV<b>
   <div class="sheet-handle"></div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><strong id="sh-res" style="color:var(--accent);font-size:12.5px"></strong><button class="chip" onclick="closeSheet()">关闭</button></div>
   <img id="sh-img" class="hero" alt="">
-  <video id="sh-video" controls playsinline preload="metadata" crossorigin="same-origin"></video>
+  <div id="sh-video-stage" class="vid-stage">
+   <video id="sh-video" controls playsinline preload="metadata" crossorigin="same-origin"></video>
+   <div id="sh-gesture" class="vid-gesture-layer" title="双击左右 ±15s · 长按 2× 倍速"></div>
+   <div id="sh-osd" class="vid-osd"></div>
+  </div>
   <div id="sh-mob-ctrl" class="mob-ctrl">
    <button type="button" onclick="mobSkip(-15)">−15s</button>
    <button type="button" onclick="mobSkip(15)">+15s</button>
@@ -421,7 +446,7 @@ ${authed?`<header><div class="brand"><span class="brand-dot">A</span><span>AV<b>
 </div>
 <div class="toast" id="toast"></div>
 <script>
-let filter='all',actorFilter='',page=1,lastDur=0,lastMediaId=0,lastQueueSig='',lastTvFocusId=0,seeking=false,volDragging=false,seekUnlockTimer=0,curDetailId=0,curDetailData=null,libItems=[],progTimer=null,lastSyncedPos=-1;
+let filter='all',actorFilter='',bmQuickTag='高光',page=1,lastDur=0,lastMediaId=0,lastQueueSig='',lastTvFocusId=0,seeking=false,volDragging=false,seekUnlockTimer=0,curDetailId=0,curDetailData=null,libItems=[],progTimer=null,lastSyncedPos=-1;
 const $=id=>document.getElementById(id);
 const PLAY_SVG='<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
 const PAUSE_SVG='<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
@@ -436,6 +461,12 @@ async function setSleep(mode,minutes){try{const r=await fetch('/companion/api/sl
 async function queueAct(action,val){try{const payload=action==='append'?{action,mediaId:val}:(action==='jump'||action==='remove')?{action,index:val}:{action};const r=await fetch('/companion/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();toast(r.ok?(d.message||'已更新待播队列'):(d.error||'操作失败'));setTimeout(poll,220);}catch{toast('连接电脑失败');}}
 function renderStars(score){const s=Number(score||0);document.querySelectorAll('.star-btn').forEach(b=>b.classList.toggle('on',Number(b.getAttribute('data-star'))<=s));$('sh-rating-label').textContent=s>0?s+' / 5 ★':'未评分';}
 async function setRating(id,star){if(!id)return;const next=(curDetailData&&Number(curDetailData.rating||0)===star)?0:star;renderStars(next);try{const r=await fetch('/companion/api/media/'+id+'/rating',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rating:next})});const d=await r.json();if(!r.ok)toast(d.error||'评分失败');else{if(curDetailData)curDetailData.rating=d.rating||0;renderStars(d.rating||0);toast(d.rating?'已评为 '+d.rating+' 星':'已清除评分');}}catch{toast('连接电脑失败');}}
+function toggleBmQuick(){const box=$('bm-quick-box');const open=box.classList.toggle('open');$('btn-bm-toggle').classList.toggle('is-active',open);if(open)$('bm-note-in').focus();}
+function pickBmTag(t,el){bmQuickTag=t;document.querySelectorAll('#bm-tags .bm-tag-pill').forEach(b=>b.classList.remove('active'));el.classList.add('active');}
+async function submitQuickBm(){const note=$('bm-note-in').value.trim();try{const r=await fetch('/companion/api/bookmark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:note,tag:bmQuickTag})});const d=await r.json();if(!r.ok)toast(d.error||'保存书签失败');else{toast(d.message||'已保存高光书签');$('bm-note-in').value='';$('bm-quick-box').classList.remove('open');$('btn-bm-toggle').classList.remove('is-active');}}catch{toast('连接电脑失败');}}
+let osdTimer=0,lastTapAt=0,lastTapX=0,holdTimer=0,holdActive=false,prevRate=1;
+function showVidOsd(msg,keep){const o=$('sh-osd');o.textContent=msg;o.style.display='block';clearTimeout(osdTimer);if(!keep)osdTimer=setTimeout(()=>{o.style.display='none';},950);}
+function initVideoGestures(){const g=$('sh-gesture'),v=$('sh-video');if(!g||!v)return;const endHold=()=>{clearTimeout(holdTimer);if(holdActive){holdActive=false;v.playbackRate=prevRate;$('sh-osd').style.display='none';}};g.addEventListener('pointerdown',e=>{prevRate=v.playbackRate||1;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{if(!v.paused){holdActive=true;v.playbackRate=2;showVidOsd('⚡ 2.0× 倍速播放中',true);}},380);});g.addEventListener('pointerup',e=>{if(holdActive){endHold();return;}clearTimeout(holdTimer);const now=Date.now(),rect=g.getBoundingClientRect(),relX=(e.clientX-rect.left)/Math.max(1,rect.width);if(now-lastTapAt<320&&Math.abs(relX-lastTapX)<0.35){lastTapAt=0;if(relX<0.42){mobSkip(-15);showVidOsd('⏪ -15s');}else if(relX>0.58){mobSkip(15);showVidOsd('⏩ +15s');}else{if(v.paused){v.play().catch(()=>{});showVidOsd('▶ 播放');}else{v.pause();showVidOsd('⏸ 暂停');}}}else{lastTapAt=now;lastTapX=relX;}});g.addEventListener('pointercancel',endHold);g.addEventListener('pointerleave',endHold);}
 async function cmd(action,value){try{const r=await fetch('/companion/api/remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});const d=await r.json();if(!r.ok)toast(d.error||'操作失败');else{if(d.message&&action!=='volume'&&action!=='seek')toast(d.message);setTimeout(poll,180);}}catch{toast('连接电脑失败');}}
 function pickFilter(f,el){filter=f;page=1;document.querySelectorAll('#chips .chip').forEach(c=>c.classList.remove('active'));el.classList.add('active');loadLib(false);}
 function clearActorFilter(){actorFilter='';$('actor-filter-bar').style.display='none';page=1;loadLib(false);}
@@ -453,10 +484,10 @@ async function openPlaylist(id,name){const r=await fetch('/companion/api/playlis
 function closePlaylist(){$('pl-detail').style.display='none';$('pl-list').style.display='';}
 async function syncMobileProgress(force){const v=$('sh-video');if(!curDetailId||v.style.display==='none'||!v.src||!Number.isFinite(v.currentTime))return;const pos=Math.floor(v.currentTime);if(!force&&Math.abs(pos-lastSyncedPos)<3)return;lastSyncedPos=pos;const dur=Number.isFinite(v.duration)&&v.duration>0?v.duration:(curDetailData?.duration||0);try{await fetch('/companion/api/media/'+curDetailId+'/progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({progress:pos,duration:dur})});}catch{}}
 function applyMobileSubtitle(idx){const v=$('sh-video');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());if(idx<0||!curDetailId)return;const tr=document.createElement('track');tr.kind='subtitles';tr.label='字幕';tr.srclang='zh';tr.src='/companion/api/media/'+curDetailId+'/subtitle/'+idx;tr.default=true;v.appendChild(tr);if(v.textTracks&&v.textTracks[0])v.textTracks[0].mode='showing';}
-async function openDetail(id){curDetailId=id;curDetailData=null;lastSyncedPos=-1;clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());v.style.display='none';$('sh-mob-ctrl').style.display='none';$('sh-sub-wrap').style.display='none';$('sh-img').style.display='';$('sh-img').src='/companion/api/thumb/'+id;$('sh-title').textContent='加载中…';$('sh-meta').textContent='';$('sh-overview').textContent='';$('sh-note').textContent='';$('sh-note-input').value='';$('sh-mobile-play').textContent='本机原画播放';$('sheet').classList.add('open');const r=await fetch('/companion/api/media/'+id);if(!r.ok)return;const d=await r.json();curDetailData=d;$('sh-title').textContent=d.title;$('sh-res').textContent=[d.res,d.ext,d.duration?Math.round(d.duration/60)+' 分钟':'',d.progress>5?'上次 '+fmt(d.progress):''].filter(Boolean).join(' · ');$('sh-meta').textContent=(d.actors||[]).slice(0,4).join(' / ');$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';renderStars(d.rating||0);$('sh-dl').href='/companion/api/download/'+id;$('sh-dl').textContent='下载原片'+(d.size?' ('+fmtBytes(d.size)+')':'');$('sh-overview').textContent=d.overview||'';$('sh-note').textContent=d.user_note?('观影笔记：'+d.user_note):'';$('sh-note-input').value=d.user_note||'';if(d.progress>5)$('sh-mobile-play').textContent='本机续播 ('+fmt(d.progress)+')';const subs=d.subtitles||[];const sel=$('sh-sub-select');sel.innerHTML='<option value="-1">关闭字幕</option>';subs.forEach(s=>{const o=document.createElement('option');o.value=String(s.index);o.textContent=s.label;sel.appendChild(o);});}
+async function openDetail(id){curDetailId=id;curDetailData=null;lastSyncedPos=-1;clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());$('sh-video-stage').style.display='none';$('sh-mob-ctrl').style.display='none';$('sh-sub-wrap').style.display='none';$('sh-img').style.display='';$('sh-img').src='/companion/api/thumb/'+id;$('sh-title').textContent='加载中…';$('sh-meta').textContent='';$('sh-overview').textContent='';$('sh-note').textContent='';$('sh-note-input').value='';$('sh-mobile-play').textContent='本机原画播放';$('sheet').classList.add('open');const r=await fetch('/companion/api/media/'+id);if(!r.ok)return;const d=await r.json();curDetailData=d;$('sh-title').textContent=d.title;$('sh-res').textContent=[d.res,d.ext,d.duration?Math.round(d.duration/60)+' 分钟':'',d.progress>5?'上次 '+fmt(d.progress):''].filter(Boolean).join(' · ');$('sh-meta').textContent=(d.actors||[]).slice(0,4).join(' / ');$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';renderStars(d.rating||0);$('sh-dl').href='/companion/api/download/'+id;$('sh-dl').textContent='下载原片'+(d.size?' ('+fmtBytes(d.size)+')':'');$('sh-overview').textContent=d.overview||'';$('sh-note').textContent=d.user_note?('观影笔记：'+d.user_note):'';$('sh-note-input').value=d.user_note||'';if(d.progress>5)$('sh-mobile-play').textContent='本机续播 ('+fmt(d.progress)+')';const subs=d.subtitles||[];const sel=$('sh-sub-select');sel.innerHTML='<option value="-1">关闭字幕</option>';subs.forEach(s=>{const o=document.createElement('option');o.value=String(s.index);o.textContent=s.label;sel.appendChild(o);});}
 async function saveMobileNote(){if(!curDetailId)return;const btn=$('sh-note-save');const note=$('sh-note-input').value;btn.disabled=true;btn.textContent='保存中…';try{const r=await fetch('/companion/api/media/'+curDetailId+'/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note})});const d=await r.json();if(!r.ok)toast(d.error||'保存笔记失败');else{if(curDetailData)curDetailData.user_note=d.user_note||'';$('sh-note').textContent=d.user_note?('观影笔记：'+d.user_note):'';toast('观影笔记已同步保存到电脑');}}catch{toast('连接电脑失败');}finally{btn.disabled=false;btn.textContent='保存笔记';}}
 function closeSheet(){void syncMobileProgress(true);clearInterval(progTimer);const v=$('sh-video');v.pause();v.removeAttribute('src');Array.from(v.querySelectorAll('track')).forEach(t=>t.remove());$('sh-mob-ctrl').style.display='none';$('sheet').classList.remove('open');}
-function playMobile(id,jumpSec){const v=$('sh-video');$('sh-img').style.display='none';v.style.display='block';$('sh-mob-ctrl').style.display='flex';v.src='/companion/api/stream/'+id;const subs=(curDetailData&&curDetailData.subtitles)||[];if(subs.length){$('sh-sub-wrap').style.display='flex';$('sh-sub-select').value='0';applyMobileSubtitle(0);}else{$('sh-sub-wrap').style.display='none';}const resumeAt=typeof jumpSec==='number'&&jumpSec>0?jumpSec:(curDetailData&&curDetailData.progress>5&&(!curDetailData.duration||curDetailData.progress<curDetailData.duration-15)?curDetailData.progress:0);v.onloadedmetadata=()=>{if(resumeAt>0){try{v.currentTime=resumeAt;}catch{}}};v.onpause=()=>void syncMobileProgress(true);v.onended=()=>void syncMobileProgress(true);clearInterval(progTimer);progTimer=setInterval(()=>void syncMobileProgress(false),8000);v.play().catch(()=>{});toast(typeof jumpSec==='number'&&jumpSec>0?'已空降至 '+fmt(jumpSec)+' 原画播放':subs.length?'本机原画播放中 · 已自动挂载外挂字幕并同步进度':'本机原画播放中 · 进度将自动同步回电脑');}
+function playMobile(id,jumpSec){const v=$('sh-video');$('sh-img').style.display='none';$('sh-video-stage').style.display='block';$('sh-mob-ctrl').style.display='flex';v.src='/companion/api/stream/'+id;const subs=(curDetailData&&curDetailData.subtitles)||[];if(subs.length){$('sh-sub-wrap').style.display='flex';$('sh-sub-select').value='0';applyMobileSubtitle(0);}else{$('sh-sub-wrap').style.display='none';}const resumeAt=typeof jumpSec==='number'&&jumpSec>0?jumpSec:(curDetailData&&curDetailData.progress>5&&(!curDetailData.duration||curDetailData.progress<curDetailData.duration-15)?curDetailData.progress:0);v.onloadedmetadata=()=>{if(resumeAt>0){try{v.currentTime=resumeAt;}catch{}}};v.onpause=()=>void syncMobileProgress(true);v.onended=()=>void syncMobileProgress(true);clearInterval(progTimer);progTimer=setInterval(()=>void syncMobileProgress(false),8000);v.play().catch(()=>{});toast(typeof jumpSec==='number'&&jumpSec>0?'已空降至 '+fmt(jumpSec)+' 原画播放':subs.length?'本机原画播放中 · 已自动挂载外挂字幕并同步进度':'本机原画播放中 · 进度将自动同步回电脑');}
 async function toggleFav(id){const r=await fetch('/companion/api/media/'+id+'/favorite',{method:'POST'});if(!r.ok)return;const d=await r.json();$('sh-fav').textContent=d.favorite?'♥ 已收藏':'♡ 收藏';renderStars(d.rating||0);toast(d.favorite?'已加入收藏':'已取消收藏');}
 async function castPlay(mediaId,start){const r=await fetch('/companion/api/cast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mediaId,start:typeof start==='number'&&start>0?start:0})});const d=await r.json();if(r.ok){closeSheet();toast(typeof start==='number'&&start>0?'已推送电脑 MPV 空降至 '+fmt(start):'已推送到电脑 MPV 播放');setTab('remote');setTimeout(poll,500);}else toast(d.error||'推送播放失败');}
 const scrub=$('scrubber');
@@ -477,7 +508,7 @@ volEl.addEventListener('pointerup',()=>{volDragging=false;});
 volEl.addEventListener('pointercancel',()=>{volDragging=false;});
 volEl.addEventListener('input',()=>{volDragging=true;const v=Number(volEl.value);$('now-vol').textContent=v+'%';clearTimeout(volTimer);volTimer=setTimeout(()=>void cmd('volume',v),90);});
 volEl.addEventListener('change',()=>{volDragging=false;clearTimeout(volTimer);void cmd('volume',Number(volEl.value));});
-poll();setInterval(poll,1400);
+initVideoGestures();poll();setInterval(poll,1400);
 </script>`:`<main><div class="card pin-box"><div class="brand" style="justify-content:center;margin-bottom:8px"><span class="brand-dot">A</span><span>AV<b>HUB</b> 随身影院</span></div><p style="color:var(--muted);font-size:13px">请输入电脑端「设置 → 播放」中显示的 6 位配对码</p><form onsubmit="login(event)"><input id="pin" inputmode="numeric" maxlength="6" placeholder="000000" autofocus><button class="btn primary wide" style="width:100%;padding:13px" type="submit">验证并连接</button></form><p id="err" style="color:var(--danger);font-size:13px"></p></div></main><script>async function login(e){e.preventDefault();const r=await fetch('/companion/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:document.getElementById('pin').value.trim()})});const d=await r.json();if(r.ok)location.reload();else document.getElementById('err').textContent=d.error||'配对码错误';}</script>`}
 </body></html>`;
 }
@@ -710,6 +741,28 @@ export class LanCompanionServer{
     return;
    }
    sendJson(res,400,{error:'不支持的队列操作'});
+   return;
+  }
+
+  if(method==='POST'&&url.pathname==='/companion/api/bookmark'){
+   const body=await readBody(req);
+   if(!this.opts.playback){sendJson(res,503,{error:'播放器桥接未就绪'});return;}
+   const snap=await this.opts.playback('snapshot').catch(()=>null) as {session?:string;mediaId?:number;properties?:Record<string,unknown>}|null;
+   if(!snap?.session||!snap.mediaId){sendJson(res,409,{error:'当前电脑未在播放影片'});return;}
+   const pos=typeof snap.properties?.['time-pos']==='number'&&Number.isFinite(snap.properties['time-pos'])?Math.max(0,Number(snap.properties['time-pos'])):0;
+   const tag=typeof body.tag==='string'?body.tag.trim().slice(0,24):'';
+   const rawLabel=typeof body.label==='string'?body.label.trim().slice(0,120):'';
+   const mins=Math.floor(pos/60),secs=Math.floor(pos%60);
+   const clock=`${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+   const label=rawLabel||(tag?`${tag} · ${clock}`:`手机打点 ${clock}`);
+   const upstream=await fetch(new URL(`/api/media/${snap.mediaId}/bookmarks`,this.opts.origin),{
+    method:'POST',
+    headers:{'X-AVHub-Token':this.opts.token,'Content-Type':'application/json'},
+    body:JSON.stringify({position:pos,label,tag}),
+    signal:AbortSignal.timeout(8000),
+   });
+   if(!upstream.ok){sendJson(res,502,{error:'保存书签失败'});return;}
+   sendJson(res,200,{ok:true,message:`已存书签 ${clock}${tag?`（${tag}）`:''}`});
    return;
   }
 

@@ -1013,6 +1013,32 @@ export function syncLiveCompanionState(patch:LiveCompanionDesktopState){
  if(!window.cinemaReadOnly?.companion)return;
  void window.cinemaReadOnly.companion('sync-state',patch).catch(()=>{});
 }
+export type LiveSmartCollectionCandidate={
+ kind:'series'|'maker'|'tag';
+ name:string;
+ playlist_name:string;
+ count:number;
+ media_ids:number[];
+ archived:boolean;
+};
+export async function fetchLiveSmartCollections(signal:AbortSignal):Promise<LiveSmartCollectionCandidate[]>{
+ const o=object(await readLive('/api/library/smart-collections',signal));
+ const raw=Array.isArray(o.items)?o.items:[];
+ return raw.flatMap(it=>{
+  if(!it||typeof it!=='object'||Array.isArray(it))return [];
+  const r=it as Record<string,unknown>;
+  const kind=r.kind==='series'||r.kind==='maker'||r.kind==='tag'?r.kind:'tag';
+  const ids=Array.isArray(r.media_ids)?r.media_ids.filter((x):x is number=>typeof x==='number'&&x>0):[];
+  return typeof r.name==='string'&&r.name&&ids.length?[{
+   kind,
+   name:r.name,
+   playlist_name:typeof r.playlist_name==='string'&&r.playlist_name?r.playlist_name:r.name,
+   count:number(r.count,ids.length),
+   media_ids:ids,
+   archived:Boolean(r.archived),
+  }]:[];
+ });
+}
 export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'|'toggle-fullscreen'|'exit-fullscreen'){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.appCommand)throw new Error('应用操作桥接尚未就绪');

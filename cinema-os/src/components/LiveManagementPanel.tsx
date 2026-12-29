@@ -6,7 +6,7 @@ import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
 import {VersionCompareModal,type CompareVersionItem} from './VersionCompareModal';
 import {downloadInsightsPoster} from '../lib/insightsPoster';
-import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveJournalByDate,fetchLiveLibraryStats,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveJournalDay,type LiveLibraryStats,type LiveScanStatus} from '../services/LiveCatalog';
+import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveJournalByDate,fetchLiveLibraryStats,fetchLiveSmartCollections,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveJournalDay,type LiveLibraryStats,type LiveScanStatus,type LiveSmartCollectionCandidate} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -46,6 +46,8 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [statsData,setStatsData]=useState<LiveLibraryStats|null>(null);
  const [statsLoading,setStatsLoading]=useState(false);
  const [statsTick,setStatsTick]=useState(0);
+ const [smartCollections,setSmartCollections]=useState<LiveSmartCollectionCandidate[]>([]);
+ const [archivingKey,setArchivingKey]=useState('');
  const [activityRange,setActivityRange]=useState<'30d'|'12m'>('30d');
  const [journalDate,setJournalDate]=useState('');
  const [journalDay,setJournalDay]=useState<LiveJournalDay|null>(null);
@@ -151,8 +153,11 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
   if(!active||tab!=='stats')return;
   const controller=new AbortController();
   setStatsLoading(true);
-  void fetchLiveLibraryStats(controller.signal).then(res=>{
-   if(!controller.signal.aborted)setStatsData(res);
+  void Promise.all([
+   fetchLiveLibraryStats(controller.signal),
+   fetchLiveSmartCollections(controller.signal).catch(()=>[] as LiveSmartCollectionCandidate[]),
+  ]).then(([res,cols])=>{
+   if(!controller.signal.aborted){setStatsData(res);setSmartCollections(cols);}
   }).catch(()=>{}).finally(()=>{
    if(!controller.signal.aborted)setStatsLoading(false);
   });
@@ -738,7 +743,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       <div className="actions">
        <Button onClick={()=>setCompareItems(g.items)}>卷帘画质对比</Button>
        {g.items.filter(it=>!it.recommended).length>1&&<Button className="danger" disabled={dupBusy} onClick={()=>setConfirmDupBatch({label:g.label,items:g.items.filter(it=>!it.recommended).map(it=>({id:it.id,title:it.title})),bytes:g.reclaimable_bytes})}><Trash2 size={14}/>仅保留推荐版</Button>}
-       <Badge tone={g.reason==='exact-size'?'amber':'neutral'}>{g.reason==='number'?'相同番号':g.reason==='exact-size'?'相同大小与时长':'同名同片长'}</Badge>
+       <Badge tone={g.reason==='exact-size'||g.reason==='multi-quality'?'amber':'neutral'}>{g.reason==='number'?'相同番号':g.reason==='exact-size'?'相同大小与时长':g.reason==='multi-quality'?'同片多画质版本':'同名同片长'}</Badge>
       </div>
      </div>
      <div className="dup-items-list">
@@ -993,6 +998,38 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
        {!statsData.watched_makers.length?<p className="tab-context">暂无厂牌观影记录。</p>:<div className="insights-chip-list">{statsData.watched_makers.map(mk=><button key={mk.maker} type="button" className="insights-chip" onClick={()=>onExploreQuery?.(mk.maker)}><span>{mk.maker}</span><em>{mk.count} 部</em></button>)}</div>}
       </article>
      </div>}
+     {smartCollections.length>0&&<article className="panel insights-card">
+      <div className="section-heading" style={{marginBottom:10}}>
+       <div>
+        <h3 style={{margin:0}}>智能专题合集 · 一键归档</h3>
+        <p style={{margin:'4px 0 0'}}>自动发现片库中高频系列、厂牌与主题标签（≥ 3 部作品），一键归档为专属播放片单。</p>
+       </div>
+      </div>
+      <div className="insights-chip-list">
+       {smartCollections.map(col=>{
+        const key=`${col.kind}:${col.name}`;
+        const kindLabel=col.kind==='series'?'系列':col.kind==='maker'?'厂牌':'专题';
+        return <div key={key} style={{display:'inline-flex',alignItems:'center',gap:6,padding:'5px 10px',borderRadius:999,background:'color-mix(in srgb,var(--bg) 42%,var(--surface))',border:'1px solid var(--border)'}}>
+         <Badge>{kindLabel}</Badge>
+         <span style={{fontSize:12.5,fontWeight:600}}>{col.name}</span>
+         <small style={{color:'var(--muted)',fontSize:11.5}}>{col.count} 部</small>
+         {col.archived?<Badge tone="green">已归档</Badge>:<Button style={{minHeight:24,padding:'2px 9px',fontSize:11.5}} disabled={archivingKey===key} onClick={async()=>{
+          setArchivingKey(key);
+          try{
+           const created=await mutateLive('POST','/api/playlists',{name:col.playlist_name}) as {id?:number};
+           if(typeof created?.id==='number'){
+            for(const mid of col.media_ids)await addLivePlaylistItem(created.id,mid);
+            setSmartCollections(prev=>prev.map(x=>x.kind===col.kind&&x.name===col.name?{...x,archived:true}:x));
+            onReload();
+            notify(`已一键归档专题片单「${col.playlist_name}」（共 ${col.media_ids.length} 部）。`);
+           }
+          }catch(err){notify(err instanceof Error?err.message:'归档专题片单失败');}
+          finally{setArchivingKey('');}
+         }}>{archivingKey===key?'归档中…':'归档为片单'}</Button>}
+        </div>;
+       })}
+      </div>
+     </article>}
      <div className="insights-two-col">
       <article className="panel insights-card">
        <h3>热门标签</h3>

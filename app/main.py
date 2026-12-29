@@ -4515,6 +4515,34 @@ def library_duplicates():
         if len(cluster) >= 2:
             add_group('title-duration', f'同名同片长 · {cluster[0]["title"]}', cluster)
 
+    # 4. Multi-quality versions (same base title after stripping resolution/codec/release tags + duration +/- 5s)
+    quality_strip_re = re.compile(
+        r'(?:2160p|1440p|1080p|720p|480p|4k|8k|uhd|fhd|hdr10\+?|hdr|dv|dolby|vision|atmos|bluray|blu-?ray|bdrip|web-?dl|webrip|remux|x264|x265|h\.?264|h\.?265|hevc|av1|aac|flac|dts|ac3|ddp|chs|cht|sub|uncensored|leak|10bit|8bit|60fps|30fps)',
+        re.IGNORECASE,
+    )
+    by_base_title: dict[str, list] = {}
+    for r in rows:
+        if r['id'] in used:
+            continue
+        raw_title = quality_strip_re.sub(' ', str(r['title'] or ''))
+        base_norm = re.sub(r'[\s._\-\[\]()（）【】]+', '', raw_title.lower())
+        if len(base_norm) >= 3:
+            by_base_title.setdefault(base_norm, []).append(r)
+    for _, bucket in by_base_title.items():
+        if len(bucket) < 2:
+            continue
+        bucket.sort(key=lambda r: float(r['duration'] or 0))
+        cluster = [bucket[0]]
+        for r in bucket[1:]:
+            if abs(float(r['duration'] or 0) - float(cluster[0]['duration'] or 0)) <= 5.0:
+                cluster.append(r)
+            else:
+                if len(cluster) >= 2:
+                    add_group('multi-quality', f'同片多画质版本 · {cluster[0]["title"]}', cluster)
+                cluster = [r]
+        if len(cluster) >= 2:
+            add_group('multi-quality', f'同片多画质版本 · {cluster[0]["title"]}', cluster)
+
     groups.sort(key=lambda g: g['reclaimable_bytes'], reverse=True)
     capped = groups[:100]
     return {
@@ -4523,6 +4551,65 @@ def library_duplicates():
         'total_items': sum(len(g['items']) for g in groups),
         'reclaimable_bytes': sum(g['reclaimable_bytes'] for g in groups),
     }
+
+
+@app.get('/api/library/smart-collections')
+def library_smart_collections():
+    with read_connection() as db:
+        existing_names = {str(r['name'] or '').strip().lower() for r in db.execute('SELECT name FROM playlists').fetchall()}
+        candidates = []
+
+        # 1. Series with >= 3 works
+        series_rows = db.execute('''
+            SELECT COALESCE(NULLIF(TRIM(c.series_name), ''), '') AS grp, m.id
+            FROM media m
+            JOIN media_catalog_meta c ON c.media_id = m.id
+            WHERE m.missing = 0 AND TRIM(COALESCE(c.series_name, '')) != ''
+            ORDER BY m.added_at DESC
+        ''').fetchall()
+        by_series: dict[str, list[int]] = {}
+        for r in series_rows:
+            by_series.setdefault(str(r['grp']), []).append(int(r['id']))
+        for name, ids in sorted(by_series.items(), key=lambda kv: len(kv[1]), reverse=True)[:10]:
+            if len(ids) >= 3:
+                title = f'系列 · {name}'
+                candidates.append({'kind': 'series', 'name': name, 'playlist_name': title, 'count': len(ids), 'media_ids': ids[:120], 'archived': title.lower() in existing_names or name.lower() in existing_names})
+
+        # 2. Makers with >= 4 works
+        maker_rows = db.execute('''
+            SELECT COALESCE(NULLIF(TRIM(c.maker), ''), '') AS grp, m.id
+            FROM media m
+            JOIN media_catalog_meta c ON c.media_id = m.id
+            WHERE m.missing = 0 AND TRIM(COALESCE(c.maker, '')) != ''
+            ORDER BY m.added_at DESC
+        ''').fetchall()
+        by_maker: dict[str, list[int]] = {}
+        for r in maker_rows:
+            by_maker.setdefault(str(r['grp']), []).append(int(r['id']))
+        for name, ids in sorted(by_maker.items(), key=lambda kv: len(kv[1]), reverse=True)[:8]:
+            if len(ids) >= 4:
+                title = f'厂牌 · {name}'
+                candidates.append({'kind': 'maker', 'name': name, 'playlist_name': title, 'count': len(ids), 'media_ids': ids[:120], 'archived': title.lower() in existing_names or name.lower() in existing_names})
+
+        # 3. Top tags with >= 5 works
+        tag_rows = db.execute('''
+            SELECT t.name AS grp, mt.media_id AS id
+            FROM media_tags mt
+            JOIN tags t ON t.id = mt.tag_id
+            JOIN media m ON m.id = mt.media_id
+            WHERE m.missing = 0 AND TRIM(COALESCE(t.name, '')) != ''
+            ORDER BY m.added_at DESC
+        ''').fetchall()
+        by_tag: dict[str, list[int]] = {}
+        for r in tag_rows:
+            by_tag.setdefault(str(r['grp']), []).append(int(r['id']))
+        for name, ids in sorted(by_tag.items(), key=lambda kv: len(kv[1]), reverse=True)[:10]:
+            if len(ids) >= 5:
+                title = f'专题 · {name}'
+                candidates.append({'kind': 'tag', 'name': name, 'playlist_name': title, 'count': len(ids), 'media_ids': ids[:120], 'archived': title.lower() in existing_names or name.lower() in existing_names})
+
+    candidates.sort(key=lambda c: (c['archived'], -c['count']))
+    return {'items': candidates[:18]}
 
 
 @app.post('/api/library/batch')
