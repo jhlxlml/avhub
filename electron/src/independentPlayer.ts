@@ -717,6 +717,13 @@ export class IndependentPlayer{
       await s.client.command(['cycle','mute']);
       return {ok:true};
     }
+    if(action==='volume'){
+      if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value))throw new Error('音量参数无效');
+      const next=Math.max(0,Math.min(150,Math.round(request.value)));
+      await s.client.command(['set_property','volume',next]);
+      await this.toast(s,`音量 ${next}%`,1.2);
+      return {ok:true,volume:next};
+    }
     if(action==='volume-delta'){
       if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value)||Math.abs(request.value)>50)throw new Error('音量参数无效');
       const p=s.client.playbackProperties??s.client.snapshot.properties;

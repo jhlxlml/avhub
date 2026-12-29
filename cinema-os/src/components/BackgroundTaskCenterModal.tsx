@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
-import {Activity,ArrowUpRight,CheckCircle2,FolderSync,RefreshCw,RotateCcw,Smartphone,Sparkles,XCircle} from 'lucide-react';
+import {Activity,ArrowUpRight,Check,CheckCircle2,Copy,FolderSync,RefreshCw,RotateCcw,Smartphone,Sparkles,XCircle} from 'lucide-react';
 import {Badge,Button,Empty,Modal} from './ui';
+import {generateQrMatrix,qrMatrixToSvgPath} from '../lib/qrcode';
 import {cancelLiveAiSubtitle,getLiveAiSubtitleStatus,retryLiveAiSubtitleTranslate,runLiveCompanion,type LiveAiSubtitleJob,type LiveCompanionStatus,type LiveScanStatus} from '../services/LiveCatalog';
 
 export function BackgroundTaskCenterModal({
@@ -23,6 +24,8 @@ export function BackgroundTaskCenterModal({
  const [busyId,setBusyId]=useState('');
  const [companion,setCompanion]=useState<LiveCompanionStatus>({running:false,port:null,pin:'',urls:[]});
  const [companionBusy,setCompanionBusy]=useState(false);
+ const [companionUrlIdx,setCompanionUrlIdx]=useState(0);
+ const [copied,setCopied]=useState(false);
 
  const refresh=async()=>{
   try{
@@ -83,13 +86,51 @@ export function BackgroundTaskCenterModal({
        try{
         const next=await runLiveCompanion(companion.running?'stop':'start');
         setCompanion(next);
-        notify(next.running?'局域网手机伴侣已开启，可在「设置 → 播放」扫码直连。':'局域网手机伴侣已停止。');
+        notify(next.running?'局域网手机伴侣已开启，可直接扫码或复制地址连接。':'局域网手机伴侣已停止。');
        }catch(err){notify(err instanceof Error?err.message:'切换局域网伴侣失败');}
        finally{setCompanionBusy(false);}
       }}>{companion.running?'停止':'快速开启'}</Button>
      </div>
     </div>
-    {companion.running&&companion.urls[0]&&<div className="hub-row-sub" style={{marginTop:0,whiteSpace:'normal',wordBreak:'break-all'}}>{companion.urls[0]}</div>}
+    {companion.running&&(()=>{
+     const safeIdx=Math.min(companionUrlIdx,Math.max(0,companion.urls.length-1));
+     const target=(companion.urls[safeIdx]||companion.urls[0])||`http://127.0.0.1:${companion.port??''}/?pin=${companion.pin}`;
+     const matrix=generateQrMatrix(target);
+     const copyUrl=()=>{
+      const done=()=>{setCopied(true);window.setTimeout(()=>setCopied(false),1800);notify('已复制手机直连地址（含配对码，打开即自动登录）。');};
+      if(navigator.clipboard?.writeText){
+       void navigator.clipboard.writeText(target).then(done).catch(()=>notify('无法写入剪贴板'));
+      }else{
+       const ta=document.createElement('textarea');
+       ta.value=target;
+       ta.style.position='fixed';
+       ta.style.opacity='0';
+       document.body.appendChild(ta);
+       ta.select();
+       const ok=document.execCommand('copy');
+       document.body.removeChild(ta);
+       if(ok)done();else notify('无法写入剪贴板');
+      }
+     };
+     return <div style={{display:'flex',alignItems:'center',gap:14,marginTop:10,flexWrap:'wrap'}}>
+      {matrix&&<div style={{background:'#ffffff',padding:7,borderRadius:10,display:'inline-flex',flexShrink:0,boxShadow:'0 4px 14px rgba(0,0,0,0.18)'}} title="手机扫码直连 AVHub 随身影院">
+       <svg width={104} height={104} viewBox={`0 0 ${matrix.length} ${matrix.length}`} shapeRendering="crispEdges" aria-label="局域网伴侣扫码直连二维码">
+        <rect width={matrix.length} height={matrix.length} fill="#ffffff"/>
+        <path d={qrMatrixToSvgPath(matrix)} fill="#111827"/>
+       </svg>
+      </div>}
+      <div style={{flex:1,minWidth:220,display:'flex',flexDirection:'column',gap:8}}>
+       <div className="hub-row-sub" style={{marginTop:0,whiteSpace:'normal',wordBreak:'break-all',userSelect:'text',fontFamily:'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',fontSize:12,padding:'7px 10px',borderRadius:8,background:'var(--surface)',border:'1px solid var(--border)'}}>{target}</div>
+       <div className="actions" style={{flexWrap:'wrap',gap:8}}>
+        <Button onClick={copyUrl}>{copied?<Check size={13}/>:<Copy size={13}/>}{copied?'已复制地址':'复制直连地址'}</Button>
+        {companion.urls.length>1&&<select aria-label="选择局域网网卡地址" value={safeIdx} onChange={e=>setCompanionUrlIdx(Number(e.target.value))}>
+         {companion.urls.map((u,idx)=><option key={u} value={idx}>网卡 {idx+1}: {u.replace(/^http:\/\//,'').replace(/\/\?.*$/,'')}</option>)}
+        </select>}
+       </div>
+       <div className="hub-row-sub" style={{marginTop:0,fontSize:11.5}}>同一 Wi-Fi 下手机扫码或复制链接打开，免输配对码自动直连</div>
+      </div>
+     </div>;
+    })()}
    </section>
 
    <section className="hub-section-card">

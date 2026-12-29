@@ -726,5 +726,13 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
   await navigatePlayback(direction,active.mediaId,false);
  },[navigatePlayback]);
 
- return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,home4kUnwatched,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,autoScanNotice,clearAutoScanNotice:()=>setAutoScanNotice(null),playback,activeQueue,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,jumpPlayQueue,removeFromPlayQueue,shuffleRemainingQueue,movePlayQueueItem,appendToPlayQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,clearScanErrors,retryScanErrors,queryMedia,listFolders};
+ const clearPlayQueue=useCallback(()=>{
+  playQueueRef.current=[];
+  bookmarkQueueRef.current=[];
+  bookmarkIndexRef.current=-1;
+  setActiveQueue([]);
+  setPlayback(p=>p?{...p,queueIndex:undefined,queueTotal:undefined}:p);
+ },[]);
+
+ return {ready,error,revision,items,homeContinue,homeFavorites,homeHistory,home4kUnwatched,actors,facets,roots,rootPerms,playlists,playlistItems,playlistMeta,recycleRecords,scan,autoScanNotice,clearAutoScanNotice:()=>setAutoScanNotice(null),playback,activeQueue,setPlayback,reload,cacheItem:syncItem,loadDetail,startPlay,startPlayQueue,startPlayBookmarkQueue,jumpPlayQueue,removeFromPlayQueue,clearPlayQueue,shuffleRemainingQueue,movePlayQueueItem,appendToPlayQueue,controlPlay,stepPlayQueue,closePlay,showPlay,playNext,addActorAlias,exportBackup,restoreBackup,checkUpdates,toggleFavorite,toggleWatched,updateRating,bindCatalog,setCover,resetCover,clearHistory,removeRoot,relocateRoot,batchLibrary,listSeries,loadSeriesDetail,addToPlaylist,addManyToPlaylist,createPlaylist,createPlaylistWithItems,renamePlaylist,removePlaylist,removePlaylistItem,removePlaylistItems,reorderPlaylist,setPermission,getFileActions,addRoot,startScan,pauseScan,resumeScan,cancelScan,clearScanErrors,retryScanErrors,queryMedia,listFolders};
 }

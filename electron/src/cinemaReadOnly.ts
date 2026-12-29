@@ -8,7 +8,7 @@ import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 import {LanCompanionServer} from './lanCompanion';
 
-type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -402,14 +402,19 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   playback:playback?(action,input)=>playback(action as Parameters<PlaybackBridge>[0],input):undefined,
   onBossHide:triggerBossHide,
   onTvRemote:(action)=>{if(!window.isDestroyed())window.webContents.send('avhub:tv-remote',action);},
+  onDesktopAction:(action)=>{if(!window.isDestroyed())window.webContents.send('avhub:companion-action',action);},
   onPlayRemoteStream:async(streamId)=>{await launchRemoteStreamById(streamId);},
  });
- ipcMain.handle('cinema:companion',async(event,action:unknown)=>{
+ ipcMain.handle('cinema:companion',async(event,action:unknown,payload?:unknown)=>{
   trusted(event);
   if(action==='status')return companion.status();
   if(action==='start')return companion.start();
   if(action==='stop')return companion.stop();
   if(action==='rotate-pin')return companion.rotatePin();
+  if(action==='sync-state'&&payload&&typeof payload==='object'&&!Array.isArray(payload)){
+   companion.updateDesktopState(payload as Parameters<LanCompanionServer['updateDesktopState']>[0]);
+   return {ok:true};
+  }
   throw new Error('局域网伴侣操作无效');
  });
  ipcMain.handle('cinema:play-remote-stream',async(event,input:unknown)=>{

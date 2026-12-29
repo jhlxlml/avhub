@@ -3,7 +3,7 @@ import {Bookmark,ChevronLeft,ChevronRight,Film,Gamepad2,Heart,Info,Layers,ListVi
 import {Badge,Button} from './ui';
 import {ActorAvatar} from './ActorAvatar';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
-import {adaptLiveMedia,fetchLiveHoverPreview,fetchLiveMediaVersions,formatBytes,formatClock,listLiveBookmarks,livePlaylistDetail,loadLiveSeriesDetail,readLive,runLiveAppCommand,type LiveBookmark,type LiveMediaQuery,type LiveMediaVersion} from '../services/LiveCatalog';
+import {adaptLiveMedia,fetchLiveHoverPreview,fetchLiveMediaVersions,formatBytes,formatClock,listLiveBookmarks,livePlaylistDetail,loadLiveSeriesDetail,readLive,runLiveAppCommand,syncLiveCompanionState,type LiveBookmark,type LiveMediaQuery,type LiveMediaVersion} from '../services/LiveCatalog';
 import type {Actor,Media} from '../types/catalog';
 import type {SmartFilterPreset} from '../pages/Library';
 
@@ -350,6 +350,24 @@ export function TvTheaterMode({
  const focused=useLiveArtwork(focusedRaw??(allItems[0] as Media),true);
 
  const hidden=Boolean(!isActors&&focused&&privacy&&focused.mediaType==='jav');
+
+ // Sync current TV Theater focus to LAN Companion for live remote echo
+ useEffect(()=>{
+  const target=isActors?undefined:focusedRaw;
+  syncLiveCompanionState({
+   tv:{
+    open:true,
+    mediaId:target?.nativeData?.mediaId,
+    title:isActors?(focusedActor?.name?`演员：${focusedActor.name}`:undefined):target?.title,
+    res:target?.technical?.resolution||undefined,
+    duration:target?.duration?target.duration*60:undefined,
+    favorite:Boolean(target?.favorite),
+    section:curTab?.title,
+   },
+  });
+ },[isActors,focusedRaw?.nativeData?.mediaId,focusedRaw?.title,focusedRaw?.technical?.resolution,focusedRaw?.duration,focusedRaw?.favorite,focusedActor?.name,curTab?.title]);
+
+ useEffect(()=>()=>{syncLiveCompanionState({tv:{open:false}});},[]);
 
  // Dynamic preview backdrop loader (1.2s dwell -> cycle frames every 2.4s)
  useEffect(()=>{

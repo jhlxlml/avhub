@@ -38,9 +38,10 @@ declare global {
    cancelUpdateDownload?:()=>Promise<unknown>;
    revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
    onUpdateDownload?:(listener:(value:unknown)=>void)=>()=>void;
-   companion?:(action:'status'|'start'|'stop'|'rotate-pin')=>Promise<unknown>;
+   companion?:(action:'status'|'start'|'stop'|'rotate-pin'|'sync-state',payload?:unknown)=>Promise<unknown>;
    playRemoteStream?:(streamId:number,pickSubtitle?:boolean)=>Promise<unknown>;
    onTvRemote?:(listener:(action:string)=>void)=>()=>void;
+   onCompanionAction?:(listener:(action:unknown)=>void)=>()=>void;
   };
  }
 }
@@ -990,15 +991,27 @@ export async function runLiveMediaAction(mediaId:number,action:'reveal'|'open'){
  return object(await bridge.mediaAction(mediaId,action));
 }
 export type LiveCompanionStatus={running:boolean;port:number|null;pin:string;urls:string[]};
+export type LiveCompanionDesktopState={
+ queue?:{id:number;title:string;duration:number}[];
+ queueIndex?:number;
+ sleep?:{mode:'off'|'eof'|'minutes';endAt:number};
+ tv?:{open:boolean;mediaId?:number;title?:string;res?:string;duration?:number;favorite?:boolean;section?:string};
+};
 export async function runLiveCompanion(action:'status'|'start'|'stop'|'rotate-pin'):Promise<LiveCompanionStatus>{
  if(!window.cinemaReadOnly?.companion)return {running:false,port:null,pin:'',urls:[]};
  const o=object(await window.cinemaReadOnly.companion(action));
- return {
+ const status:LiveCompanionStatus={
   running:o.running===true,
   port:typeof o.port==='number'?o.port:null,
   pin:text(o.pin),
   urls:Array.isArray(o.urls)?o.urls.filter((u):u is string=>typeof u==='string'):[],
  };
+ if(action!=='status')window.dispatchEvent(new CustomEvent('avhub:companion-changed',{detail:status}));
+ return status;
+}
+export function syncLiveCompanionState(patch:LiveCompanionDesktopState){
+ if(!window.cinemaReadOnly?.companion)return;
+ void window.cinemaReadOnly.companion('sync-state',patch).catch(()=>{});
 }
 export async function runLiveAppCommand(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'|'toggle-fullscreen'|'exit-fullscreen'){
  const bridge=window.cinemaReadOnly;

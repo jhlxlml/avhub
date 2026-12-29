@@ -42,9 +42,10 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  cancelUpdateDownload:():Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'cancel'}),
  revealDownloadedUpdate:(filePath:string):Promise<unknown>=>ipcRenderer.invoke('cinema:download-update',{action:'reveal',path:filePath}),
  onUpdateDownload:(listener:(value:unknown)=>void)=>subscribe('avhub:update-download',listener),
- companion:(action:'status'|'start'|'stop'|'rotate-pin'):Promise<unknown>=>ipcRenderer.invoke('cinema:companion',action),
+ companion:(action:'status'|'start'|'stop'|'rotate-pin'|'sync-state',payload?:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:companion',action,payload),
  playRemoteStream:(streamId:number,pickSubtitle=false):Promise<unknown>=>ipcRenderer.invoke('cinema:play-remote-stream',{streamId,pickSubtitle}),
  onTvRemote:(listener:(action:string)=>void)=>subscribe('avhub:tv-remote',value=>{if(typeof value==='string')listener(value);}),
+ onCompanionAction:(listener:(action:unknown)=>void)=>subscribe('avhub:companion-action',listener),
 });
 contextBridge.exposeInMainWorld('cinemaScraper',Object.freeze({
  command:(input:unknown):Promise<unknown>=>ipcRenderer.invoke('cinema:scraper',input),

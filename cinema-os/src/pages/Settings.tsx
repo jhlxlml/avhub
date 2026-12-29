@@ -1,5 +1,5 @@
 import {useEffect,useState,type Dispatch,type SetStateAction} from 'react';
-import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,FolderOpen,RefreshCw,Download,Upload,ExternalLink,Search,X,ChevronRight} from 'lucide-react';
+import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,Copy,FolderOpen,RefreshCw,Download,Upload,ExternalLink,Search,X,ChevronRight} from 'lucide-react';
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import {usePreference} from '../hooks/usePreference';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
@@ -106,6 +106,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [companion,setCompanion]=useState<LiveCompanionStatus>({running:false,port:null,pin:'',urls:[]});
  const [companionBusy,setCompanionBusy]=useState(false);
  const [companionUrlIdx,setCompanionUrlIdx]=useState(0);
+ const [companionCopied,setCompanionCopied]=useState(false);
  const [davUrl,setDavUrl]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-url')||'';}catch{return '';}});
  const [davUser,setDavUser]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-user')||'';}catch{return '';}});
  const [davPass,setDavPass]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-pass')||'';}catch{return '';}});
@@ -352,8 +353,12 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
            </select>}
            <Button onClick={()=>{
             const target=(companion.urls[companionUrlIdx]||companion.urls[0])||`http://127.0.0.1:${companion.port ?? ''}/?pin=${companion.pin}`;
-            void navigator.clipboard?.writeText(target).then(()=>notify('已复制手机直连地址（含配对码，打开即自动登录）。')).catch(()=>notify('无法写入剪贴板'));
-           }}>复制直连地址</Button>
+            void navigator.clipboard?.writeText(target).then(()=>{
+             setCompanionCopied(true);
+             window.setTimeout(()=>setCompanionCopied(false),1800);
+             notify('已复制手机直连地址（含配对码，打开即自动登录）。');
+            }).catch(()=>notify('无法写入剪贴板'));
+           }}>{companionCopied?<Check size={14}/>:<Copy size={14}/>}{companionCopied?'已复制地址':'复制直连地址'}</Button>
           </div>
          </div>
         </div>
