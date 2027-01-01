@@ -54,7 +54,7 @@ function resolutionTag(resolution:string){
  if(shortEdge>0)return 'SD';
  return '';
 }
-export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:(shiftKey?:boolean)=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
+export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlayAt,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlayAt?:(seconds:number)=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:(shiftKey?:boolean)=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
  const media=useLiveArtwork(rawMedia);
  const hidden=privacy&&media.mediaType==='jav';
  const live=media.dataOrigin==='live';
@@ -65,13 +65,13 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
  const liveBadge=live?'':(media.dataOrigin==='snapshot'?'只读快照':media.mediaType==='jav'?'JAV · 合成':media.technical.resolution.startsWith('3840')?'4K · 合成':'PREVIEW');
  const remainSec=live&&media.progress>0&&!media.watched&&media.nativeData?.durationSeconds?Math.max(0,media.nativeData.durationSeconds-(media.nativeData.progressSeconds||0)):0;
  const remainLabel=remainSec>=60?`剩 ${Math.ceil(remainSec/60)} 分钟`:remainSec>0?`剩 ${Math.ceil(remainSec)} 秒`:'';
- const [previewFrames,setPreviewFrames]=useState<string[]>([]),[previewIdx,setPreviewIdx]=useState(0);
+ const [previewFrames,setPreviewFrames]=useState<string[]>([]),[previewIdx,setPreviewIdx]=useState(0),[scrubbing,setScrubbing]=useState(false);
  const hoverTimerRef=useRef<number|null>(null),cycleTimerRef=useRef<number|null>(null),hoverAbortRef=useRef<AbortController|null>(null);
  const stopPreview=()=>{
   if(hoverTimerRef.current!==null){window.clearTimeout(hoverTimerRef.current);hoverTimerRef.current=null;}
   if(cycleTimerRef.current!==null){window.clearInterval(cycleTimerRef.current);cycleTimerRef.current=null;}
   if(hoverAbortRef.current){hoverAbortRef.current.abort();hoverAbortRef.current=null;}
-  setPreviewFrames([]);setPreviewIdx(0);
+  setPreviewFrames([]);setPreviewIdx(0);setScrubbing(false);
  };
  useEffect(()=>stopPreview,[media.id,hidden,selectMode]);
  const startPreview=()=>{
@@ -95,13 +95,26 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
    }).catch(()=>{}).finally(()=>{
     if(hoverAbortRef.current===controller)hoverAbortRef.current=null;
    });
-  },420);
+  },360);
+ };
+ const scrubPreview=(e:React.MouseEvent<HTMLDivElement>)=>{
+  if(previewFrames.length<=1||hidden||selectMode)return;
+  const rect=e.currentTarget.getBoundingClientRect();
+  if(rect.width<=0)return;
+  const pct=Math.max(0,Math.min(0.999,(e.clientX-rect.left)/rect.width));
+  const nextIdx=Math.floor(pct*previewFrames.length);
+  if(cycleTimerRef.current!==null){window.clearInterval(cycleTimerRef.current);cycleTimerRef.current=null;}
+  if(!scrubbing)setScrubbing(true);
+  if(nextIdx!==previewIdx)setPreviewIdx(nextIdx);
  };
  const activePreviewSrc=previewFrames.length>0?previewFrames[previewIdx%previewFrames.length]:'';
- return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onMouseDown={e=>{if(e.button===1&&!selectMode&&(!readOnly||live))e.preventDefault();}} onAuxClick={e=>{if(e.button===1&&!selectMode&&(!readOnly||live)){e.preventDefault();onPlay();}}} onContextMenu={e=>{
+ const previewSec=previewFrames.length>1&&media.nativeData?.durationSeconds?Math.round(((previewIdx+0.5)/previewFrames.length)*media.nativeData.durationSeconds):0;
+ const previewClock=previewSec>0?formatDurationClock(previewSec):'';
+ return <article className={`media-card ${landscape?'landscape':''} ${selected?'selected':''} ${selectMode?'select-mode':''}`} data-media-id={media.id} onMouseDown={e=>{if(e.button===1&&!selectMode&&(!readOnly||live))e.preventDefault();}} onAuxClick={e=>{if(e.button===1&&!selectMode&&(!readOnly||live)){e.preventDefault();if(previewSec>0&&onPlayAt)onPlayAt(previewSec);else onPlay();}}} onContextMenu={e=>{
   if(selectMode)return;
   const base=[
    ...(!readOnly||live?[{label:live||readOnly?'播放':'模拟播放',icon:Play,onSelect:onPlay}]:[]),
+   ...(live&&media.progress>0&&onPlayAt?[{label:'从头播放',icon:Play,onSelect:()=>onPlayAt(0)}]:[]),
    {label:'查看详情',icon:ArrowUpRight,onSelect:onOpen},
    ...(!readOnly||live?[
     {label:media.favorite?'取消收藏':'收藏',icon:Heart,onSelect:onFavorite},
@@ -112,16 +125,16 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
   const extra=(moreItems??[]).filter(i=>!baseLabels.has(i.label)).map((item,idx)=>({...item,dividerBefore:idx===0}));
   openContextMenu(e,[...base,...extra]);
  }}>
-  <div className="poster" onMouseEnter={startPreview} onMouseLeave={stopPreview}><button className="poster-link" onClick={e=>{if(selectMode&&onSelect)onSelect(e.shiftKey);else onOpen();}} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
+  <div className="poster" onMouseEnter={startPreview} onMouseMove={scrubPreview} onMouseLeave={stopPreview}><button className="poster-link" onClick={e=>{if(selectMode&&onSelect)onSelect(e.shiftKey);else if(e.shiftKey&&previewSec>0&&onPlayAt)onPlayAt(previewSec);else onOpen();}} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
    {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
    {activePreviewSrc&&!hidden&&<img className="poster-preview-frame" src={activePreviewSrc} alt="" aria-hidden="true" decoding="async"/>}
-   {previewFrames.length>1&&!hidden&&<div className="poster-preview-bars" aria-hidden="true">{previewFrames.map((_,i)=><span key={i} className={i===previewIdx?'is-active':''}/>)}</div>}
+   {previewFrames.length>1&&!hidden&&<div className={`poster-preview-bars ${scrubbing?'is-scrubbing':''}`} aria-hidden="true">{previewFrames.map((_,i)=><span key={i} className={i===previewIdx?'is-active':''}/>)}</div>}
    {liveBadge&&<div className="poster-type">{liveBadge}</div>}
    {live&&media.watched&&<span className="poster-watched" title="已看完"><Check size={11} strokeWidth={2.6}/>已看</span>}
    {!live&&<span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span>}
    {remainLabel&&<span className="poster-remaining">{remainLabel}</span>}
    {durationClock&&<span className="poster-duration">{durationClock}</span>}
-  </button>{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onClick={e=>{if(e.shiftKey){e.preventDefault();onSelect(true);}}} onChange={()=>onSelect(false)}/>}
+  </button>{activePreviewSrc&&previewClock&&!hidden&&(onPlayAt?<button type="button" className="poster-scrub-clock" title={`从 ${previewClock} 空降播放`} onClick={e=>{e.stopPropagation();onPlayAt(previewSec);}}><Play size={10} fill="currentColor"/><span>{previewClock}</span></button>:<span className="poster-scrub-clock" aria-hidden="true">{previewClock}</span>)}{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onClick={e=>{if(e.shiftKey){e.preventDefault();onSelect(true);}}} onChange={()=>onSelect(false)}/>}
   {(!readOnly||live)&&!selectMode&&<div className="card-tools"><Button aria-label={live||readOnly?'播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
   {media.progress>0&&<div className="watch-line"><i style={{width:`${media.progress}%`}}/></div>}</div>
   {live?<div className="card-footer-live">

@@ -150,7 +150,7 @@ export class NativePlayer {
     return this.handleTrustedAction(BrowserWindow.fromWebContents(event.sender),action,input);
   }
   /** Main-process-only entrypoint for secondary trusted windows (e.g. Cinema OS). */
-  invokeTrusted(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',input?:unknown){
+  invokeTrusted(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown){
     return this.handleTrustedAction(this.deps.main(),action,input);
   }
   private async handleTrustedAction(sender:BrowserWindow|null,action:unknown,input:unknown){

@@ -1,7 +1,7 @@
 import {useEffect,useState,type ReactNode} from 'react';
-import {Check,Download,ExternalLink,FolderOpen,Package,ShieldCheck,X} from 'lucide-react';
+import {Check,Download,ExternalLink,FolderOpen,Package,Play,ShieldCheck,X} from 'lucide-react';
 import {Badge,Button,Modal,Notice} from './ui';
-import {cancelLiveUpdateDownload,downloadLiveUpdate,revealLiveUpdateDownload,subscribeLiveUpdateDownload,type LiveUpdateDownloadProgress} from '../services/LiveCatalog';
+import {cancelLiveUpdateDownload,downloadLiveUpdate,launchLiveUpdateInstaller,revealLiveUpdateDownload,subscribeLiveUpdateDownload,type LiveUpdateDownloadProgress} from '../services/LiveCatalog';
 
 export type UpdateDownloadItem={format:string;filename:string;bytes:number;sha256?:string};
 export type UpdateModalInfo={status:string;version:string;tag:string;publishedAt:string;notes:string;downloads:UpdateDownloadItem[]};
@@ -110,7 +110,10 @@ export function UpdateModal({info,onClose,onOpenGitHub}:{info:UpdateModalInfo;on
         </div>
        </div>
        <div className="update-download-actions">
-        {isDownloading?<Button onClick={()=>void cancelLiveUpdateDownload().catch(()=>{})}><X size={14}/>取消</Button>:isDone&&st.path?<Button className="primary" onClick={()=>void revealLiveUpdateDownload(st.path!).catch(err=>setError(err instanceof Error?err.message:'无法打开文件夹'))}><FolderOpen size={14}/>打开所在文件夹</Button>:<Button className={isRecommended?'primary':undefined} disabled={Boolean(activeFile)} onClick={()=>void startDownload(d)}><Download size={14}/>直接下载</Button>}
+        {isDownloading?<Button onClick={()=>void cancelLiveUpdateDownload().catch(()=>{})}><X size={14}/>取消</Button>:isDone&&st.path?<>
+         {d.format==='installer'&&<Button className="primary" onClick={()=>void launchLiveUpdateInstaller(st.path!).catch(err=>setError(err instanceof Error?err.message:'无法启动安装程序'))}><Play size={14} fill="currentColor"/>退出并安装</Button>}
+         <Button className={d.format==='installer'?undefined:'primary'} onClick={()=>void revealLiveUpdateDownload(st.path!).catch(err=>setError(err instanceof Error?err.message:'无法打开文件夹'))}><FolderOpen size={14}/>打开文件夹</Button>
+        </>:<Button className={isRecommended?'primary':undefined} disabled={Boolean(activeFile)} onClick={()=>void startDownload(d)}><Download size={14}/>直接下载</Button>}
        </div>
       </div>
       {isDownloading&&<div className="update-download-progress">

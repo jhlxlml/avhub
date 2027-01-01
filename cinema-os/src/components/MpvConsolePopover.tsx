@@ -3,11 +3,12 @@ import {Bookmark,Camera,Gauge,Repeat,RotateCcw,RotateCw,Scissors,SlidersHorizont
 import {Button} from './ui';
 import {addLiveBookmark,exportLiveClip,formatBytes,formatClock} from '../services/LiveCatalog';
 
-type ConsoleControl=(action:'seek-relative'|'screenshot'|'ab-loop'|'speed-up'|'pip-size'|'pip-corner'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',value?:number)=>Promise<void>;
+type ConsoleControl=(action:'seek-relative'|'screenshot'|'ab-loop'|'speed-up'|'pip-size'|'pip-corner'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',value?:number)=>Promise<void>;
 
 export function MpvConsolePopover({
  mediaId,
  mediaTitle,
+ seriesId,
  timePos,
  sleepLabel,
  onCycleSleep,
@@ -17,6 +18,7 @@ export function MpvConsolePopover({
 }:{
  mediaId:number;
  mediaTitle?:string;
+ seriesId?:number|null;
  timePos:number;
  sleepLabel?:string;
  onCycleSleep?:()=>void;
@@ -30,6 +32,13 @@ export function MpvConsolePopover({
  const [gamma,setGamma]=useState(0);
  const [subDelay,setSubDelay]=useState(0);
  const [audioDelay,setAudioDelay]=useState(0);
+ const [audioPreset,setAudioPreset]=useState<0|1|2>(()=>{
+  try{const v=Number(localStorage.getItem('cinema-os-v2:mpv-audio-preset')||'0');return v===1||v===2?v:0;}catch{return 0;}
+ });
+ const [introSkipSec,setIntroSkipSec]=useState<number>(()=>{
+  if(!seriesId)return 0;
+  try{const raw=localStorage.getItem('cinema-os-v2:series-intro-skip');const map=raw?JSON.parse(raw) as Record<string,unknown>:null;return map&&typeof map[`series:${seriesId}`]==='number'?Number(map[`series:${seriesId}`]):0;}catch{return 0;}
+ });
  const [bmLabel,setBmLabel]=useState('');
  const [bmTag,setBmTag]=useState('');
  const [bmBusy,setBmBusy]=useState(false);
@@ -48,9 +57,24 @@ export function MpvConsolePopover({
   void onControl(prop,next).catch(()=>{});
  };
 
+ const saveIntroSkip=(sec:number)=>{
+  if(!seriesId)return;
+  const clean=Math.max(0,Math.floor(sec));
+  try{
+   const raw=localStorage.getItem('cinema-os-v2:series-intro-skip');
+   const map=raw?JSON.parse(raw) as Record<string,number>:{};
+   if(clean>0)map[`series:${seriesId}`]=clean;
+   else delete map[`series:${seriesId}`];
+   localStorage.setItem('cinema-os-v2:series-intro-skip',JSON.stringify(map));
+  }catch{}
+  setIntroSkipSec(clean);
+  onNotify(clean>0?`已设本剧片头跳过：${formatClock(clean)}（后续剧集起播自动跳过）`:'已清除本剧片头跳过设置。');
+ };
+
  const resetAll=()=>{
-  setBrightness(0);setContrast(0);setSaturation(0);setGamma(0);setSubDelay(0);setAudioDelay(0);
-  void onControl('reset-video').then(()=>onNotify('已恢复 MPV 原画默认参数。')).catch(()=>{});
+  setBrightness(0);setContrast(0);setSaturation(0);setGamma(0);setSubDelay(0);setAudioDelay(0);setAudioPreset(0);
+  try{localStorage.setItem('cinema-os-v2:mpv-audio-preset','0');}catch{}
+  void onControl('reset-video').then(()=>onNotify('已恢复 MPV 原画与原声默认参数。')).catch(()=>{});
  };
 
  const resolvedRange=():{start:number;end:number}|null=>{
@@ -146,6 +170,19 @@ export function MpvConsolePopover({
      <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>stepDelay('audio-delay',audioDelay,0.2,10,setAudioDelay)}>+0.2s</Button>
     </div>
    </div>
+   <div className="mpv-console-delay-row">
+    <span>深夜听感音效</span>
+    <div className="actions" style={{gap:4}}>
+     {([['原声直通',0],['深夜防炸耳',1],['人声清晰',2]] as const).map(([lbl,val])=><Button key={lbl} className={audioPreset===val?'primary':undefined} style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>{setAudioPreset(val);try{localStorage.setItem('cinema-os-v2:mpv-audio-preset',String(val));}catch{}void onControl('audio-preset',val).then(()=>onNotify(`已切换音效：${lbl}（已记住偏好）`)).catch(()=>{});}}>{lbl}</Button>)}
+    </div>
+   </div>
+   {Boolean(seriesId)&&<div className="mpv-console-delay-row">
+    <span>本剧跳过片头{introSkipSec>0?` (${formatClock(introSkipSec)})`:''}</span>
+    <div className="actions" style={{gap:4}}>
+     <Button style={{minHeight:24,padding:'2px 8px',fontSize:11}} disabled={Math.floor(timePos)<5} title="把当前播放时刻记为本剧片头长度" onClick={()=>saveIntroSkip(Math.floor(timePos))}>设当前为片头 ({formatClock(timePos)})</Button>
+     {introSkipSec>0&&<Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>saveIntroSkip(0)}>清除</Button>}
+    </div>
+   </div>}
    <div className="mpv-console-delay-row">
     <span>小窗尺寸 / 停靠角</span>
     <div className="actions" style={{gap:4}}>

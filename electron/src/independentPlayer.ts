@@ -757,6 +757,15 @@ export class IndependentPlayer{
       await this.toast(s,`${action==='sub-delay'?'字幕延迟':'音频延迟'} ${v>0?`+${v}`:v}s`,1.4);
       return {ok:true,value:v};
     }
+    if(action==='audio-preset'){
+      if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value))throw new Error('音效预设参数无效');
+      const mode=Math.max(0,Math.min(2,Math.round(request.value)));
+      const filters=['','lavfi=[dynaudnorm=f=150:g=15:p=0.9:m=6]','lavfi=[equalizer=f=1000:t=o:w=1.5:g=3,equalizer=f=3000:t=o:w=1.5:g=4,dynaudnorm=f=200:g=15]'];
+      const labels=['原声直通','深夜防炸耳（动态均衡）','人声清晰增强'];
+      await s.client.command(['set_property','af',filters[mode]]);
+      await this.toast(s,`音效预设：${labels[mode]}`,1.6);
+      return {ok:true,value:mode};
+    }
     if(action==='reset-video'){
       if(s.stopped)throw new Error('播放窗口已关闭');
       await Promise.all([
@@ -766,8 +775,9 @@ export class IndependentPlayer{
         s.client.command(['set_property','gamma',0]).catch(()=>{}),
         s.client.command(['set_property','sub-delay',0]).catch(()=>{}),
         s.client.command(['set_property','audio-delay',0]).catch(()=>{}),
+        s.client.command(['set_property','af','']).catch(()=>{}),
       ]);
-      await this.toast(s,'已恢复原画默认参数',1.6);
+      await this.toast(s,'已恢复原画与原声默认参数',1.6);
       return {ok:true};
     }
     if(action==='cycle-sub'){await this.cycleTrack(s,'sub');return {ok:true};}

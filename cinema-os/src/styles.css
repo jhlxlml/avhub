@@ -55,3 +55,12 @@
 .notes-heatmap-day-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
 .notes-heatmap-day-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .notes-heatmap-day-title small{color:var(--muted)}
+
+.poster-preview-bars.is-scrubbing{height:4px;gap:2px}
+.poster-scrub-clock{position:absolute;left:8px;bottom:14px;z-index:5;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:0;border-radius:6px;background:rgba(9,11,16,.84);backdrop-filter:blur(6px);color:#fff;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .15s ease,transform .15s ease}
+.poster-scrub-clock:hover{background:var(--accent);color:var(--accent-ink);transform:scale(1.04)}
+
+.detail-track-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.detail-track-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--surface) 76%,transparent);backdrop-filter:blur(8px);font-size:12px;color:var(--muted)}
+.detail-track-pill span{font-weight:600;flex-shrink:0}
+.detail-track-pill select{background:transparent;color:var(--text);border:0;font-size:12px;max-width:200px;outline:none;cursor:pointer;padding:2px 0}

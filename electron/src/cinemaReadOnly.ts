@@ -8,7 +8,7 @@ import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 import {LanCompanionServer} from './lanCompanion';
 
-type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -848,7 +848,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    if(typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw new Error('原生播放会话无效');
    return playback(input.action as Parameters<PlaybackBridge>[0],{session});
   }
-  if(['seek','seek-relative','pip-size','pip-corner','brightness','contrast','saturation','gamma','sub-delay','audio-delay'].includes(input.action)){
+  if(['seek','seek-relative','pip-size','pip-corner','brightness','contrast','saturation','gamma','sub-delay','audio-delay','audio-preset'].includes(input.action)){
    const body=input as {session?:unknown;value?:unknown};
    if(typeof body.session!=='string'||!/^[a-f0-9]{32}$/.test(body.session)||typeof body.value!=='number'||!Number.isFinite(body.value))throw new Error('原生播放控制参数无效');
    return playback(input.action as Parameters<PlaybackBridge>[0],{session:body.session,value:body.value});
@@ -877,6 +877,25 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   if(req.action==='reveal'){
    if(typeof req.path!=='string'||!downloadedUpdatePaths.has(req.path))throw new Error('仅支持打开本次下载的更新包');
    shell.showItemInFolder(req.path);
+   return {ok:true};
+  }
+  if(req.action==='launch-installer'){
+   if(typeof req.path!=='string'||!downloadedUpdatePaths.has(req.path))throw new Error('仅支持运行本次下载并校验通过的安装程序');
+   const base=path.basename(req.path);
+   if(!/^AVHub-Setup-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-x64\.exe$/i.test(base))throw new Error('仅支持启动 AVHub 标准安装程序');
+   const confirm=await dialog.showMessageBox(window,{
+    type:'question',
+    buttons:['退出并运行安装程序','取消'],
+    defaultId:0,
+    cancelId:1,
+    title:'准备安装新版本',
+    message:`即将关闭 AVHub 并启动 ${base}`,
+    detail:'升级安装仅更新程序文件，你的片库数据库、书签、笔记与设置将完整保留。',
+   });
+   if(confirm.response!==0)return {cancelled:true};
+   const openErr=await shell.openPath(req.path);
+   if(openErr)throw new Error(`无法启动安装程序：${openErr}`);
+   setTimeout(()=>{app.quit();},350);
    return {ok:true};
   }
   if(req.action!=='start')throw new Error('不支持的更新下载操作');

@@ -28,7 +28,7 @@ declare global {
    play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean,notice?:string,upNext?:string)=>Promise<unknown>;
    showPlayback?:(session:string)=>Promise<unknown>;
    closePlayback?:(session:string)=>Promise<unknown>;
-   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number)=>Promise<unknown>;
+   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',session:string,value?:number)=>Promise<unknown>;
    onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
@@ -37,6 +37,7 @@ declare global {
    downloadUpdate?:(tag:string,filename:string,sha256?:string)=>Promise<unknown>;
    cancelUpdateDownload?:()=>Promise<unknown>;
    revealDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
+   launchDownloadedUpdate?:(filePath:string)=>Promise<unknown>;
    onUpdateDownload?:(listener:(value:unknown)=>void)=>()=>void;
    companion?:(action:'status'|'start'|'stop'|'rotate-pin'|'sync-state',payload?:unknown)=>Promise<unknown>;
    playRemoteStream?:(streamId:number,pickSubtitle?:boolean)=>Promise<unknown>;
@@ -154,6 +155,11 @@ export async function revealLiveUpdateDownload(filePath:string){
  if(!bridge?.revealDownloadedUpdate)throw new Error('文件夹桥接尚未就绪');
  await bridge.revealDownloadedUpdate(filePath);
 }
+export async function launchLiveUpdateInstaller(filePath:string){
+ const bridge=window.cinemaReadOnly;
+ if(!bridge?.launchDownloadedUpdate)throw new Error('安装程序启动桥接尚未就绪');
+ return object(await bridge.launchDownloadedUpdate(filePath));
+}
 export function subscribeLiveUpdateDownload(listener:(progress:LiveUpdateDownloadProgress)=>void){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.onUpdateDownload)return ()=>{};
@@ -181,7 +187,7 @@ export async function closeLivePlayback(session:string){
  if(!bridge?.closePlayback)return;
  await bridge.closePlayback(session);
 }
-export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',session:string,value?:number){
+export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',session:string,value?:number){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.controlPlayback)return;
  await bridge.controlPlayback(action,session,value);

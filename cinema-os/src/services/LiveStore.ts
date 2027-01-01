@@ -98,6 +98,15 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
     :(qIdx>=0&&qIdx+1<queue.length?queue[qIdx+1].title:undefined);
    const res=await playLive(native.mediaId,start,false,canReuse,startNotice,nextTitle);
    setPlayback(active=>active?.mediaId===native.mediaId?{...active,session:res.session||active.session,phase:'ready'}:active);
+   const activeSession=res.session||current?.session;
+   if(activeSession){
+    try{
+     const savedAudioPreset=Number(localStorage.getItem('cinema-os-v2:mpv-audio-preset')||'0');
+     if(savedAudioPreset===1||savedAudioPreset===2){
+      void controlLivePlayback('audio-preset',activeSession,savedAudioPreset).catch(()=>{});
+     }
+    }catch{}
+   }
   }catch(err){
    setPlayback({mediaId:native.mediaId,title:media.title,phase:'error',error:err instanceof Error?err.message:'原生播放启动失败'});
   }finally{switchingRef.current=false;playBusy.current=false;}
@@ -714,7 +723,7 @@ export function useLiveStore(enabled:boolean,autoNext=false,resume=true){
  },[reload]);
  const checkUpdates=useCallback(()=>checkLiveUpdates(),[]);
 
- const controlPlay=useCallback(async(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',value?:number)=>{
+ const controlPlay=useCallback(async(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',value?:number)=>{
   const session=playbackRef.current?.session;
   if(!session)return;
   await controlLivePlayback(action,session,value);
