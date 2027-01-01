@@ -6,6 +6,7 @@ import {openContextMenu} from '../components/ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import {downloadPlaylistPoster} from '../lib/playlistPoster';
 import {formatBytes,formatClock as formatDurationClock} from '../services/LiveCatalog';
+import {matchesTextOrPinyin} from '../services/pinyin';
 import type {Media} from '../types/catalog';
 import type {MediaActions,SmartFilterPreset} from './Library';
 
@@ -38,7 +39,7 @@ function LivePlaylistCover({items,privacy,count}:{items:readonly Media[];privacy
  const ambientSrc=first&&!(privacy&&first.mediaType==='jav')?(resolvedFirst?.landscape||resolvedFirst?.poster||resolvedFirst?.backdrop||''):'';
  return <>{ambientSrc&&<img className="pl-summary-ambient" src={ambientSrc} alt="" aria-hidden="true" decoding="async"/>}<div className={`pl-hero-cover ${collage.length?'is-collage':''}`}>{collage.length?<div className="pl-cover-collage">{collage.map(m=><LivePlaylistCoverImg key={m.id} media={m} privateImage={privacy&&m.mediaType==='jav'}/>)}</div>:first?<LivePlaylistCoverImg media={first} privateImage={privacy&&first.mediaType==='jav'}/>:<div className="pl-cover-placeholder"><Film size={36}/></div>}<span className="pl-cover-scrim" aria-hidden="true"/><span className="pl-cover-badge"><ListVideo size={13}/>{count}</span></div></>;
 }
-function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,draggable,dragging,dragOver,onDragStart,onDragOver,onDrop,onDragEnd,onToggle,onPlay,onOpen,onMoveUp,onMoveDown,onRemove}:{media:Media;index:number;total:number;selecting:boolean;checked:boolean;privateImage:boolean;draggable?:boolean;dragging?:boolean;dragOver?:boolean;onDragStart?:()=>void;onDragOver?:(e:React.DragEvent)=>void;onDrop?:()=>void;onDragEnd?:()=>void;onToggle:()=>void;onPlay:()=>void;onOpen:()=>void;onMoveUp:()=>void;onMoveDown:()=>void;onRemove:()=>void}){
+function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,draggable,dragging,dragOver,onDragStart,onDragOver,onDrop,onDragEnd,onToggle,onPlay,onPlayFromStart,onOpen,onMoveUp,onMoveDown,onMoveTop,onMoveBottom,onRemove}:{media:Media;index:number;total:number;selecting:boolean;checked:boolean;privateImage:boolean;draggable?:boolean;dragging?:boolean;dragOver?:boolean;onDragStart?:()=>void;onDragOver?:(e:React.DragEvent)=>void;onDrop?:()=>void;onDragEnd?:()=>void;onToggle:()=>void;onPlay:()=>void;onPlayFromStart?:()=>void;onOpen:()=>void;onMoveUp:()=>void;onMoveDown:()=>void;onMoveTop?:()=>void;onMoveBottom?:()=>void;onRemove:()=>void}){
  const resolved=useLiveArtwork(media);
  const src=resolved.landscape||resolved.poster||resolved.backdrop;
  const dur=formatClock(media.nativeData?.durationSeconds??0);
@@ -53,9 +54,12 @@ function LivePlaylistItemRow({media,index,total,selecting,checked,privateImage,d
   if(selecting)return;
   openContextMenu(e,[
    ...(!offline?[{label:'立即播放',icon:Play,onSelect:onPlay}]:[]),
+   ...(!offline&&media.progress>0&&onPlayFromStart?[{label:'从头播放',icon:Play,onSelect:onPlayFromStart}]:[]),
    {label:'查看详情',icon:ArrowUpRight,onSelect:onOpen},
-   {label:'上移',icon:ChevronUp,disabled:index===0,onSelect:onMoveUp,dividerBefore:true},
+   ...(onMoveTop?[{label:'移至顶部',icon:ArrowUp,disabled:index===0,onSelect:onMoveTop,dividerBefore:true}]:[]),
+   {label:'上移',icon:ChevronUp,disabled:index===0,onSelect:onMoveUp,dividerBefore:!onMoveTop},
    {label:'下移',icon:ChevronDown,disabled:index===total-1,onSelect:onMoveDown},
+   ...(onMoveBottom?[{label:'移至末尾',icon:ArrowDown,disabled:index===total-1,onSelect:onMoveBottom}]:[]),
    {label:'从片单移除',icon:Trash2,danger:true,onSelect:onRemove,dividerBefore:true},
   ]);
  }}>
@@ -97,7 +101,7 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
  const [dialog,setDialog]=useState(''),[name,setName]=useState(''),[createName,setCreateName]=useState(''),[editingName,setEditingName]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[selecting,setSelecting]=useState(false),[query,setQuery]=useState(''),[watchFilter,setWatchFilter]=useState<'all'|'unwatched'|'watched'>('all'),[page,setPage]=useState(1),[selection,setSelection]=useState<string[]>([]),[undo,setUndo]=useState<{list:Playlist;index:number}|null>(null),[dragId,setDragId]=useState<string|null>(null),[dragOverId,setDragOverId]=useState<string|null>(null);
  const selected=lists.find(list=>list.id===selectedId)??lists[0];
  const allSelectedMedia=selected?.ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?[m]:[];})??[];
- const filtered=allSelectedMedia.filter(media=>(watchFilter==='unwatched'?!media.watched:watchFilter==='watched'?media.watched:true)&&(!query||[media.title,media.filename].some(value=>value.toLowerCase().includes(query.toLowerCase()))));
+ const filtered=allSelectedMedia.filter(media=>(watchFilter==='unwatched'?!media.watched:watchFilter==='watched'?media.watched:true)&&(!query||[media.title,media.filename,media.mediaType==='jav'?media.number:'',...media.cast.map(a=>a.name),...media.genres].some(value=>matchesTextOrPinyin(value,query))));
  const pages=Math.max(1,Math.ceil(filtered.length/48)),current=Math.min(page,pages),visible=filtered.slice((current-1)*48,current*48);
  const toMediaIds=(ids:string[])=>ids.flatMap(id=>{const m=items.find(item=>item.id===id);return m?.nativeData?.mediaId?[m.nativeData.mediaId]:[];});
  const update=(ids:string[])=>{if(!selected)return;if(liveOps){const removed=selected.ids.filter(id=>!ids.includes(id));const task=removed.length?liveOps.removeItems(Number(selected.id),toMediaIds(removed)):liveOps.reorder(Number(selected.id),toMediaIds(ids));void task.then(()=>setSelection([])).catch(err=>liveOps.onError?.(err instanceof Error?err.message:'片单更新失败'));return;}setUndo({list:structuredClone(selected),index:lists.indexOf(selected)});setLists(lists.map(list=>list.id===selected.id?{...list,ids}:list));setSelection([]);};
@@ -179,13 +183,14 @@ export function Playlists({lists,setLists,selectedId,onSelect,items,actions,priv
       <span>已选 {selection.length} 项</span>
       <Button onClick={()=>setSelection(visible.map(m=>m.id))}>选中本页</Button>
       <Button disabled={!selection.length} onClick={()=>setSelection([])}>清空选择</Button>
+      {liveOps.playQueue&&<Button className="primary" disabled={!selection.length} onClick={()=>{const picked=playable.filter(m=>selection.includes(m.id));if(picked.length)liveOps.playQueue?.(picked);}}><Play size={14} fill="currentColor"/>连播所选（{selection.length}）</Button>}
       <Button className="danger" disabled={!selection.length} onClick={()=>update(selected.ids.filter(id=>!selection.includes(id)))}><X size={14}/>移除所选（{selection.length}）</Button>
      </div>}
      {filtered.length===0?<Empty title={query?'片单中没有匹配的作品':'片单等待你的第一部作品'}>从任意视频卡片或详情页点击“加入片单”。</Empty>:<ol className="pl-video-list">
       {visible.map(media=>{
        const idx=selected.ids.indexOf(media.id);
        const canDrag=!selecting&&!query&&selected.ids.length>1;
-       return <LivePlaylistItemRow key={media.id} media={media} index={idx} total={selected.ids.length} selecting={selecting} checked={selection.includes(media.id)} privateImage={privacy&&media.mediaType==='jav'} draggable={canDrag} dragging={dragId===media.id} dragOver={dragOverId===media.id&&dragId!==media.id} onDragStart={()=>setDragId(media.id)} onDragOver={e=>{if(!canDrag||!dragId||dragId===media.id)return;e.preventDefault();setDragOverId(media.id);}} onDrop={()=>{if(!canDrag||!dragId||dragId===media.id)return;const from=selected.ids.indexOf(dragId),to=selected.ids.indexOf(media.id);setDragId(null);setDragOverId(null);if(from<0||to<0||from===to)return;const next=[...selected.ids];const [moved]=next.splice(from,1);next.splice(to,0,moved);update(next);}} onDragEnd={()=>{setDragId(null);setDragOverId(null);}} onToggle={()=>setSelection(prev=>prev.includes(media.id)?prev.filter(id=>id!==media.id):[...prev,media.id])} onPlay={()=>{const rest=playable.slice(Math.max(0,playable.findIndex(m=>m.id===media.id)));if(liveOps.playQueue&&rest.length)liveOps.playQueue(rest);else actions.play(media);}} onOpen={()=>actions.open(media)} onMoveUp={()=>update(selected.ids.toSpliced(idx-1,2,selected.ids[idx],selected.ids[idx-1]))} onMoveDown={()=>update(selected.ids.toSpliced(idx,2,selected.ids[idx+1],selected.ids[idx]))} onRemove={()=>update(selected.ids.filter(id=>id!==media.id))}/>;
+       return <LivePlaylistItemRow key={media.id} media={media} index={idx} total={selected.ids.length} selecting={selecting} checked={selection.includes(media.id)} privateImage={privacy&&media.mediaType==='jav'} draggable={canDrag} dragging={dragId===media.id} dragOver={dragOverId===media.id&&dragId!==media.id} onDragStart={()=>setDragId(media.id)} onDragOver={e=>{if(!canDrag||!dragId||dragId===media.id)return;e.preventDefault();setDragOverId(media.id);}} onDrop={()=>{if(!canDrag||!dragId||dragId===media.id)return;const from=selected.ids.indexOf(dragId),to=selected.ids.indexOf(media.id);setDragId(null);setDragOverId(null);if(from<0||to<0||from===to)return;const next=[...selected.ids];const [moved]=next.splice(from,1);next.splice(to,0,moved);update(next);}} onDragEnd={()=>{setDragId(null);setDragOverId(null);}} onToggle={()=>setSelection(prev=>prev.includes(media.id)?prev.filter(id=>id!==media.id):[...prev,media.id])} onPlay={()=>{const rest=playable.slice(Math.max(0,playable.findIndex(m=>m.id===media.id)));if(liveOps.playQueue&&rest.length)liveOps.playQueue(rest);else actions.play(media);}} onPlayFromStart={actions.playAt?()=>actions.playAt!(media,0):undefined} onOpen={()=>actions.open(media)} onMoveUp={()=>update(selected.ids.toSpliced(idx-1,2,selected.ids[idx],selected.ids[idx-1]))} onMoveDown={()=>update(selected.ids.toSpliced(idx,2,selected.ids[idx+1],selected.ids[idx]))} onMoveTop={idx>0?()=>update([media.id,...selected.ids.filter(id=>id!==media.id)]):undefined} onMoveBottom={idx<selected.ids.length-1?()=>update([...selected.ids.filter(id=>id!==media.id),media.id]):undefined} onRemove={()=>update(selected.ids.filter(id=>id!==media.id))}/>;
       })}
      </ol>}
      <FloatingPagination page={current} pages={pages} total={filtered.length} pageSize={48} visibleCount={visible.length} label="片单分页" prevLabel="上一页片单" nextLabel="下一页片单" onPageChange={p=>{setPage(p);window.scrollTo(0,0);}}/>

@@ -444,8 +444,8 @@ export function TvTheaterMode({
   showOsd(m.favorite?'已取消收藏':'♥ 已加入收藏');
  };
 
- const stateRef=useRef({safeTab,safeCol,prevTabIdx,tabs,activeCount,isBrowse,isActors,browsePage,browsePages,focused:focusedRaw,focusedActor,drawerOpen,drawerTab,drawerTabs,drawerLen,safeDrawerIdx});
- stateRef.current={safeTab,safeCol,prevTabIdx,tabs,activeCount,isBrowse,isActors,browsePage,browsePages,focused:focusedRaw,focusedActor,drawerOpen,drawerTab,drawerTabs,drawerLen,safeDrawerIdx};
+ const stateRef=useRef({safeTab,safeCol,prevTabIdx,tabs,activeList,activeCount,isBrowse,isActors,browsePage,browsePages,focused:focusedRaw,focusedActor,drawerOpen,drawerTab,drawerTabs,drawerLen,safeDrawerIdx});
+ stateRef.current={safeTab,safeCol,prevTabIdx,tabs,activeList,activeCount,isBrowse,isActors,browsePage,browsePages,focused:focusedRaw,focusedActor,drawerOpen,drawerTab,drawerTabs,drawerLen,safeDrawerIdx};
 
  const openSearch=(initial='')=>{
   if(stateRef.current.safeTab!==0)setPrevTabIdx(stateRef.current.safeTab);
@@ -540,7 +540,23 @@ export function TvTheaterMode({
     e.preventDefault();
     if(st.drawerOpen)activateDrawerItem(st.safeDrawerIdx);
     else if(st.isActors&&st.focusedActor)openSearch(st.focusedActor.name);
-    else if(st.focused)onPlay(st.focused);
+    else if(st.focused){
+     if(e.shiftKey&&onPlayAt){onPlayAt(st.focused,0);showOsd('从 00:00 重新播放');}
+     else onPlay(st.focused);
+    }
+   }
+   else if(/^[1-9]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!st.drawerOpen){
+    const targetTab=Number(e.key)-1;
+    if(targetTab<st.tabs.length){
+     e.preventDefault();
+     setTabIdx(targetTab);setColIdx(0);
+     showOsd(`频道：${st.tabs[targetTab]?.title||''}`);
+    }
+   }
+   else if(e.key.toLowerCase()==='q'&&!st.isActors&&onPlayQueue&&st.activeList.length>0){
+    e.preventDefault();
+    const rest=st.activeList.slice(st.safeCol).filter(m=>m.fileState!=='missing');
+    if(rest.length){onPlayQueue(rest,false);showOsd(`连播当前频道剩余 ${rest.length} 部`);}
    }
    else if(e.key.toLowerCase()==='f'&&st.focused){e.preventDefault();handleFavorite(st.focused);}
    else if(e.key.toLowerCase()==='i'&&st.focused){e.preventDefault();exitTheater();onOpenDetail(st.focused);}
