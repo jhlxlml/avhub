@@ -13,11 +13,21 @@ export function MoreMenu({label='更多操作',items,compact=false}:{label?:stri
  return <><button ref={trigger} type="button" className={`button more-trigger ${compact?'is-compact':''}`} title={label} aria-label={label} aria-controls={id} aria-expanded={open} onClick={event=>{
   event.stopPropagation();
   const menu=popover.current!,rect=event.currentTarget.getBoundingClientRect();
+  const estHeight=Math.min(items.length*40+16,320);
+  const openUp=rect.bottom+estHeight+12>innerHeight&&rect.top-estHeight-8>12;
   menu.style.left=`${Math.max(12,Math.min(rect.right-220,innerWidth-232))}px`;
-  menu.style.top=`${Math.max(12,Math.min(rect.bottom+8,innerHeight-Math.min(items.length*43+16,320)-12))}px`;
+  menu.style.top=`${openUp?Math.max(12,rect.top-estHeight-8):Math.max(12,Math.min(rect.bottom+8,innerHeight-estHeight-12))}px`;
   menu.togglePopover();
   if(menu.matches(':popover-open'))menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
- }}><Ellipsis size={compact?16:18}/>{!compact&&<span>更多</span>}</button><div id={id} ref={popover} popover="auto" role="group" aria-label={label} className="more-popover" onToggle={event=>setOpen(event.currentTarget.matches(':popover-open'))}>{items.map(({label,onSelect,icon:Icon,disabled,danger})=><button key={label} type="button" className={danger?'danger':''} disabled={disabled} onClick={()=>{popover.current!.hidePopover();trigger.current?.focus();onSelect();}}>{Icon&&<Icon size={16}/>}<span>{label}</span></button>)}</div></>;
+ }}><Ellipsis size={compact?16:18}/>{!compact&&<span>更多</span>}</button><div id={id} ref={popover} popover="auto" role="group" aria-label={label} className="more-popover" onToggle={event=>setOpen(event.currentTarget.matches(':popover-open'))} onKeyDown={e=>{
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+  const btns=Array.from(popover.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[]);
+  if(!btns.length)return;
+  e.preventDefault();
+  const cur=btns.indexOf(document.activeElement as HTMLButtonElement);
+  const next=e.key==='ArrowDown'?(cur+1)%btns.length:(cur-1+btns.length)%btns.length;
+  btns[next]?.focus();
+ }}>{items.map(({label,onSelect,icon:Icon,disabled,danger})=><button key={label} type="button" className={danger?'danger':''} disabled={disabled} onClick={()=>{popover.current!.hidePopover();trigger.current?.focus();onSelect();}}>{Icon&&<Icon size={16}/>}<span>{label}</span></button>)}</div></>;
 }
 export function Badge({children,tone=''}:{children:ReactNode;tone?:string}){return <span className={`badge ${tone}`}>{children}</span>;}
 export function SectionTitle({title,children}:{title:string;children?:ReactNode}){return <div className="section-heading"><div><h2>{title}</h2></div><div className="actions">{children}</div></div>;}
@@ -25,11 +35,18 @@ export function Empty({title='没有符合条件的媒体',children,action}:{tit
 export function Notice({children,tone=''}:{children:ReactNode;tone?:string}){return <div className={`notice ${tone}`} role={tone==='error'?'alert':'status'}>{children}</div>;}
 export function Modal({title,children,onClose,wide=false,frameless=false}:{title:string;children:ReactNode;onClose:()=>void;wide?:boolean;frameless?:boolean}){
  const ref=useRef<HTMLDialogElement>(null);
+ const backdropDownRef=useRef(false);
  useEffect(()=>{const previous=document.activeElement;const dialog=ref.current!;dialog.showModal();return()=>{dialog.close();if(previous instanceof HTMLElement)previous.focus();};},[]);
+ const isOutsideDialog=(e:React.MouseEvent<HTMLDialogElement>)=>{
+  if(e.target!==e.currentTarget)return false;
+  if(frameless)return true;
+  const r=e.currentTarget.getBoundingClientRect();
+  return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;
+ };
  if(frameless){
-  return <dialog className="modal modal-lightbox" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>{children}</dialog>;
+  return <dialog className="modal modal-lightbox" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onMouseDown={e=>{backdropDownRef.current=isOutsideDialog(e);}} onClick={e=>{if(backdropDownRef.current&&isOutsideDialog(e))onClose();backdropDownRef.current=false;}}>{children}</dialog>;
  }
- return <dialog className={wide?'modal wide':'modal'} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}><header><div><h2>{title}</h2></div><Button aria-label="关闭对话框" onClick={onClose}><X size={18}/></Button></header><div className="modal-body">{children}</div></dialog>;
+ return <dialog className={wide?'modal wide':'modal'} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onMouseDown={e=>{backdropDownRef.current=isOutsideDialog(e);}} onClick={e=>{if(backdropDownRef.current&&isOutsideDialog(e))onClose();backdropDownRef.current=false;}}><header><div><h2>{title}</h2></div><Button aria-label="关闭对话框" onClick={onClose}><X size={18}/></Button></header><div className="modal-body">{children}</div></dialog>;
 }
 function formatDurationClock(seconds:number){
  if(!Number.isFinite(seconds)||seconds<=0)return '';

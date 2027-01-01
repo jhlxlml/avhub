@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Bookmark,Camera,Gauge,Repeat,RotateCcw,RotateCw,Scissors,SlidersHorizontal,Timer,X} from 'lucide-react';
 import {Button} from './ui';
 import {addLiveBookmark,exportLiveClip,formatBytes,formatClock} from '../services/LiveCatalog';
@@ -45,6 +45,20 @@ export function MpvConsolePopover({
  const [rangeA,setRangeA]=useState<number|null>(null);
  const [rangeB,setRangeB]=useState<number|null>(null);
  const [clipBusy,setClipBusy]=useState(false);
+ const popRef=useRef<HTMLDivElement>(null);
+
+ useEffect(()=>{
+  const onDown=(e:MouseEvent)=>{
+   const target=e.target as HTMLElement|null;
+   if(!target||popRef.current?.contains(target))return;
+   if(target.closest('[aria-label="MPV 实时控制台与快捷工具"]'))return;
+   onClose();
+  };
+  const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();onClose();}};
+  document.addEventListener('mousedown',onDown);
+  window.addEventListener('keydown',onKey);
+  return ()=>{document.removeEventListener('mousedown',onDown);window.removeEventListener('keydown',onKey);};
+ },[onClose]);
 
  const setPic=(prop:'brightness'|'contrast'|'saturation'|'gamma',val:number,setter:(v:number)=>void)=>{
   setter(val);
@@ -122,7 +136,7 @@ export function MpvConsolePopover({
   }
  };
 
- return <div className="mpv-console-popover" role="dialog" aria-label="MPV 实时放映控制台">
+ return <div ref={popRef} className="mpv-console-popover" role="dialog" aria-label="MPV 实时放映控制台">
   <div className="mpv-console-head">
    <strong><SlidersHorizontal size={14}/> MPV 实时无损控制台</strong>
    <div className="actions" style={{gap:4}}>

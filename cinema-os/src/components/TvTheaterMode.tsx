@@ -752,7 +752,7 @@ export function TvTheaterMode({
     {!hidden&&focused.overview&&<p className="tv-hero-overview">{focused.overview}</p>}
     <div className="tv-hero-actions">
      <Button className="primary" onClick={()=>onPlay(focused)}><Play size={18} fill="currentColor"/>{focused.progress>0&&!focused.watched?'继续播放':'立即播放'}</Button>
-     <Button onClick={()=>handleFavorite(focused)}><Heart size={16} fill={focused.favorite?'currentColor':'none'}/>{focused.favorite?'已收藏':'收藏'}</Button>
+     <Button aria-pressed={focused.favorite} onClick={()=>handleFavorite(focused)}><Heart size={16} fill={focused.favorite?'currentColor':'none'}/>{focused.favorite?'已收藏':'收藏'}</Button>
      {hasQuickExtras&&<Button onClick={openQuickDrawer}><Layers size={16}/>{focusedBookmarks.length?`书签 (${focusedBookmarks.length})`:focusedEpisodes.length>1?`选集 (${focusedEpisodes.length})`:`版本 (${focusedVersions.length+1})`}</Button>}
      <Button onClick={()=>{exitTheater();onOpenDetail(focused);}}><Info size={16}/>作品详情</Button>
      <span className="tv-key-legend"><kbd>←→</kbd> 选片 · <kbd>Shift+←→</kbd> 快进 5 部 · <kbd>↑↓</kbd> 切分区 · <kbd>B</kbd> 抽屉 · <kbd>Enter</kbd> 播放</span>
