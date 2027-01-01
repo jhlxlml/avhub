@@ -47,7 +47,7 @@ test('browser harness previews selected NFO and images without loading remote re
  await expect(page.getByRole('heading',{name:'准备预览 1 条资料'})).toBeVisible();
  await page.getByRole('button',{name:'开始只读预览'}).click();
  await expect(page.locator('[data-snapshot-list] .media-card')).toHaveCount(1);
- await page.keyboard.press('Control+k');await expect(page.getByRole('textbox',{name:'快照搜索'})).toBeFocused();
+ await page.keyboard.press('/');await expect(page.getByRole('textbox',{name:'快照搜索'})).toBeFocused();
  await page.locator('[data-snapshot-list] .card-title').click();
  await expect(page.getByRole('heading',{name:'快照样本',exact:true})).toBeVisible();
  await expect(page.getByText('只读资料 · 未连接视频')).toBeVisible();

@@ -255,8 +255,12 @@ test('5000 item catalog has bounded rendering, working search, theme and accessi
  await expect(page.locator('.media-card')).toHaveCount(1);
  await page.getByRole('button',{name:'切换主题'}).click();
  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
- await page.keyboard.press('Control+k');
+ await page.keyboard.press('/');
  await expect(page.getByRole('textbox',{name:'媒体搜索'})).toBeFocused();
+ await page.keyboard.press('Control+k');
+ await expect(page.getByRole('dialog')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('dialog')).toHaveCount(0);
  await nav(page,'首页');
  await page.keyboard.press('Control+k');
  await expect(page.getByRole('dialog')).toBeVisible();
@@ -291,7 +295,7 @@ test('each workspace has one contextual search and navigation uses distinct func
  await nav(page,'全部媒体');
  await expect(page.getByRole('textbox',{name:'媒体搜索'})).toHaveCount(1);
  await expect(page.locator('main .search')).toHaveCount(0);
- await page.keyboard.press('Control+k');
+ await page.keyboard.press('/');
  await expect(page.getByRole('textbox',{name:'媒体搜索'})).toBeFocused();
  await nav(page,'JAV 影像库');
  await expect(page.getByRole('textbox',{name:'番号或演员搜索'})).toHaveCount(1);
@@ -309,7 +313,7 @@ test('filters, view options and settings share borderless controls with visible 
  await page.getByRole('button',{name:'筛选',exact:true}).click();
  const borders=await page.locator('button:visible,select:visible,input:not([type=checkbox]):not([type=range]):visible').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node)).map(style=>[style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth]));
  expect(borders.every(sides=>sides.every(width=>width==='0px'))).toBe(true);
- await page.keyboard.press('Control+k');
+ await page.keyboard.press('/');
  const focused=page.getByRole('textbox',{name:'番号或演员搜索'});
  await expect(focused).toBeFocused();
  await expect(focused).toHaveCSS('outline-style','solid');
