@@ -83,13 +83,16 @@
     },
     "@electron/asar": {
       ".": "4.3.1",
-      "glob": "^14.0.6"
+      "glob": "^15.0.21"
     },
     "@electron/universal": "3.0.6",
+    "@isaacs/nonrecursive-glob-match": "^1.1.15",
     "domutils": "^4.1.2",
+    "glob": "^15.0.21",
+    "js-yaml": "^4.3.3",
     "parse5": "^8.1.1",
-    "minimatch": "^11.0.8",
-    "tar": "^8.1.2",
+    "minimatch": "^11.0.33",
+    "tar": "^8.2.4",
     "electron-winstaller": {
       "temp": "npm:tmp@0.2.7"
     },
