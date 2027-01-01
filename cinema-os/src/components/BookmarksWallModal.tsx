@@ -1,19 +1,21 @@
 import {useEffect,useMemo,useState} from 'react';
-import {ArrowUpRight,Bookmark,CheckSquare,Play,RefreshCw,Search,Square,Trash2,X} from 'lucide-react';
+import {ArrowUpRight,Bookmark,CheckSquare,Play,RefreshCw,Scissors,Search,Square,Trash2,X} from 'lucide-react';
 import {Badge,Button,Empty,Modal} from './ui';
-import {deleteLiveBookmark,formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,type LiveGlobalBookmark} from '../services/LiveCatalog';
+import {deleteLiveBookmark,exportLiveClip,formatBytes,formatClock,listAllLiveBookmarks,loadLiveBookmarkThumb,type LiveGlobalBookmark} from '../services/LiveCatalog';
 
 export function BookmarksWallModal({
  privacy,
  onPlayAt,
  onPlayReel,
  onOpenDetail,
+ onNotify,
  onClose,
 }:{
  privacy:boolean;
  onPlayAt:(mediaId:number,seconds:number)=>void;
  onPlayReel:(items:LiveGlobalBookmark[])=>Promise<void>;
  onOpenDetail:(mediaId:number)=>void;
+ onNotify?:(msg:string)=>void;
  onClose:()=>void;
 }){
  const [items,setItems]=useState<LiveGlobalBookmark[]>([]);
@@ -23,6 +25,7 @@ export function BookmarksWallModal({
  const [tagFilter,setTagFilter]=useState('');
  const [selected,setSelected]=useState<number[]>([]);
  const [busy,setBusy]=useState(false);
+ const [clippingId,setClippingId]=useState<number|null>(null);
  const [tick,setTick]=useState(0);
 
  useEffect(()=>{
@@ -97,6 +100,22 @@ export function BookmarksWallModal({
   }catch{}
  };
 
+ const handleExportClip=async(bm:LiveGlobalBookmark)=>{
+  if(bm.missing||clippingId!==null)return;
+  const start=Math.max(0,bm.position);
+  const end=bm.end_position&&bm.end_position>start?bm.end_position:start+30;
+  setClippingId(bm.id);
+  try{
+   const stem=(bm.media_title||`clip_${bm.media_id}`).replace(/[\\/:*?"<>|]+/g,'_').slice(0,64);
+   const res=await exportLiveClip(bm.media_id,start,end,`${stem}_${Math.floor(start)}s-${Math.floor(end)}s`,'mp4');
+   if(!res.cancelled)onNotify?.(`无损片段已导出（${formatBytes(Number(res.bytes??0))||'原画流拷贝'}）：${String(res.path??'')}`);
+  }catch(err){
+   onNotify?.(err instanceof Error?err.message:'无损导出片段失败');
+  }finally{
+   setClippingId(null);
+  }
+ };
+
  return <Modal wide title="高光书签墙 · 跨片检索与无损串烧" onClose={onClose}>
   <div className="hub-modal">
    <div className="hub-form-bar" style={{alignItems:'center'}}>
@@ -135,7 +154,7 @@ export function BookmarksWallModal({
         <button type="button" disabled={bm.missing} style={{width:'100%',height:'100%',padding:0,border:0,background:'none',cursor:bm.missing?'not-allowed':'pointer',display:'block'}} title={bm.missing?'文件离线':`点击从 ${formatClock(bm.position)} 起播`} onClick={()=>{onClose();onPlayAt(bm.media_id,bm.position);}}>
          {thumb?<img src={thumb} alt="" style={{width:'100%',height:'100%',objectFit:'cover',display:'block'}}/>:<div style={{width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center',color:'var(--muted)'}}><Bookmark size={22}/></div>}
          <span style={{position:'absolute',left:6,bottom:6,padding:'2px 7px',borderRadius:6,background:'rgba(10,12,16,.78)',color:'#fff',fontSize:11,fontWeight:700,fontVariantNumeric:'tabular-nums'}}>
-          {formatClock(bm.position)}{bm.end_position&&bm.end_position>bm.position?` – ${formatClock(bm.end_position)}`:''}
+          {formatClock(bm.position)}{bm.end_position&&bm.end_position>bm.position?` → ${formatClock(bm.end_position)} · ${Math.round(bm.end_position-bm.position)}s`:''}
          </span>
         </button>
         {!bm.missing&&<button type="button" aria-label={picked?'取消勾选书签':'勾选加入串烧'} onClick={()=>togglePick(bm.id)} style={{position:'absolute',top:6,right:6,width:26,height:26,borderRadius:7,border:0,background:picked?'var(--accent)':'rgba(10,12,16,.72)',color:picked?'var(--accent-ink)':'#fff',display:'inline-flex',alignItems:'center',justifyContent:'center',cursor:'pointer'}}>
@@ -151,6 +170,7 @@ export function BookmarksWallModal({
        </div>
        <div className="actions" style={{gap:6}}>
         <Button className="primary" disabled={bm.missing} style={{flex:1,minHeight:30,padding:'4px 8px',fontSize:12}} onClick={()=>{onClose();onPlayAt(bm.media_id,bm.position);}}><Play size={12} fill="currentColor"/>空降</Button>
+        {!bm.missing&&<Button disabled={clippingId!==null} style={{minHeight:30,padding:'4px 8px'}} title="无损流拷贝导出此片段 (-c copy)" onClick={()=>void handleExportClip(bm)}><Scissors size={13}/></Button>}
         <Button style={{minHeight:30,padding:'4px 8px'}} title="查看作品详情" onClick={()=>{onClose();onOpenDetail(bm.media_id);}}><ArrowUpRight size={13}/></Button>
         <Button style={{minHeight:30,padding:'4px 8px'}} title="删除书签" onClick={()=>void handleDelete(bm)}><Trash2 size={13}/></Button>
        </div>

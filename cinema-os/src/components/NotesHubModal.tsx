@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
-import {ArrowUpRight,Check,Download,FileText,Pencil,Play,RefreshCw,Search,Star,X} from 'lucide-react';
+import {ArrowUpRight,Calendar,Check,Download,FileText,Pencil,Play,RefreshCw,Search,Star,X} from 'lucide-react';
 import {Badge,Button,Empty,Modal} from './ui';
-import {setLiveUserNote,type LiveMediaQuery} from '../services/LiveCatalog';
+import {fetchLiveJournalByDate,fetchLiveLibraryStats,setLiveUserNote,type LiveJournalDay,type LiveMediaQuery} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 export function NotesHubModal({
@@ -9,6 +9,7 @@ export function NotesHubModal({
  queryMedia,
  onPlay,
  onOpenDetail,
+ onOpenMediaId,
  onSaved,
  onNotify,
  onClose,
@@ -17,6 +18,7 @@ export function NotesHubModal({
  queryMedia:(params:LiveMediaQuery,signal:AbortSignal)=>Promise<{items:Media[];total:number;page:number;pages:number}>;
  onPlay:(m:Media)=>void;
  onOpenDetail:(m:Media)=>void;
+ onOpenMediaId?:(mediaId:number)=>void;
  onSaved:()=>void;
  onNotify:(msg:string)=>void;
  onClose:()=>void;
@@ -28,6 +30,47 @@ export function NotesHubModal({
  const [draft,setDraft]=useState('');
  const [saving,setSaving]=useState(false);
  const [tick,setTick]=useState(0);
+ const [heatmapOpen,setHeatmapOpen]=useState(true);
+ const [heatmapCells,setHeatmapCells]=useState<{date:string;count:number}[]>([]);
+ const [journalDate,setJournalDate]=useState('');
+ const [journalDay,setJournalDay]=useState<LiveJournalDay|null>(null);
+ const [journalLoading,setJournalLoading]=useState(false);
+
+ useEffect(()=>{
+  const ctrl=new AbortController();
+  void fetchLiveLibraryStats(ctrl.signal).then(res=>{
+   if(!ctrl.signal.aborted&&Array.isArray(res.yearly_heatmap)){
+    setHeatmapCells(res.yearly_heatmap.slice(-182));
+   }
+  }).catch(()=>{});
+  return ()=>ctrl.abort();
+ },[tick]);
+
+ useEffect(()=>{
+  if(!journalDate){setJournalDay(null);return;}
+  const ctrl=new AbortController();
+  setJournalLoading(true);
+  void fetchLiveJournalByDate(journalDate,ctrl.signal).then(res=>{
+   if(!ctrl.signal.aborted)setJournalDay(res);
+  }).catch(()=>{
+   if(!ctrl.signal.aborted)setJournalDay(null);
+  }).finally(()=>{
+   if(!ctrl.signal.aborted)setJournalLoading(false);
+  });
+  return ()=>ctrl.abort();
+ },[journalDate]);
+
+ const heatmapStats=useMemo(()=>{
+  const activeDays=heatmapCells.filter(c=>c.count>0).length;
+  const totalCount=heatmapCells.reduce((s,c)=>s+c.count,0);
+  let streak=0;
+  for(let i=heatmapCells.length-1;i>=0;i--){
+   if(heatmapCells[i].count>0)streak++;
+   else if(i<heatmapCells.length-1)break;
+  }
+  const maxVal=Math.max(1,...heatmapCells.map(c=>c.count));
+  return {activeDays,totalCount,streak,maxVal};
+ },[heatmapCells]);
 
  useEffect(()=>{
   const ctrl=new AbortController();
@@ -95,8 +138,42 @@ export function NotesHubModal({
      {query&&<button type="button" className="search-clear-btn" aria-label="清空搜索" onClick={()=>setQuery('')}><X size={13}/></button>}
     </div>
     <Button disabled={loading} onClick={()=>setTick(v=>v+1)}><RefreshCw size={14} className={loading?'icon-spin':''}/>刷新</Button>
+    {heatmapCells.length>0&&<Button aria-pressed={heatmapOpen} onClick={()=>setHeatmapOpen(v=>!v)}><Calendar size={14}/>{heatmapOpen?'收起足迹':'观影足迹'}</Button>}
     <Button className="primary" disabled={!filtered.length} onClick={exportMarkdown}><Download size={14}/>导出 Markdown ({filtered.length})</Button>
    </div>
+   {heatmapOpen&&heatmapCells.length>0&&<section className="notes-heatmap-card" aria-label="近半年观影足迹热力图">
+    <div className="notes-heatmap-head">
+     <strong><Calendar size={14}/>近半年观影足迹</strong>
+     <div className="notes-heatmap-metrics">
+      <span>活跃 <b>{heatmapStats.activeDays}</b> 天</span>
+      <span>累计 <b>{heatmapStats.totalCount}</b> 部</span>
+      {heatmapStats.streak>0&&<Badge tone="green">连续 {heatmapStats.streak} 天</Badge>}
+     </div>
+    </div>
+    <div className="notes-heatmap-grid" role="group" aria-label="每日观影热力图方格">
+     {heatmapCells.map(cell=>{
+      const lvl=cell.count===0?0:Math.min(4,Math.ceil((cell.count/heatmapStats.maxVal)*4));
+      const selected=journalDate===cell.date;
+      return cell.count>0?<button key={cell.date} type="button" className={`heatmap-cell lvl-${lvl} ${selected?'is-selected':''}`} title={`${cell.date}：观看 ${cell.count} 部（点击展开当日记录）`} aria-pressed={selected} onClick={()=>setJournalDate(selected?'':cell.date)}/>:<span key={cell.date} className="heatmap-cell lvl-0" title={`${cell.date}：0 部`}/>;
+     })}
+    </div>
+    {journalDate&&<div className="notes-heatmap-day">
+     <div className="notes-heatmap-day-head">
+      <strong>📅 {journalDate} 观影记录{journalDay&&journalDay.total_duration_seconds>0?` · ${(journalDay.total_duration_seconds/60).toFixed(0)} 分钟`:''}</strong>
+      <Button style={{minHeight:24,padding:'2px 8px',fontSize:11.5}} onClick={()=>setJournalDate('')}><X size={12}/>收起</Button>
+     </div>
+     {journalLoading?<span className="muted-inline">加载当日观影记录…</span>:journalDay&&journalDay.items.length>0?<div className="notes-heatmap-day-list">
+      {journalDay.items.map(p=><div key={`p-${p.id}`} className="notes-heatmap-day-row">
+       <span className="notes-heatmap-day-title">{privacy?'隐私作品':p.title||p.name}{!privacy&&p.user_note?<small> · 「{p.user_note.slice(0,28)}」</small>:''}</span>
+       <div className="actions" style={{gap:6}}>
+        {typeof p.rating==='number'&&p.rating>0&&<Badge tone="amber">★ {p.rating}</Badge>}
+        {p.watched&&<Badge tone="green">已看</Badge>}
+        {onOpenMediaId&&<Button style={{minHeight:24,padding:'2px 8px',fontSize:11.5}} onClick={()=>onOpenMediaId(p.id)}>详情<ArrowUpRight size={11}/></Button>}
+       </div>
+      </div>)}
+     </div>:<span className="muted-inline">当日暂无详细观影记录。</span>}
+    </div>}
+   </section>}
    {loading&&!items.length?<div className="skeleton"/>:!filtered.length?<Empty title={items.length?'未找到匹配的观影笔记':'还没有写过观影笔记'}>{items.length?'换个关键词试试。':'在任意作品详情页或手机伴侣中写下观影笔记，这里会自动汇聚成册。'}</Empty>:<>
     <div className="hub-row-sub" style={{marginTop:0}}>共收录 <strong>{filtered.length}</strong> 篇观影笔记（支持就地编辑，重新刮削不会覆盖）</div>
     <div className="hub-list" style={{maxHeight:460}}>

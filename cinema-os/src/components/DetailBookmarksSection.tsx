@@ -102,7 +102,7 @@ export function DetailBookmarksSection({media,hidden,privacy,onPlay,onPlayAt,onP
        <div className="bookmark-thumb">
         {thumb?<img src={thumb} alt={bm.label||`书签 ${formatClock(bm.position)}`} decoding="async" loading="lazy"/>:<div className="bookmark-thumb-fallback">{hidden?<span>PRIVATE</span>:<Film size={18}/>}</div>}
         <span className="bookmark-thumb-play" aria-hidden="true"><Play size={16} fill="currentColor"/></span>
-        <span className="bookmark-thumb-clock">{bm.end_position&&bm.end_position>bm.position?`${formatClock(bm.position)} → ${formatClock(bm.end_position)}`:formatClock(bm.position)}</span>
+        <span className="bookmark-thumb-clock">{bm.end_position&&bm.end_position>bm.position?`${formatClock(bm.position)} → ${formatClock(bm.end_position)} · ${Math.round(bm.end_position-bm.position)}s`:formatClock(bm.position)}</span>
        </div>
        {!isEditing&&<div className="bookmark-card-meta"><span className={`bookmark-card-label ${hidden?'redacted':''}`}>{hidden?'已隐藏':bm.label||`时间点 ${formatClock(bm.position)}`}</span>{!hidden&&bm.tag&&<Badge>{bm.tag}</Badge>}</div>}
       </button>

@@ -18,8 +18,13 @@ export function CompanionPopover({notify}:{notify:(msg:string)=>void}){
    const detail=(e as CustomEvent<LiveCompanionStatus>).detail;
    if(detail&&typeof detail.running==='boolean')setStatus(detail);
   };
+  const onOpen=()=>setOpen(true);
   window.addEventListener('avhub:companion-changed',onChanged);
-  return ()=>window.removeEventListener('avhub:companion-changed',onChanged);
+  window.addEventListener('avhub:open-companion',onOpen);
+  return ()=>{
+   window.removeEventListener('avhub:companion-changed',onChanged);
+   window.removeEventListener('avhub:open-companion',onOpen);
+  };
  },[]);
 
  useEffect(()=>{

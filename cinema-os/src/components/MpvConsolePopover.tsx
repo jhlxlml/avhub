@@ -1,12 +1,13 @@
 import {useState} from 'react';
-import {Bookmark,Camera,Gauge,Repeat,RotateCcw,RotateCw,SlidersHorizontal,Timer,X} from 'lucide-react';
+import {Bookmark,Camera,Gauge,Repeat,RotateCcw,RotateCw,Scissors,SlidersHorizontal,Timer,X} from 'lucide-react';
 import {Button} from './ui';
-import {addLiveBookmark,formatClock} from '../services/LiveCatalog';
+import {addLiveBookmark,exportLiveClip,formatBytes,formatClock} from '../services/LiveCatalog';
 
 type ConsoleControl=(action:'seek-relative'|'screenshot'|'ab-loop'|'speed-up'|'pip-size'|'pip-corner'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'reset-video',value?:number)=>Promise<void>;
 
 export function MpvConsolePopover({
  mediaId,
+ mediaTitle,
  timePos,
  sleepLabel,
  onCycleSleep,
@@ -15,6 +16,7 @@ export function MpvConsolePopover({
  onClose,
 }:{
  mediaId:number;
+ mediaTitle?:string;
  timePos:number;
  sleepLabel?:string;
  onCycleSleep?:()=>void;
@@ -31,6 +33,9 @@ export function MpvConsolePopover({
  const [bmLabel,setBmLabel]=useState('');
  const [bmTag,setBmTag]=useState('');
  const [bmBusy,setBmBusy]=useState(false);
+ const [rangeA,setRangeA]=useState<number|null>(null);
+ const [rangeB,setRangeB]=useState<number|null>(null);
+ const [clipBusy,setClipBusy]=useState(false);
 
  const setPic=(prop:'brightness'|'contrast'|'saturation'|'gamma',val:number,setter:(v:number)=>void)=>{
   setter(val);
@@ -48,19 +53,48 @@ export function MpvConsolePopover({
   void onControl('reset-video').then(()=>onNotify('已恢复 MPV 原画默认参数。')).catch(()=>{});
  };
 
+ const resolvedRange=():{start:number;end:number}|null=>{
+  if(rangeA===null)return null;
+  const rawB=rangeB!==null?rangeB:Math.max(0,Math.floor(timePos));
+  const start=Math.min(rangeA,rawB),end=Math.max(rangeA,rawB);
+  if(end-start<1)return null;
+  return {start,end};
+ };
+
  const saveLabeledBookmark=async()=>{
   if(!mediaId||bmBusy)return;
   setBmBusy(true);
   try{
-   const pos=Math.max(0,Math.floor(timePos));
-   const label=bmLabel.trim()||`精彩时刻 ${formatClock(pos)}`;
-   await addLiveBookmark(mediaId,pos,label,{tag:bmTag.trim()});
+   const span=resolvedRange();
+   const pos=span?span.start:Math.max(0,Math.floor(timePos));
+   const label=bmLabel.trim()||(span?`高光区间 ${formatClock(span.start)}–${formatClock(span.end)}`:`精彩时刻 ${formatClock(pos)}`);
+   await addLiveBookmark(mediaId,pos,label,{...(span?{end_position:span.end}:{}),tag:bmTag.trim()});
    setBmLabel('');setBmTag('');
-   onNotify(`已保存书签「${label}」(${formatClock(pos)})`);
+   if(span){setRangeA(null);setRangeB(null);}
+   onNotify(span?`已保存区间书签「${label}」(${formatClock(span.start)} → ${formatClock(span.end)})`:`已保存书签「${label}」(${formatClock(pos)})`);
   }catch(err){
    onNotify(err instanceof Error?err.message:'保存书签失败');
   }finally{
    setBmBusy(false);
+  }
+ };
+
+ const exportRangeClip=async()=>{
+  if(!mediaId||clipBusy)return;
+  const span=resolvedRange();
+  if(!span){onNotify('请先标记起点 A，并在播放到更晚位置后标记终点 B（至少间隔 1 秒）。');return;}
+  if(span.end-span.start>3600){onNotify('单次无损导出片段不能超过 60 分钟。');return;}
+  setClipBusy(true);
+  try{
+   const stem=(mediaTitle||`clip_${mediaId}`).replace(/[\\/:*?"<>|]+/g,'_').slice(0,64);
+   const res=await exportLiveClip(mediaId,span.start,span.end,`${stem}_${Math.floor(span.start)}s-${Math.floor(span.end)}s`,'mp4');
+   if(!res.cancelled){
+    onNotify(`无损片段已导出（${formatBytes(Number(res.bytes??0))||'原画流拷贝'}）：${String(res.path??'')}`);
+   }
+  }catch(err){
+   onNotify(err instanceof Error?err.message:'无损导出片段失败');
+  }finally{
+   setClipBusy(false);
   }
  };
 
@@ -120,10 +154,19 @@ export function MpvConsolePopover({
     </div>
    </div>
   </div>
+  <div className="mpv-console-range">
+   <span className="mpv-console-range-label">区间书签 / 无损截取</span>
+   <div className="actions" style={{gap:4,flexWrap:'wrap'}}>
+    <Button className={rangeA!==null?'primary':undefined} style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>{const s=Math.max(0,Math.floor(timePos));setRangeA(s);if(rangeB!==null&&rangeB<=s)setRangeB(null);onNotify(`已锁定区间起点 A：${formatClock(s)}`);}}>A {rangeA!==null?formatClock(rangeA):'起点'}</Button>
+    <Button className={rangeB!==null?'primary':undefined} disabled={rangeA===null} style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>{const s=Math.max(0,Math.floor(timePos));setRangeB(s);onNotify(`已锁定区间终点 B：${formatClock(s)}`);}}>B {rangeB!==null?formatClock(rangeB):'终点'}</Button>
+    {rangeA!==null&&<Button style={{minHeight:24,padding:'2px 6px',fontSize:11}} title="清除区间点" onClick={()=>{setRangeA(null);setRangeB(null);}}>清除</Button>}
+    {rangeA!==null&&<Button disabled={clipBusy} style={{minHeight:24,padding:'2px 7px',fontSize:11}} title="使用 FFmpeg -c copy 原画无损截取当前区间" onClick={()=>void exportRangeClip()}><Scissors size={11}/>{clipBusy?'导出中…':'无损导出'}</Button>}
+   </div>
+  </div>
   <div className="mpv-console-bm">
-   <input aria-label="书签备注" placeholder={`在 ${formatClock(timePos)} 记一句高光备注…`} value={bmLabel} onChange={e=>setBmLabel(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void saveLabeledBookmark();}}/>
+   <input aria-label="书签备注" placeholder={rangeA!==null?`保存 ${formatClock(rangeA)} → ${formatClock(rangeB??Math.floor(timePos))} 区间备注…`:`在 ${formatClock(timePos)} 记一句高光备注…`} value={bmLabel} onChange={e=>setBmLabel(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void saveLabeledBookmark();}}/>
    <input aria-label="书签标签" style={{maxWidth:78}} placeholder="标签" value={bmTag} onChange={e=>setBmTag(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void saveLabeledBookmark();}}/>
-   <Button className="primary" disabled={bmBusy||!mediaId} style={{minHeight:30,padding:'4px 10px',fontSize:12,flexShrink:0}} onClick={()=>void saveLabeledBookmark()}><Bookmark size={12}/>存书签</Button>
+   <Button className="primary" disabled={bmBusy||!mediaId} style={{minHeight:30,padding:'4px 10px',fontSize:12,flexShrink:0}} onClick={()=>void saveLabeledBookmark()}><Bookmark size={12}/>{rangeA!==null?'存区间':'存书签'}</Button>
   </div>
  </div>;
 }
