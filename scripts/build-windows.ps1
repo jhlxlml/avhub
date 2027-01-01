@@ -93,11 +93,11 @@ if ($CandidateDirectory) {
 } else {
     npm run package:windows
 }
-if ($LASTEXITCODE -ne 0) { throw 'Electron Windows portable packaging failed.' }
+if ($LASTEXITCODE -ne 0) { throw 'Electron Windows NSIS installer packaging failed.' }
 python scripts/folder-portable.py --directory $artifactDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Folder portable ZIP creation failed.' }
 
-$artifact = Get-ChildItem -LiteralPath $artifactDirectory -Filter 'AVHub-portable-*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$artifact = Get-ChildItem -LiteralPath $artifactDirectory -Filter 'AVHub-Setup-*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $artifact) { throw 'Portable EXE was not found after the build.' }
 Write-Host "AVHub portable build: $($artifact.FullName)"
 Write-Host 'Data defaults to AVHub-data beside the EXE; custom locations are supported in Settings.'

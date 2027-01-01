@@ -242,7 +242,7 @@ jobs:
           z.unlink(missing_ok=True)
           print('Verified pinned MPV runtime')
           '@ | python -
-      - name: Build Windows portable packages
+      - name: Build Windows installer and portable packages
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
       - name: Verify packaged portable app and scraper runtime
         run: node scripts/verify-packaged-smoke.mjs

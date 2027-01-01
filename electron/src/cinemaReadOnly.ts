@@ -885,13 +885,13 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
   const filename=typeof req.filename==='string'?req.filename.trim():'';
   const expectedSha=typeof req.sha256==='string'&&/^[0-9a-fA-F]{64}$/.test(req.sha256)?req.sha256.toLowerCase():'';
   const tagMatch=/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(tag);
-  const fileMatch=/^AVHub-(folder-portable|portable)-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-x64\.(zip|exe)$/.exec(filename);
+  const fileMatch=/^AVHub-(Setup|folder-portable|portable)-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-x64\.(zip|exe)$/.exec(filename);
   if(!tagMatch||!fileMatch||`${tagMatch[1]}.${tagMatch[2]}.${tagMatch[3]}`!==`${fileMatch[2]}.${fileMatch[3]}.${fileMatch[4]}`)throw new Error('更新包版本或文件名无效');
   const ext=fileMatch[5];
   const save=await dialog.showSaveDialog(window,{
    title:'保存 AVHub 更新包',
    defaultPath:path.join(app.getPath('downloads'),filename),
-   filters:[{name:ext==='zip'?'便携版压缩包 (.zip)':'单文件便携版 (.exe)',extensions:[ext]}],
+   filters:[{name:ext==='zip'?'绿色便携版压缩包 (.zip)':'Windows 安装程序 (.exe)',extensions:[ext]}],
   });
   if(save.canceled||!save.filePath)return {cancelled:true};
   const targetPath=save.filePath;

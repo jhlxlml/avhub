@@ -116,7 +116,7 @@ class CITests(unittest.TestCase):
     @unittest.skipUnless((ROOT/'build/libmpv-render-spike/ffi').exists(),'Retired embedded render FFI closure not prepared')
     def test_manifest_rejects_corruption_or_different_source(self):
         with tempfile.TemporaryDirectory() as directory:
-            directory=Path(directory);file=directory/'AVHub-portable-1.2.3-x64.exe';file.write_bytes(b'MZ-test')
+            directory=Path(directory);file=directory/'AVHub-Setup-1.2.3-x64.exe';file.write_bytes(b'MZ-test')
             archive=directory/artifacts.names('1.2.3')[1]
             members,index,*_=source_fixture();runtime=fixture(directory)
             native=runtime/'resources/native-render';ffi_fixture(native/'ffi')
@@ -145,12 +145,12 @@ class CITests(unittest.TestCase):
             root=Path(temporary);(root/'dist/electron').mkdir(parents=True);(root/'docs').mkdir()
             (root/'package.json').write_text('{"version":"1.2.3"}')
             (root/'docs/RELEASE-1.2.3.md').write_text('notes')
-            (root/'dist/electron/AVHub-portable-1.2.3-x64.exe').write_bytes(b'MZ-test')
+            (root/'dist/electron/AVHub-Setup-1.2.3-x64.exe').write_bytes(b'MZ-test')
             (root/'dist/electron/AVHub-folder-portable-1.2.3-x64.zip').write_bytes(b'fake ZIP for mocked publisher')
             (root/'dist/electron/AVHub-source-materials-1.2.3.zip').write_bytes(b'fake source ZIP for mocked publisher')
             (root/'dist/electron/SHA256SUMS.txt').write_text('two assets verified by mock')
             (root/'dist/electron/release-build.json').write_text('{}')
-            sha='a'*40;draft={'id':1,'tag_name':'v1.2.3','draft':True,'prerelease':False,'target_commitish':sha,'body':publisher.release_body('notes','1.2.3',sha,True),'assets':[{'id':77,'name':'AVHub-portable-1.2.3-x64.exe','state':'uploaded','size':1,'digest':'wrong'}]}
+            sha='a'*40;draft={'id':1,'tag_name':'v1.2.3','draft':True,'prerelease':False,'target_commitish':sha,'body':publisher.release_body('notes','1.2.3',sha,True),'assets':[{'id':77,'name':'AVHub-Setup-1.2.3-x64.exe','state':'uploaded','size':1,'digest':'wrong'}]}
             calls=[]
             def git(command,**kwargs):
                 if command[1:3]==['remote','get-url']:return 'https://github.com/jhlxlml/avhub.git\n'
@@ -197,7 +197,7 @@ class CITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);directory=root/'dist/electron';directory.mkdir(parents=True);(root/'docs').mkdir()
             (root/'package.json').write_text('{"version":"1.2.3"}');(root/'docs/RELEASE-1.2.3.md').write_text('notes')
-            names=['AVHub-portable-1.2.3-x64.exe','AVHub-folder-portable-1.2.3-x64.zip','AVHub-source-materials-1.2.3.zip','SHA256SUMS.txt','release-build.json']
+            names=['AVHub-Setup-1.2.3-x64.exe','AVHub-folder-portable-1.2.3-x64.zip','AVHub-source-materials-1.2.3.zip','SHA256SUMS.txt','release-build.json']
             for name in names:(directory/name).write_bytes(b'owned')
             sha='d'*40;body=publisher.release_body('notes','1.2.3',sha,False)
             asset=lambda name:{'id':100+names.index(name),'name':name,'state':'uploaded','size':5,'digest':'sha256:'+hashlib.sha256(b'owned').hexdigest()}

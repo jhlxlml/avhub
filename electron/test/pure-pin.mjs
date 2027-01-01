@@ -15,9 +15,9 @@ try {
     env:{...process.env,AVHUB_DATA_DIR:data,AVHUB_HEADLESS_TEST:'1',AVHUB_SMOKE_TEST:'0'},timeout:60000});
   const page=await desktop.firstWindow();await page.getByRole('button',{name:'媒体库设置',exact:true}).waitFor();
   await desktop.evaluate(({shell})=>{globalThis.releaseLinks=[];shell.openExternal=async url=>{globalThis.releaseLinks.push(url);};});
-  for(const format of ['folder','single'])await page.evaluate(format=>window.avhubDesktop.openRelease('v0.2.99',format),format);
+  for(const format of ['installer','folder','single'])await page.evaluate(format=>window.avhubDesktop.openRelease('v0.2.99',format),format);
   const urls=await desktop.evaluate(()=>globalThis.releaseLinks);
-  assert.deepEqual(urls,['https://github.com/jhlxlml/avhub/releases/download/v0.2.99/AVHub-folder-portable-0.2.99-x64.zip','https://github.com/jhlxlml/avhub/releases/download/v0.2.99/AVHub-portable-0.2.99-x64.exe']);
+  assert.deepEqual(urls,['https://github.com/jhlxlml/avhub/releases/download/v0.2.99/AVHub-Setup-0.2.99-x64.exe','https://github.com/jhlxlml/avhub/releases/download/v0.2.99/AVHub-folder-portable-0.2.99-x64.zip','https://github.com/jhlxlml/avhub/releases/download/v0.2.99/AVHub-portable-0.2.99-x64.exe']);
   assert.equal(await page.evaluate(async()=>{try{await window.avhubDesktop.openRelease('v0.2.99','https://invalid.example');return false;}catch{return true;}}),true);
   const nativeTop=()=>desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isAlwaysOnTop());
   await page.evaluate(async directory=>{

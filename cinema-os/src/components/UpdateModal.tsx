@@ -91,7 +91,9 @@ export function UpdateModal({info,onClose,onOpenGitHub}:{info:UpdateModalInfo;on
      const isDownloading=st?.status==='downloading'||st?.status==='verifying';
      const isDone=st?.status==='done'&&Boolean(st.path);
      const pct=st&&st.total>0?Math.min(100,Math.round((st.received/st.total)*100)):0;
-     const isRecommended=d.format==='folder';
+     const hasInstaller=info.downloads.some(x=>x.format==='installer');
+     const isRecommended=hasInstaller?d.format==='installer':d.format==='folder';
+     const formatDesc=d.format==='installer'?'Windows 标准安装包（支持覆盖升级，自动创建快捷方式）':d.format==='folder'?'绿色免安装便携版（解压即用）':'单文件便携版（免解压）';
      return <div key={d.filename} className={`update-download-card ${isRecommended?'is-recommended':''}`}>
       <div className="update-download-main">
        <div className="update-download-info">
@@ -101,7 +103,7 @@ export function UpdateModal({info,onClose,onOpenGitHub}:{info:UpdateModalInfo;on
          {isRecommended&&<Badge tone="amber">推荐</Badge>}
         </div>
         <div className="update-download-sub">
-         <span>{isRecommended?'目录便携版（解压即用，启动最快）':'单文件便携版（免解压）'}</span>
+         <span>{formatDesc}</span>
          <span>·</span>
          <span>{formatBytes(d.bytes)}</span>
          {isDone&&st.verified&&<span className="update-verified-tag"><ShieldCheck size={12}/>SHA-256 已校验</span>}

@@ -21,7 +21,7 @@ def release_info(value,current):
     assets=value.get('assets',[])
     if not isinstance(assets,list):raise ValueError('下载文件信息无效')
     downloads=[]
-    for kind,filename in [('folder',f'AVHub-folder-portable-{number}-x64.zip'),('single',f'AVHub-portable-{number}-x64.exe')]:
+    for kind,filename in [('installer',f'AVHub-Setup-{number}-x64.exe'),('folder',f'AVHub-folder-portable-{number}-x64.zip'),('single',f'AVHub-portable-{number}-x64.exe')]:
         asset_url=f'{REPOSITORY}/releases/download/{tag}/{filename}'
         asset=next((a for a in assets if isinstance(a,dict) and a.get('name')==filename and a.get('state')=='uploaded' and type(a.get('size')) is int and 0<a['size']<2*1024**3 and a.get('browser_download_url')==asset_url),None)
         if asset:

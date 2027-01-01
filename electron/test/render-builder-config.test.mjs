@@ -19,7 +19,7 @@ test('local acceptance configuration includes actual native resources outside AS
 test('ordinary package configuration and stable artifacts remain unchanged',()=>{
  const ordinary=JSON.parse(readFileSync(path.join(root,'package.json'),'utf8')).build;
  assert.equal(ordinary.extraResources.some(r=>r.to==='native-render'),false);
- assert.equal(ordinary.directories.output,'dist/electron');assert.equal(ordinary.win.artifactName,'AVHub-portable-${version}-${arch}.${ext}');
+ assert.equal(ordinary.directories.output,'dist/electron');assert.equal(ordinary.win.artifactName,'AVHub-Setup-${version}-${arch}.${ext}');
 });
 test('local acceptance configuration refuses stable-tag publishing context',async()=>{
  const previous=process.env.GITHUB_REF;process.env.GITHUB_REF='refs/tags/v0.2.16';

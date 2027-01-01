@@ -11,9 +11,9 @@ ROOT=Path(__file__).resolve().parent.parent
 def digest(file):
     with file.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
 def names(version):
-    return (f'AVHub-portable-{version}-x64.exe',f'AVHub-folder-portable-{version}-x64.zip',f'AVHub-source-materials-{version}.zip')
+    return (f'AVHub-Setup-{version}-x64.exe',f'AVHub-folder-portable-{version}-x64.zip',f'AVHub-source-materials-{version}.zip')
 def core_names(version):
-    return (f'AVHub-portable-{version}-x64.exe',f'AVHub-folder-portable-{version}-x64.zip')
+    return (f'AVHub-Setup-{version}-x64.exe',f'AVHub-folder-portable-{version}-x64.zip')
 def checksums(records):
     return ''.join(f"{item['sha256']}  {item['filename']}\n" for item in records)
 def verify(directory,version,commit):
@@ -46,8 +46,8 @@ def main():
     version=json.loads((ROOT/'package.json').read_text())['version']
     commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     if os.environ.get('GITHUB_SHA',commit)!=commit:raise ValueError('Workflow source mismatch')
-    directory=ROOT/'dist/electron';file=directory/f'AVHub-portable-{version}-x64.exe'
-    if not file.is_file() or file.is_symlink() or not 1024**2<file.stat().st_size<2*1024**3:raise ValueError('Portable EXE missing or invalid size')
+    directory=ROOT/'dist/electron';file=directory/f'AVHub-Setup-{version}-x64.exe'
+    if not file.is_file() or file.is_symlink() or not 1024**2<file.stat().st_size<2*1024**3:raise ValueError('Windows installer EXE missing or invalid size')
     with file.open('rb') as stream:
         if stream.read(2)!=b'MZ':raise ValueError('Not a Windows executable')
     build=json.loads((ROOT/'app/build-info.json').read_text())

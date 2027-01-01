@@ -388,9 +388,9 @@ ipcMain.handle('avhub:app-command',async(event,command:unknown)=>{
 ipcMain.handle('avhub:open-release',async(event,tag:unknown,format:unknown)=>{
   trustedWindow(event);
   if(typeof tag!=='string'||!/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)||tag.length>50)throw new Error('发布版本无效');
-  if(format!==undefined && format!=='folder' && format!=='single')throw new Error('下载格式无效');
+  if(format!==undefined && format!=='installer' && format!=='folder' && format!=='single')throw new Error('下载格式无效');
   const version=tag.replace(/^v/,'');
-  const filename=format==='folder'?`AVHub-folder-portable-${version}-x64.zip`:`AVHub-portable-${version}-x64.exe`;
+  const filename=format==='installer'?`AVHub-Setup-${version}-x64.exe`:format==='folder'?`AVHub-folder-portable-${version}-x64.zip`:`AVHub-portable-${version}-x64.exe`;
   await shell.openExternal(format===undefined?`https://github.com/jhlxlml/avhub/releases/tag/${tag}`:`https://github.com/jhlxlml/avhub/releases/download/${tag}/${filename}`);return {ok:true};
 });
 

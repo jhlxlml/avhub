@@ -15,10 +15,10 @@ REPO='jhlxlml/avhub'
 def release_body(notes,version,sha,ci,include_sources=True):
     source_line=(f'- `AVHub-source-materials-{version}.zip`：对应的应用与原生依赖源码、许可及构建材料。Corresponding application/native sources, notices and build materials.\n' if include_sources else '')
     downloads=(f'\n\n## 下载 / Downloads\n\n'
-               f'- `AVHub-folder-portable-{version}-x64.zip`：推荐日常使用。完整解压到可写目录后运行 `AVHub.exe`，不要只复制 EXE 或直接在压缩包内启动。Extract the whole folder, then run AVHub.exe.\n'
+               f'- `AVHub-Setup-{version}-x64.exe`：Windows 标准安装包（推荐）。支持自定义安装目录、自动创建快捷方式与直接覆盖升级，保留全部片库数据。Windows installer (recommended); supports custom path, shortcuts, and in-place upgrades.\n'
+               f'- `AVHub-folder-portable-{version}-x64.zip`：绿色免安装便携版。完整解压到可写目录后运行 `AVHub.exe`，不要直接在压缩包内启动。Extract the whole folder, then run AVHub.exe.\n'
                +source_line+
-               f'- `AVHub-portable-{version}-x64.exe`：单文件便携版，每次启动先解压。Single-file portable app; extracts on launch.\n'
-               '两个版本均无需另装 Python、Node.js 或 FFmpeg；保留 AVHub-data 和 avhub-data-location.json。校验下载文件请使用 SHA256SUMS.txt。Both formats bundle their runtimes; preserve your data and verify SHA256SUMS.txt.\n')
+               '两个版本均内置运行环境（无需另装 Python、Node.js 或 FFmpeg）；升级或卸载均会保留你的 AVHub-data 片库数据与设置。校验下载文件请使用 SHA256SUMS.txt。Both formats bundle their runtimes; preserve your data and verify SHA256SUMS.txt.\n')
     return notes+downloads+f'\n<!-- avhub-{"ci" if ci else "manual"}-release:{sha} -->'
 
 def reusable_draft(release,body,sha,ci,resume,tag):
@@ -68,7 +68,7 @@ def main():
     if args.probe:print(json.dumps({'authenticated':True,'recent_tags':[r['tag_name'] for r in repository]}));return
     if subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True).strip():raise SystemExit('Commit source changes before publishing')
     version=json.loads((ROOT/'package.json').read_text())['version'];tag='v'+version
-    artifact=ROOT/'dist'/'electron'/f'AVHub-portable-{version}-x64.exe'
+    artifact=ROOT/'dist'/'electron'/f'AVHub-Setup-{version}-x64.exe'
     notes=ROOT/'docs'/f'RELEASE-{version}.md'
     if not artifact.is_file() or not notes.is_file():raise SystemExit('Release artifacts or notes missing')
     sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()

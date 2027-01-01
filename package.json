@@ -1,7 +1,7 @@
 {
   "name": "avhub",
   "private": true,
-  "version": "0.2.50",
+  "version": "0.2.51",
   "main": "electron/dist/main.js",
   "scripts": {
     "postinstall": "node scripts/patch-build-toolchain.cjs",
@@ -10,7 +10,7 @@
     "build": "npm run cinema:build && npm run cinema:build:scraper",
     "build:electron": "tsc -p electron/tsconfig.json",
     "electron:dev": "npm run build && npm run build:electron && node scripts/start-electron-dev.mjs",
-    "package:windows": "electron-builder --win portable --x64",
+    "package:windows": "electron-builder --win nsis --x64",
     "test:ui": "npm run cinema:test",
     "test:media": "node scripts/test-media.mjs",
     "test:media:contracts": "node --test electron/test/media-pool.test.mjs",
@@ -168,13 +168,27 @@
       "icon": "electron/assets/avhub.ico",
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ],
-      "artifactName": "AVHub-portable-${version}-${arch}.${ext}"
+      "artifactName": "AVHub-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AVHub",
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "language": "2052",
+      "deleteAppDataOnUninstall": false
     }
   },
   "dependencies": {
