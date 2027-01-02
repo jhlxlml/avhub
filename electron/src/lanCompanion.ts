@@ -199,6 +199,11 @@ details.pro-drawer summary::-webkit-details-marker{display:none}
 .chip{border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);padding:6px 14px;font-size:12.5px;white-space:nowrap;cursor:pointer}
 .chip.active{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:700}
 .poster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:11px}
+.lib-pager{display:none;align-items:center;justify-content:center;gap:10px;margin-top:16px;padding:10px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+.lib-pager button{border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--text);padding:8px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+.lib-pager button:disabled{opacity:.38;cursor:default}
+.lib-pager select{background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:600;outline:none;cursor:pointer}
+.lib-pager small{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .media-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;padding:0;text-align:left;color:var(--text);cursor:pointer;display:flex;flex-direction:column;position:relative;transition:transform .12s}
 .media-card:active{transform:scale(.97)}
 .media-card img{width:100%;aspect-ratio:16/10;object-fit:cover;background:#0d1017;display:block}
@@ -430,7 +435,12 @@ ${authed?`<header><div class="brand"><span class="brand-dot">A</span><span>AV<b>
  </div>
  <div id="actor-filter-bar" style="display:none;margin-bottom:10px;align-items:center;justify-content:space-between" class="card"><span id="actor-filter-name"></span><button class="chip active" onclick="clearActorFilter()">清除筛选</button></div>
  <div class="poster-grid" id="grid"></div>
- <button id="btn-more" class="btn wide" style="width:100%;margin-top:14px;display:none" onclick="page++;loadLib(true)">加载更多作品</button>
+ <div id="lib-pager" class="lib-pager">
+  <button type="button" id="pg-prev" onclick="goLibPage(page-1)">上一页</button>
+  <select id="pg-select" aria-label="选择页码" onchange="goLibPage(Number(this.value))"></select>
+  <small id="pg-total"></small>
+  <button type="button" id="pg-next" onclick="goLibPage(page+1)">下一页</button>
+ </div>
 </section>
 <section id="view-actors" style="display:none">
  <div class="search-row"><input id="aq" placeholder="搜索演员姓名或别名…" onkeydown="if(event.key==='Enter')loadActors()"></div>
@@ -516,7 +526,7 @@ ${authed?`<header><div class="brand"><span class="brand-dot">A</span><span>AV<b>
 </div>
 <div class="toast" id="toast"></div>
 <script>
-let filter='all',actorFilter='',bmQuickTag='高光',audioPresetIdx=0,page=1,lastDur=0,lastMediaId=0,lastJumpMediaId=0,lastQueueSig='',lastTvFocusId=0,seeking=false,volDragging=false,seekUnlockTimer=0,curDetailId=0,curDetailData=null,libItems=[],progTimer=null,lastSyncedPos=-1;
+let filter='all',actorFilter='',bmQuickTag='高光',audioPresetIdx=0,page=1,totalPages=1,lastDur=0,lastMediaId=0,lastJumpMediaId=0,lastQueueSig='',lastTvFocusId=0,seeking=false,volDragging=false,seekUnlockTimer=0,curDetailId=0,curDetailData=null,libItems=[],progTimer=null,lastSyncedPos=-1;
 const $=id=>document.getElementById(id);
 const PLAY_SVG='<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
 const PAUSE_SVG='<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
@@ -543,7 +553,8 @@ async function loadJumpPoints(mid){if(!mid||mid===lastJumpMediaId)return;lastJum
 function pickFilter(f,el){filter=f;page=1;document.querySelectorAll('#chips .chip').forEach(c=>c.classList.remove('active'));el.classList.add('active');loadLib(false);}
 function clearActorFilter(){actorFilter='';$('actor-filter-bar').style.display='none';page=1;loadLib(false);}
 function renderCards(container,items,append){if(!append)container.innerHTML='';items.forEach(it=>{const b=document.createElement('button');b.className='media-card';b.onclick=()=>openDetail(it.id);b.innerHTML='<img loading="lazy" src="/companion/api/thumb/'+it.id+'" onerror="this.style.opacity=0">'+(it.res?'<span class="media-badge">'+it.res+'</span>':'')+'<div class="media-meta"><div class="media-title"></div><div class="media-sub"></div></div>';b.querySelector('.media-title').textContent=it.title;b.querySelector('.media-sub').textContent=[it.duration?Math.round(it.duration/60)+' 分钟':'',it.favorite?'♥':'',it.watched?'已看':''].filter(Boolean).join(' · ');container.appendChild(b);});}
-async function loadLib(append){const q=$('q').value.trim();const p=new URLSearchParams({filter,q,page:String(page)});if(actorFilter)p.set('actor',actorFilter);const r=await fetch('/companion/api/media?'+p.toString());if(!r.ok)return;const d=await r.json();const items=d.items||[];libItems=append?libItems.concat(items):items;renderCards($('grid'),items,append);$('btn-more').style.display=(d.hasMore?'':'none');}
+function goLibPage(next){const p=Math.max(1,Math.min(totalPages,Math.floor(next||1)));if(p===page)return;page=p;loadLib(false);window.scrollTo({top:0,behavior:'smooth'});}
+async function loadLib(append){const q=$('q').value.trim();const p=new URLSearchParams({filter,q,page:String(page)});if(actorFilter)p.set('actor',actorFilter);const r=await fetch('/companion/api/media?'+p.toString());if(!r.ok)return;const d=await r.json();const items=d.items||[];page=Math.max(1,Number(d.page||page)||1);totalPages=Math.max(1,Number(d.pages||1)||1);libItems=items;renderCards($('grid'),items,false);const pager=$('lib-pager');if(totalPages>1){pager.style.display='flex';$('pg-prev').disabled=page<=1;$('pg-next').disabled=page>=totalPages;$('pg-total').textContent='共 '+(d.total??items.length)+' 部';const sel=$('pg-select');sel.innerHTML='';for(let i=1;i<=totalPages;i++){const o=document.createElement('option');o.value=String(i);o.textContent='第 '+i+' / '+totalPages+' 页';if(i===page)o.selected=true;sel.appendChild(o);}}else{pager.style.display='none';}}
 async function loadActors(){const q=$('aq').value.trim();const r=await fetch('/companion/api/actors?q='+encodeURIComponent(q));if(!r.ok)return;const d=await r.json();const g=$('actor-grid');g.innerHTML='';(d.items||[]).forEach(a=>{const b=document.createElement('button');b.className='actor-card';b.onclick=()=>{actorFilter=a.name;$('actor-filter-name').textContent='当前演员：'+a.name;$('actor-filter-bar').style.display='flex';page=1;setTab('lib');loadLib(false);};b.innerHTML='<img loading="lazy" src="/companion/api/actor-portrait/'+a.id+'" onerror="this.style.opacity=0"><strong></strong><small></small>';b.querySelector('strong').textContent=a.name;b.querySelector('small').textContent=(a.count||0)+' 部';g.appendChild(b);});}
 async function loadPlaylists(){$('pl-detail').style.display='none';$('pl-list').style.display='';const r=await fetch('/companion/api/playlists');if(!r.ok)return;const d=await r.json();const el=$('pl-list');el.innerHTML='';(d.items||[]).forEach(pl=>{const b=document.createElement('button');b.className='pl-row';b.onclick=()=>openPlaylist(pl.id,pl.name);b.innerHTML='<strong></strong><span style="color:var(--muted);font-size:12.5px"></span>';b.querySelector('strong').textContent=pl.name;b.querySelector('span').textContent=(pl.count||0)+' 部 ›';el.appendChild(b);});}
 function setPlMode(m){$('pl-tab-list').className=m==='lists'?'active':'';$('pl-tab-bm').className=m==='bookmarks'?'active':'';$('pl-tab-rs').className=m==='streams'?'active':'';$('pl-wrap').style.display=m==='lists'?'':'none';$('bm-wrap').style.display=m==='bookmarks'?'':'none';$('rs-wrap').style.display=m==='streams'?'':'none';if(m==='bookmarks')loadBookmarks();if(m==='streams')loadRemoteStreams();}
@@ -920,7 +931,7 @@ export class LanCompanionServer{
     const resLabel=short>=4320?'8K':short>=2160?'4K':short>=1440?'2K':short>=1080?'1080P':short>=720?'720P':'';
     return {id:Number(r.id),title:priv?'隐私作品':String(r.catalog_localized_title||r.title||r.name||''),duration:Number(r.duration||0),res:resLabel,favorite:Boolean(r.favorite),watched:Boolean(r.watched)};
    });
-   sendJson(res,200,{items,hasMore:Number(data.page||1)<Number(data.pages||1)});
+   sendJson(res,200,{items,page:Number(data.page||page),pages:Math.max(1,Number(data.pages||1)),total:Number((data as {total?:unknown}).total??items.length),hasMore:Number(data.page||1)<Number(data.pages||1)});
    return;
   }
 

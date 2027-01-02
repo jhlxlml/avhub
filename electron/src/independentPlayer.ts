@@ -737,11 +737,12 @@ export class IndependentPlayer{
     if(action==='toggle-pip'){await this.setPip(s,!s.pip);return {ok:true,pip:Boolean(s.pip)};}
     if(action==='toggle-fullscreen'){
       if(s.stopped)throw new Error('播放窗口已关闭');
-      const p=s.client.playbackProperties??s.client.snapshot.properties;
-      const next=p.fullscreen!==true;
+      const raw=await s.client.command(['get_property','fullscreen']).catch(()=>s.client.snapshot.properties.fullscreen);
+      const next=raw!==true;
       if(next&&s.pip)await this.setPip(s,false);
       await s.client.command(['set_property','window-minimized',false]).catch(()=>{});
       await s.client.command(['set_property','fullscreen',next]);
+      s.client.snapshot.properties.fullscreen=next;
       await this.toast(s,next?'已进入全屏':'已退出全屏',1.4);
       return {ok:true,fullscreen:next};
     }
