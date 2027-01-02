@@ -10,7 +10,7 @@ declare global {
    mediaAction?:(mediaId:number,action:'reveal'|'open')=>Promise<unknown>;
    appCommand?:(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'|'toggle-fullscreen'|'exit-fullscreen')=>Promise<unknown>;
    dataLocation?:()=>Promise<unknown>;
- setTheme?:(theme:'dark'|'light')=>Promise<unknown>;
+ setTheme?:(theme:'dark'|'light'|'light-immersive')=>Promise<unknown>;
    exportBackup?:(full?:boolean)=>Promise<unknown>;
    exportNfo?:(options?:boolean|{onlyMatched?:boolean;mediaIds?:number[]})=>Promise<unknown>;
    exportCsv?:()=>Promise<unknown>;

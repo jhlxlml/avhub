@@ -3,10 +3,11 @@ import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,Copy,FolderOp
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import {usePreference} from '../hooks/usePreference';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
-import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,importLiveExternalHistory,pullLiveWebDav,pushLiveWebDav,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,sendLiveWebhook,testLiveWebDav,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
+import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,importLiveExternalHistory,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
 import {generateQrMatrix,qrMatrixToSvgPath} from '../lib/qrcode';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
+import type {PrivacyScope} from '../services/privacy';
 import {THEMES} from '../theme';
 
 const liveTabs=[
@@ -24,7 +25,7 @@ const liveSearchIndex:readonly {tab:LiveTabId;title:string;desc:string;keywords:
  {tab:'外观与首页',title:'界面主题',desc:'8 款深色影院与浅色美术馆主题',keywords:'主题 皮肤 暗黑 亮色 深色 浅色 外观 配色 石墨 温暖 纸色 午夜 星海 胶片 琥珀 霓虹 极光 绯红 樱雾 晨光 晴空 蔚蓝'},
  {tab:'外观与首页',title:'减少动画',desc:'同步尊重系统 prefers-reduced-motion',keywords:'动画 动效 过渡 性能 减少'},
  {tab:'外观与首页',title:'卡片悬停多帧预览',desc:'鼠标悬停媒体卡片时自动轮播关键帧预览（基于自有缓存）',keywords:'悬停 预览 多帧 缩略图 卡片 轮播 缓存'},
- {tab:'外观与首页',title:'JAV 隐私展示',desc:'即时隐藏标题番号并模糊封面',keywords:'隐私 模糊 封面 番号 隐藏'},
+ {tab:'外观与首页',title:'隐私模式与保护范围',desc:'一键隐藏标题并模糊封面（Ctrl+Shift+P），可选全部作品或仅 JAV 分类',keywords:'隐私 模糊 封面 番号 隐藏 防窥 保护 范围'},
  {tab:'外观与首页',title:'启动时自动增量扫描',desc:'打开应用时静默扫描已绑定目录，自动入库新增与变更文件',keywords:'启动 自动 扫描 刷新 增量 目录 同步'},
  {tab:'外观与首页',title:'首页精选轮播',desc:'自动切换、切换间隔、淡入叠化与悬停暂停',keywords:'首页 轮播 精选 切换 间隔 淡入 过渡 悬停 聚焦 固定'},
  {tab:'播放',title:'自动播放下一个视频',desc:'播完自动切至同目录或同剧集下一项',keywords:'连播 自动 下一集 下一部 队列 播放'},
@@ -75,6 +76,8 @@ const mpvShortcuts:[string,string[]][]=[
 
 const browseShortcuts:[string,string[]][]=[
  ['全局搜索与指令',['Ctrl + K','/']],
+ ['快速开关隐私模式',['Ctrl + Shift + P']],
+ ['老板键（隐身 + 停播 + 最小化）',['Ctrl + Shift + H']],
  ['收起 / 展开侧栏',['Ctrl + B']],
  ['返回上一页',['Alt + ←']],
  ['灯箱切图 / 缩放',['←','→','双击 / 滚轮']],
@@ -86,7 +89,7 @@ function KeyCombo({keys}:{keys:readonly string[]}){
  return <div className="kbd-combo">{keys.map((k,i)=><span key={k} className="kbd-part">{i>0&&<span className="kbd-sep">/</span>}<kbd>{k}</kbd></span>)}</div>;
 }
 
-export function Settings({liveMode=false,defaultStartPage='home',setDefaultStartPage,onExportBackup,onRestoreBackup,onCheckUpdates,availableUpdateVersion='',onOpenAvailableUpdate,autoScanOnStart=false,setAutoScanOnStart,autoCheckUpdates=false,setAutoCheckUpdates,playback,homePinned,onHomeUnpin,homeExcludeJav=false,setHomeExcludeJav,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;defaultStartPage?:'home'|'last'|'all'|'jav'|'history';setDefaultStartPage?:(p:'home'|'last'|'all'|'jav'|'history')=>void;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;availableUpdateVersion?:string;onOpenAvailableUpdate?:()=>void;autoScanOnStart?:boolean;setAutoScanOnStart?:(b:boolean)=>void;autoCheckUpdates?:boolean;setAutoCheckUpdates?:(b:boolean)=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeExcludeJav?:boolean;setHomeExcludeJav?:(b:boolean)=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
+export function Settings({liveMode=false,defaultStartPage='home',setDefaultStartPage,onExportBackup,onRestoreBackup,onCheckUpdates,availableUpdateVersion='',onOpenAvailableUpdate,autoScanOnStart=false,setAutoScanOnStart,autoCheckUpdates=false,setAutoCheckUpdates,playback,homePinned,onHomeUnpin,homeExcludeJav=false,setHomeExcludeJav,homeRotation,setHomeRotation,theme,setTheme,privacy,setPrivacy,privacyScope='all',setPrivacyScope,reduced,setReduced,count,setCount,notify}:{liveMode?:boolean;defaultStartPage?:'home'|'last'|'all'|'jav'|'history';setDefaultStartPage?:(p:'home'|'last'|'all'|'jav'|'history')=>void;onExportBackup?:(full:boolean)=>void;onRestoreBackup?:()=>void;onCheckUpdates?:()=>void;availableUpdateVersion?:string;onOpenAvailableUpdate?:()=>void;autoScanOnStart?:boolean;setAutoScanOnStart?:(b:boolean)=>void;autoCheckUpdates?:boolean;setAutoCheckUpdates?:(b:boolean)=>void;playback:PlaybackPreferences;homePinned:string;onHomeUnpin:()=>void;homeExcludeJav?:boolean;setHomeExcludeJav?:(b:boolean)=>void;homeRotation:HomeRotation;setHomeRotation:Dispatch<SetStateAction<HomeRotation>>;theme:string;setTheme:(s:string)=>void;privacy:boolean;setPrivacy:(b:boolean)=>void;privacyScope?:PrivacyScope;setPrivacyScope?:(s:PrivacyScope)=>void;reduced:boolean;setReduced:(b:boolean)=>void;count:number;setCount:(n:number)=>void;notify:(s:string)=>void}){
  const liveIds=liveTabs.map(t=>t.id);
  const [group,setGroup]=useState<string>(liveMode?liveTabs[0].id:previewGroups[0]);
  const [groupFilter,setGroupFilter]=useState('');
@@ -107,17 +110,6 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [companionBusy,setCompanionBusy]=useState(false);
  const [companionUrlIdx,setCompanionUrlIdx]=useState(0);
  const [companionCopied,setCompanionCopied]=useState(false);
- const [davUrl,setDavUrl]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-url')||'';}catch{return '';}});
- const [davUser,setDavUser]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-user')||'';}catch{return '';}});
- const [davPass,setDavPass]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-pass')||'';}catch{return '';}});
- const [davBusy,setDavBusy]=useState(false);
- const [davStatus,setDavStatus]=useState('');
- const [davAutoPull,setDavAutoPull]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-auto-pull')==='1';}catch{return false;}});
- const [davAutoPush,setDavAutoPush]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webdav-auto-push')==='1';}catch{return false;}});
- const [whEnabled,setWhEnabled]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webhook-enabled')==='1';}catch{return false;}});
- const [whProvider,setWhProvider]=useState<'bark'|'feishu'|'wecom'|'generic'>(()=>{try{const v=localStorage.getItem('cinema-os-v2:webhook-provider');return v==='feishu'||v==='wecom'||v==='generic'?v:'bark';}catch{return 'bark';}});
- const [whUrl,setWhUrl]=useState(()=>{try{return localStorage.getItem('cinema-os-v2:webhook-url')||'';}catch{return '';}});
- const [whBusy,setWhBusy]=useState(false);
  const [extImpBusy,setExtImpBusy]=useState(false);
 
  useEffect(()=>{
@@ -243,7 +235,8 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
        </div>
        <div className="setting-row"><div><h3>减少动画</h3><p>同步尊重系统 prefers-reduced-motion</p></div><input aria-label="减少动画" type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/></div>
        <div className="setting-row"><div><h3>卡片悬停多帧预览</h3><p>悬停媒体卡片 0.4 秒后自动轮播关键帧预览，减弱动画或隐私模式下自动停用</p></div><input aria-label="卡片悬停多帧预览" type="checkbox" checked={hoverPreview} onChange={e=>{const next=e.target.checked;setHoverPreview(next);try{localStorage.setItem('cinema-os-hover-preview',next?'true':'false');}catch{}document.documentElement.dataset.hoverPreview=next?'true':'false';}}/></div>
-       <div className="setting-row"><div><h3>JAV 隐私展示</h3><p>即时隐藏标题番号并模糊封面</p></div><input aria-label="JAV 隐私展示" type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/></div>
+       <div className="setting-row"><div><h3>隐私模式</h3><p>即时隐藏标题、文件名与播放栏信息并深度模糊封面（随时按 Ctrl+Shift+P 切换）</p></div><input aria-label="隐私模式" type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/></div>
+       {setPrivacyScope&&<div className="setting-row"><div><h3>隐私保护范围</h3><p>默认保护全部作品（含未刮削与其他视频），也可切为仅保护 JAV 分类</p></div><div className="segmented-inline" role="group" aria-label="隐私保护范围">{([['all','全部作品'],['jav','仅 JAV 分类']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={privacyScope===val} onClick={()=>{setPrivacyScope(val);notify(`隐私保护范围已设为「${label}」。`);}}>{label}</button>)}</div></div>}
        {setAutoScanOnStart&&<div className="setting-row"><div><h3>启动时自动增量扫描</h3><p>打开应用时静默扫描已绑定目录，自动入库新增与变更文件</p></div><input aria-label="启动时自动增量扫描" type="checkbox" checked={autoScanOnStart} onChange={e=>setAutoScanOnStart(e.target.checked)}/></div>}
        {setDefaultStartPage&&<div className="setting-row"><div><h3>默认启动页面</h3><p>下次打开应用时直接进入指定页面或恢复上次浏览位置</p></div><div className="segmented-inline" role="group" aria-label="默认启动页面">{([['home','首页'],['last','上次浏览页'],['all','全部媒体'],['jav','JAV 影像库'],['history','最近播放']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={defaultStartPage===val} onClick={()=>setDefaultStartPage(val)}>{label}</button>)}</div></div>}
       </div>
@@ -257,7 +250,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
       {homePinned&&<Notice>当前固定作品：{homePinned}。<Button onClick={onHomeUnpin}>恢复每日精选</Button></Notice>}
       <div className="settings-card">
        <div className="setting-row"><div><h3>自动切换精选作品</h3><p>按候选顺序循环展示</p></div><input type="checkbox" aria-label="自动切换精选作品" checked={homeRotation.enabled} onChange={e=>setHomeRotation(v=>({...v,enabled:e.target.checked}))}/></div>
-       {setHomeExcludeJav&&<div className="setting-row"><div><h3>今日精选排除 JAV 类型</h3><p>默认不排除；开启隐私模式时会自动排除 JAV</p></div><input type="checkbox" aria-label="今日精选排除 JAV 类型" checked={homeExcludeJav} onChange={e=>setHomeExcludeJav(e.target.checked)}/></div>}
+       {setHomeExcludeJav&&<div className="setting-row"><div><h3>今日精选排除 JAV 类型</h3><p>默认不排除；开启后首页精选轮播将自动跳过 JAV 分类</p></div><input type="checkbox" aria-label="今日精选排除 JAV 类型" checked={homeExcludeJav} onChange={e=>setHomeExcludeJav(e.target.checked)}/></div>}
        <div className="setting-row"><div><h3>切换间隔</h3><p>5–120 秒</p></div><label className="rotation-interval"><input type="range" aria-label="精选自动切换间隔" min="5" max="120" step="1" value={homeRotation.seconds} onChange={e=>setHomeRotation(v=>({...v,seconds:Number(e.target.value)}))}/><output>{homeRotation.seconds} 秒</output></label></div>
        <div className="setting-row"><div><h3>切换效果</h3></div><div className="segmented-inline" role="group" aria-label="精选切换效果">{([['fade','淡入叠化'],['none','直接切换']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={homeRotation.transition===val} onClick={()=>setHomeRotation(v=>({...v,transition:val}))}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>过渡时长</h3><p>100–1500 毫秒</p></div><label className="rotation-interval"><input type="range" aria-label="精选淡入过渡时长" min="100" max="1500" step="50" disabled={homeRotation.transition==='none'} value={homeRotation.transitionMs} onChange={e=>setHomeRotation(v=>({...v,transitionMs:Number(e.target.value)}))}/><output>{homeRotation.transitionMs} ms</output></label></div>
@@ -273,25 +266,28 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
        <div className="setting-row"><div><h3>自动播放下一个视频</h3><p>播完自动切至同目录或同剧集下一项</p></div><input aria-label="自动播放下一个视频" type="checkbox" checked={serverPrefs.autoNext} disabled={liveBusy} onChange={e=>void saveLivePlaybackPref({autoNext:e.target.checked},{autoNext:e.target.checked})}/></div>
        <div className="setting-row"><div><h3>连播切换范围</h3></div><div className="segmented-inline" role="group" aria-label="连播切换范围">{([['directory','同目录'],['series','同剧集']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.queueScope===val} onClick={()=>void saveLivePlaybackPref({queueScope:val},{queueScope:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>继续上次进度</h3><p>打开视频时自动接续上次播放位置</p></div><input aria-label="继续上次进度" type="checkbox" checked={playback.resume} onChange={e=>playback.setResume(e.target.checked)}/></div>
+       <div className="setting-row"><div><h3>MPV 最小化行为</h3><p>默认最小化时自动转为紧贴右下角悬浮栏的原画无损画中画小窗</p></div><div className="segmented-inline" role="group" aria-label="MPV 最小化行为"><button type="button" aria-pressed={autoPipOnMinimize} onClick={()=>{setAutoPipOnMinimize(true);try{localStorage.setItem('cinema-os-v2:auto-pip-on-minimize','1');}catch{}notify('已开启：最小化 MPV 时自动转为右下角画中画小窗');}}>自动画中画小窗</button><button type="button" aria-pressed={!autoPipOnMinimize} onClick={()=>{setAutoPipOnMinimize(false);try{localStorage.setItem('cinema-os-v2:auto-pip-on-minimize','0');}catch{}notify('已设为：最小化时隐藏画面并收进右下角悬浮栏');}}>仅收进悬浮栏</button></div></div>
+       <div className="setting-row"><div><h3>默认首选音轨语言</h3><p>多音轨影片启动 MPV 时自动优先选择（不覆盖单部手动切换）</p></div><div className="segmented-inline" role="group" aria-label="默认首选音轨语言">{([['auto','自动'],['ja','日语'],['zh','中文'],['en','英语']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={preferredAudioLang===val} onClick={()=>{setPreferredAudioLang(val);notify(`首选音轨语言已设为「${label}」。`);}}>{label}</button>)}</div></div>
+       <div className="setting-row"><div><h3>画质策略</h3><p>原始文件无损直出，禁止静默有损转码</p></div><Badge tone="green">原始无损</Badge></div>
       </div>
      </div>
 
-     <div className="settings-group">
-      <h2 className="settings-group-title">播放器控制</h2>
+     <details className="settings-group settings-advanced-disclosure">
+      <summary className="settings-advanced-summary">
+       <span>高级播放与键鼠控制</span>
+       <small>跳播策略、画面增强、键鼠映射、启动窗口与截图目录</small>
+      </summary>
       <div className="settings-card">
        <div className="setting-row"><div><h3>跳播模式</h3><p>拖动进度条与快进时的帧定位策略</p></div><div className="segmented-inline" role="group" aria-label="跳播模式">{([['fast','快速'],['smart','智能'],['exact','精确']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvSeekPolicy===val} onClick={()=>void saveLivePlaybackPref({mpvSeekPolicy:val},{mpvSeekPolicy:val})}>{label}</button>)}</div></div>
-       <div className="setting-row"><div><h3>MPV 实时画质与夜间音效预设</h3><p>零重编码、不改原文件，启动独立 MPV 时实时生效（夜间影院启用动态压缩防半夜巨响）</p></div><div className="segmented-inline" role="group" aria-label="MPV 实时增强预设">{([['none','原画默认'],['night','夜间影院'],['vivid','清晰锐化'],['shadow','暗部提亮'],['warm','护眼柔和']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvEnhancePreset===val} onClick={()=>void saveLivePlaybackPref({mpvEnhancePreset:val},{mpvEnhancePreset:val})}>{label}</button>)}</div></div>
-       <div className="setting-row"><div><h3>MPV 最小化行为</h3><p>默认最小化时自动收缩为紧贴右下角悬浮栏正上方的原画无损画中画小窗；也可切为仅收进悬浮栏隐藏画面</p></div><div className="segmented-inline" role="group" aria-label="MPV 最小化行为"><button type="button" aria-pressed={autoPipOnMinimize} onClick={()=>{setAutoPipOnMinimize(true);try{localStorage.setItem('cinema-os-v2:auto-pip-on-minimize','1');}catch{}notify('已开启：最小化 MPV 时自动转为右下角画中画小窗');}}>自动画中画小窗</button><button type="button" aria-pressed={!autoPipOnMinimize} onClick={()=>{setAutoPipOnMinimize(false);try{localStorage.setItem('cinema-os-v2:auto-pip-on-minimize','0');}catch{}notify('已设为：最小化时隐藏画面并收进右下角悬浮栏');}}>仅收进悬浮栏</button></div></div>
+       <div className="setting-row"><div><h3>MPV 实时画面增强预设</h3><p>零重编码、不改原文件；深夜防炸耳/人声清晰等音效预设可在播放时于右下角 MPV 控制台实时切换</p></div><div className="segmented-inline" role="group" aria-label="MPV 实时增强预设">{([['none','原画默认'],['vivid','清晰锐化'],['shadow','暗部提亮'],['warm','护眼柔和']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvEnhancePreset===val||(val==='none'&&serverPrefs.mpvEnhancePreset==='night')} onClick={()=>void saveLivePlaybackPref({mpvEnhancePreset:val},{mpvEnhancePreset:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>MPV 鼠标侧键功能</h3><p>独立播放器内按下鼠标侧键后退/前进的功能（按住 Ctrl + 侧键可执行辅助切集或快进）</p></div><div className="segmented-inline" role="group" aria-label="MPV 鼠标侧键功能">{([['seek','快退/快进'],['playlist','上一/下集'],['chapter','上一/下章节'],['bookmark','上一/下书签'],['speed','调倍速']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mouseSideAction===val} onClick={()=>void saveLivePlaybackPref({mouseSideAction:val},{mouseSideAction:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>MPV 鼠标滚轮功能</h3><p>独立播放器内上下滚动滚轮的默认操作（下次打开播放器生效）</p></div><div className="segmented-inline" role="group" aria-label="MPV 鼠标滚轮功能">{([['volume','调节音量（默认）'],['seek','快进 / 快退']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvWheelAction===val} onClick={()=>void saveLivePlaybackPref({mpvWheelAction:val},{mpvWheelAction:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>MPV 默认启动窗口模式</h3><p>新启动独立 MPV 播放窗口时的默认状态</p></div><div className="segmented-inline" role="group" aria-label="MPV 默认启动窗口模式">{([['normal','普通窗口'],['fullscreen','自动全屏'],['ontop','启动即置顶']] as const).map(([val,label])=><button key={val} type="button" disabled={liveBusy} aria-pressed={serverPrefs.mpvStartWindow===val} onClick={()=>void saveLivePlaybackPref({mpvStartWindow:val},{mpvStartWindow:val})}>{label}</button>)}</div></div>
        <div className="setting-row"><div><h3>鼠标侧键跳播步长</h3><p>1–120 秒</p></div><div className="actions"><input className="compact-num-input" aria-label="侧键跳播步长" type="number" min={1} max={120} value={serverPrefs.mouseSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,mouseSeekSeconds:Number(e.target.value)||5}))}/><Button disabled={liveBusy} onClick={()=>void saveMouseSeek(serverPrefs.mouseSeekSeconds)}>保存</Button></div></div>
        <div className="setting-row"><div><h3>键盘快进 / 快退步长（←/→ 与 J/L）</h3><p>短步长 1–60 秒 · 长步长 5–120 秒（下次打开播放器生效）</p></div><div className="actions"><input className="compact-num-input" aria-label="方向键跳播步长" type="number" min={1} max={60} value={serverPrefs.keyboardSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,keyboardSeekSeconds:Number(e.target.value)||5}))}/><input className="compact-num-input" aria-label="JL 键跳播步长" type="number" min={5} max={120} value={serverPrefs.keyboardLongSeekSeconds} onChange={e=>setServerPrefs(s=>({...s,keyboardLongSeekSeconds:Number(e.target.value)||10}))}/><Button disabled={liveBusy} onClick={()=>{const k=Math.max(1,Math.min(60,Math.round(serverPrefs.keyboardSeekSeconds)));const lk=Math.max(5,Math.min(120,Math.round(serverPrefs.keyboardLongSeekSeconds)));void saveLivePlaybackPref({keyboardSeekSeconds:k,keyboardLongSeekSeconds:lk},{keyboardSeekSeconds:k,keyboardLongSeekSeconds:lk});}}>保存</Button></div></div>
        <div className="setting-row"><div><h3>原分辨率截图目录（C 键）</h3><p>{serverPrefs.screenshotDir||serverPrefs.screenshotEffective||'默认应用截图目录'}</p></div><div className="actions"><Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const picked=await chooseLiveFolder('screenshots');if(picked){const saved=await saveLiveScreenshotSettings(picked);setServerPrefs(prev=>({...prev,screenshotDir:typeof saved.directory==='string'?saved.directory:picked,screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:picked}));notify('截图目录已更新。');}}catch(err){notify(err instanceof Error?err.message:'保存截图目录失败');}finally{setLiveBusy(false);}}}>选择目录</Button>{serverPrefs.screenshotDir&&<Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const saved=await saveLiveScreenshotSettings('');setServerPrefs(prev=>({...prev,screenshotDir:'',screenshotEffective:typeof saved.effective_directory==='string'?saved.effective_directory:typeof saved.default_directory==='string'?saved.default_directory:''}));notify('已恢复默认截图目录。');}catch(err){notify(err instanceof Error?err.message:'恢复默认截图目录失败');}finally{setLiveBusy(false);}}}>恢复默认</Button>}</div></div>
-       <div className="setting-row"><div><h3>画质策略</h3><p>原始文件无损直出，禁止静默有损转码</p></div><Badge tone="green">原始无损</Badge></div>
-       <div className="setting-row"><div><h3>默认首选音轨语言</h3><p>多音轨影片启动 MPV 时自动优先选择（不覆盖单部手动切换）</p></div><div className="segmented-inline" role="group" aria-label="默认首选音轨语言">{([['auto','自动'],['ja','日语'],['zh','中文'],['en','英语']] as const).map(([val,label])=><button key={val} type="button" aria-pressed={preferredAudioLang===val} onClick={()=>{setPreferredAudioLang(val);notify(`首选音轨语言已设为「${label}」。`);}}>{label}</button>)}</div></div>
       </div>
-     </div>
+     </details>
 
      <div className="settings-group">
       <h2 className="settings-group-title">局域网伴侣与手机无线遥控</h2>
@@ -506,95 +502,6 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
           };
           reader.readAsText(file,'utf-8');
          }}/></label>
-        </div>
-       </div>
-      </div>
-     </div>}
-     {liveMode&&<div className="settings-group">
-      <h2 className="settings-group-title">WebDAV 多设备云同步（跨电脑同步观影记忆）</h2>
-      <div className="settings-card">
-       <div className="setting-row">
-        <div>
-         <h3>同步服务器配置（坚果云 / 群晖 NAS / Alist / Nextcloud）</h3>
-         <p>仅同步观看进度、收藏、评分、观影笔记、精彩书签与片单（不上传大视频文件），按时间戳智能增量合并。</p>
-        </div>
-       </div>
-       <div className="setting-row" style={{flexDirection:'column',alignItems:'stretch',gap:10}}>
-        <div className="hub-form-grid" style={{gridTemplateColumns:'2fr 1fr 1fr'}}>
-         <input aria-label="WebDAV 地址" placeholder="WebDAV 目录地址，如 https://dav.jianguoyun.com/dav/AVHub" value={davUrl} onChange={e=>{setDavUrl(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-url',e.target.value);}catch{}}}/>
-         <input aria-label="WebDAV 用户名" placeholder="用户名 / 邮箱" value={davUser} onChange={e=>{setDavUser(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-user',e.target.value);}catch{}}}/>
-         <input aria-label="WebDAV 应用密码" type="password" placeholder="应用专用密码" value={davPass} onChange={e=>{setDavPass(e.target.value);try{localStorage.setItem('cinema-os-v2:webdav-pass',e.target.value);}catch{}}}/>
-        </div>
-        <div className="actions" style={{flexWrap:'wrap'}}>
-         <Button disabled={davBusy||!davUrl.trim()} onClick={async()=>{
-          setDavBusy(true);setDavStatus('');
-          try{
-           const res=await testLiveWebDav(davUrl.trim(),davUser.trim(),davPass);
-           setDavStatus(`连接正常（HTTP ${String(res.status??200)}），目标文件：${String(res.target||'')}`);
-           notify('WebDAV 连通性测试通过。');
-          }catch(err){const msg=err instanceof Error?err.message:'WebDAV 连接失败';setDavStatus(msg);notify(msg);}
-          finally{setDavBusy(false);}
-         }}>测试连通</Button>
-         <Button className="primary" disabled={davBusy||!davUrl.trim()} onClick={async()=>{
-          setDavBusy(true);setDavStatus('');
-          try{
-           const res=await pushLiveWebDav(davUrl.trim(),davUser.trim(),davPass,true);
-           const c=(res.counts&&typeof res.counts==='object'?res.counts:{}) as Record<string,number>;
-           const msg=`双向合并并上传成功（${formatBytes(Number(res.bytes??0))||'已写入'} · 影片状态 ${c.media??0} · 书签 ${c.bookmarks??0} · 片单 ${c.playlists??0}）`;
-           setDavStatus(msg);notify(msg);
-          }catch(err){const msg=err instanceof Error?err.message:'WebDAV 上传同步失败';setDavStatus(msg);notify(msg);}
-          finally{setDavBusy(false);}
-         }}><Upload size={14}/>{davBusy?'同步中…':'双向合并并上传'}</Button>
-         <Button disabled={davBusy||!davUrl.trim()} onClick={async()=>{
-          setDavBusy(true);setDavStatus('');
-          try{
-           const res=await pullLiveWebDav(davUrl.trim(),davUser.trim(),davPass);
-           const s=(res.stats&&typeof res.stats==='object'?res.stats:{}) as Record<string,number>;
-           const msg=`已从云端拉取合并：更新影片 ${s.media_updated??0} 部 · 新增书签 ${s.bookmarks_added??0} 条 · 合并片单 ${s.playlists_merged??0} 个`;
-           setDavStatus(msg);notify(msg);
-          }catch(err){const msg=err instanceof Error?err.message:'WebDAV 拉取合并失败';setDavStatus(msg);notify(msg);}
-          finally{setDavBusy(false);}
-         }}><Download size={14}/>仅从云端拉取合并</Button>
-        </div>
-        {davStatus&&<div className={`hub-banner ${davStatus.includes('失败')?'is-error':''}`}>{davStatus}</div>}
-       </div>
-       <div className="setting-row">
-        <div><h3>启动时自动拉取云端更新</h3><p>打开 AVHub 后自动从 WebDAV 拉取并合并其他电脑的新进度、书签与片单</p></div>
-        <Button className={davAutoPull?'primary':undefined} aria-pressed={davAutoPull} onClick={()=>{const next=!davAutoPull;setDavAutoPull(next);try{localStorage.setItem('cinema-os-v2:webdav-auto-pull',next?'1':'0');}catch{}}}>{davAutoPull?'已开启':'已关闭'}</Button>
-       </div>
-       <div className="setting-row">
-        <div><h3>每 30 分钟后台自动双向同步</h3><p>定时先合并远端再上传本地变更，彻底免去手动同步操作</p></div>
-        <Button className={davAutoPush?'primary':undefined} aria-pressed={davAutoPush} onClick={()=>{const next=!davAutoPush;setDavAutoPush(next);try{localStorage.setItem('cinema-os-v2:webdav-auto-push',next?'1':'0');}catch{}}}>{davAutoPush?'已开启':'已关闭'}</Button>
-       </div>
-      </div>
-     </div>}
-     {liveMode&&<div className="settings-group">
-      <h2 className="settings-group-title">任务完成 Webhook 手机推送</h2>
-      <div className="settings-card">
-       <div className="setting-row">
-        <div>
-         <h3>自动推送 AI 字幕队列与扫描完成提醒</h3>
-         <p>支持 Bark、飞书机器人、企业微信机器人与自定义 JSON Webhook，人离开电脑也能第一时间收到任务完成或异常通知。</p>
-        </div>
-        <Button className={whEnabled?'primary':undefined} aria-pressed={whEnabled} onClick={()=>{const next=!whEnabled;setWhEnabled(next);try{localStorage.setItem('cinema-os-v2:webhook-enabled',next?'1':'0');}catch{}}}>{whEnabled?'已开启':'已关闭'}</Button>
-       </div>
-       <div className="setting-row" style={{flexDirection:'column',alignItems:'stretch',gap:10}}>
-        <div className="hub-form-grid" style={{gridTemplateColumns:'160px 1fr auto'}}>
-         <select aria-label="推送通道类型" value={whProvider} onChange={e=>{const v=e.target.value as 'bark'|'feishu'|'wecom'|'generic';setWhProvider(v);try{localStorage.setItem('cinema-os-v2:webhook-provider',v);}catch{}}}>
-          <option value="bark">Bark (iOS)</option>
-          <option value="feishu">飞书机器人</option>
-          <option value="wecom">企业微信机器人</option>
-          <option value="generic">自定义 JSON</option>
-         </select>
-         <input aria-label="Webhook 地址" placeholder={whProvider==='bark'?'如 https://api.day.app/你的Key':'填写机器人 Webhook URL'} value={whUrl} onChange={e=>{setWhUrl(e.target.value);try{localStorage.setItem('cinema-os-v2:webhook-url',e.target.value);}catch{}}}/>
-         <Button className="primary" disabled={whBusy||!whUrl.trim()} onClick={async()=>{
-          setWhBusy(true);
-          try{
-           await sendLiveWebhook(whProvider,whUrl.trim(),'AVHub 测试推送','Webhook 手机推送配置成功！后续 AI 字幕队列完成时将自动通知你。','test');
-           notify('测试推送已发送，请检查手机通知。');
-          }catch(err){notify(err instanceof Error?err.message:'测试推送失败');}
-          finally{setWhBusy(false);}
-         }}>{whBusy?'发送中…':'发送测试'}</Button>
         </div>
        </div>
       </div>

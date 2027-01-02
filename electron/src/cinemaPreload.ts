@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('cinemaReadOnly',{
  mediaAction:(mediaId:number,action:'reveal'|'open'):Promise<unknown>=>ipcRenderer.invoke('cinema:media-action',{mediaId,action}),
  appCommand:(command:'data-folder'|'project-page'|'boss-hide'|'screenshots-folder'|'toggle-fullscreen'|'exit-fullscreen'):Promise<unknown>=>ipcRenderer.invoke('cinema:app-command',command),
  dataLocation:():Promise<unknown>=>ipcRenderer.invoke('cinema:data-location'),
- setTheme:(theme:'dark'|'light'):Promise<unknown>=>ipcRenderer.invoke('cinema:set-theme',theme),
+ setTheme:(theme:'dark'|'light'|'light-immersive'):Promise<unknown>=>ipcRenderer.invoke('cinema:set-theme',theme),
  exportBackup:(full=false):Promise<unknown>=>ipcRenderer.invoke('cinema:export-backup',full),
  exportNfo:(options:boolean|{onlyMatched?:boolean;mediaIds?:number[]}=false):Promise<unknown>=>ipcRenderer.invoke('cinema:export-nfo',options),
  exportCsv:():Promise<unknown>=>ipcRenderer.invoke('cinema:export-csv'),

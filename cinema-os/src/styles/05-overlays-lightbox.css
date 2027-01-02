@@ -49,28 +49,6 @@
   border: 1px solid var(--border);
 }
 
-/* 3. Topbar theme appearance pill group & Library compact recycle popover */
-.topbar-theme-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 34px;
-  padding: 2px;
-  margin-left: 4px;
-  border-radius: 999px;
-  background: var(--field);
-  border: 1px solid var(--border);
-}
-.topbar-theme-group .button {
-  min-width: 28px;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  border: 0;
-  background: transparent;
-}
 .topbar .detail-back {
   min-width: 34px;
   width: 34px;
@@ -93,56 +71,12 @@
 .poster-watched {
   color: var(--green);
 }
-.topbar-theme-group .button:hover {
-  background: var(--hover);
-}
-.app:has(.page-home) .topbar-theme-group,
-.app:has(.page-detail):has(.detail-hero:not(.without-artwork)) .topbar-theme-group {
-  background: rgba(14, 18, 22, 0.42);
-  border-color: rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.recycle-menu-wrap {
-  position: relative;
-  display: inline-flex;
-}
-.recycle-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  z-index: 60;
-  min-width: 164px;
-  padding: 6px;
-  border-radius: var(--radius-md);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  animation: modal-in var(--motion-fast) both;
-}
-.recycle-popover > button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 36px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  color: var(--text);
-  text-align: left;
-}
-.recycle-popover > button:hover {
-  background: var(--hover);
-}
 
 /* 4. Unified glass material for overlays, modals, dock, and toasts */
 .more-popover,
 .context-menu,
 .theme-popover,
 .cover-size-popover,
-.recycle-popover,
 dialog.modal,
 .playback-dock,
 .toast {
@@ -388,20 +322,20 @@ dialog.modal.modal-lightbox::backdrop {
 }
 
 /* Global scrollbar, sidebar active indicator, card elevation & scraper lightbox zoom */
-::-webkit-scrollbar {
+:where(:not(html, body))::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
-::-webkit-scrollbar-track {
+:where(:not(html, body))::-webkit-scrollbar-track {
   background: transparent;
 }
-::-webkit-scrollbar-thumb {
+:where(:not(html, body))::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--dim) 45%, transparent);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
-::-webkit-scrollbar-thumb:hover {
+:where(:not(html, body))::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--muted) 72%, transparent);
   border: 2px solid transparent;
   background-clip: content-box;

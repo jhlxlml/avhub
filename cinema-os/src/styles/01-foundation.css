@@ -341,7 +341,7 @@ label input,label select,label textarea {
   color: var(--accent-ink);
 }
 
-::-webkit-scrollbar-thumb {
+:where(:not(html, body))::-webkit-scrollbar-thumb {
   background: var(--border-strong);
 }
 

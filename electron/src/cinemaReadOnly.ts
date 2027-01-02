@@ -25,7 +25,7 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  const entry=pathToFileURL(path.join(normalizedRoot,'cinema-os/dist/index.html')).href;
  const expected=JSON.parse(readFileSync(path.join(root,'app/build-info.json'),'utf8')) as {api_protocol:number;build_id:string};
  nativeTheme.themeSource='dark';
- const window=new BrowserWindow({title:'AVHub',icon:loadDesktopIcon(root,process.resourcesPath,app.isPackaged),show:app.isPackaged||process.env.AVHUB_HEADLESS_TEST!=='1',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'persist:cinema-os'}});
+ const window=new BrowserWindow({title:'AVHub',icon:loadDesktopIcon(root,process.resourcesPath,app.isPackaged),show:app.isPackaged||process.env.AVHUB_HEADLESS_TEST!=='1',width:1440,height:900,minWidth:608,minHeight:400,backgroundColor:'#141516',autoHideMenuBar:true,titleBarStyle:'hidden',titleBarOverlay:{color:'#00000000',symbolColor:'#f3f4f6',height:56},webPreferences:{preload:path.join(__dirname,'cinemaPreload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,partition:'persist:cinema-os'}});
  const detachScraper=attachCinemaScraper(root,window,entry);
  const requests=new Map<string,{controller:AbortController;cancelled:boolean}>();
  const trusted=(event:Electron.IpcMainInvokeEvent)=>{
@@ -461,9 +461,14 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
  });
  ipcMain.handle('cinema:set-theme',(event,theme:unknown)=>{
   trusted(event);
-  const next=theme==='light'?'light':'dark';
+  const raw=typeof theme==='string'?theme:'dark';
+  const next=raw.startsWith('light')?'light':'dark';
+  const overlayLightSymbols=raw==='dark'||raw==='light-immersive';
   nativeTheme.themeSource=next;
   window.setBackgroundColor(next==='dark'?'#141516':'#f6f7f8');
+  if(process.platform==='win32'&&typeof window.setTitleBarOverlay==='function'){
+   window.setTitleBarOverlay({color:'#00000000',symbolColor:overlayLightSymbols?'#f3f4f6':'#18181b',height:56});
+  }
  });
  ipcMain.handle('cinema:export-backup',async(event,full:unknown)=>{
   trusted(event);

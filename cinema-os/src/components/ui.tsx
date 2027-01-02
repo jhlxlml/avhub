@@ -3,6 +3,7 @@ import {X,ArrowUpRight,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,typ
 import {openContextMenu} from './ContextMenu';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import {fetchLiveHoverPreview} from '../services/LiveCatalog';
+import {isMediaPrivate,type PrivacyScope} from '../services/privacy';
 import type {Media} from '../types/catalog';
 if(typeof document!=='undefined'&&typeof localStorage!=='undefined'){
  try{document.documentElement.dataset.hoverPreview=localStorage.getItem('cinema-os-hover-preview')==='false'?'false':'true';}catch{}
@@ -71,10 +72,10 @@ function resolutionTag(resolution:string){
  if(shortEdge>0)return 'SD';
  return '';
 }
-export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,onFavorite,onPlay,onPlayAt,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlayAt?:(seconds:number)=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:(shiftKey?:boolean)=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
+export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,privacyScope='all',onOpen,onFavorite,onPlay,onPlayAt,onPlaylist,selected,onSelect,selectMode=false,landscape=false,readOnly=false,moreItems,onOpenExternal}:{media:Media;privacy:boolean;privacyScope?:PrivacyScope;onOpen:()=>void;onFavorite:()=>void;onPlay:()=>void;onPlayAt?:(seconds:number)=>void;onPlaylist:()=>void;selected?:boolean;onSelect?:(shiftKey?:boolean)=>void;selectMode?:boolean;landscape?:boolean;readOnly?:boolean;moreItems?:{label:string;onSelect:()=>void;icon?:LucideIcon;disabled?:boolean;danger?:boolean}[];onOpenExternal?:()=>void}){
  const media=useLiveArtwork(rawMedia);
- const hidden=privacy&&media.mediaType==='jav';
  const live=media.dataOrigin==='live';
+ const hidden=isMediaPrivate(privacy,media.mediaType,live?privacyScope:'jav');
  const resPill=live?resolutionTag(media.technical.resolution):'';
  const durationClock=live?formatDurationClock(media.nativeData?.durationSeconds??0):'';
  const sizeLabel=live?formatFileSize(media.fileSizeBytes):'';
@@ -151,7 +152,7 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,onOpen,on
    {!live&&<span className="poster-word">{hidden?'PRIVATE':media.originalTitle.split(' ').slice(0,2).join('\n')}</span>}
    {remainLabel&&<span className="poster-remaining">{remainLabel}</span>}
    {durationClock&&<span className="poster-duration">{durationClock}</span>}
-  </button>{activePreviewSrc&&previewClock&&!hidden&&(onPlayAt?<button type="button" className="poster-scrub-clock" title={`从 ${previewClock} 空降播放`} onClick={e=>{e.stopPropagation();onPlayAt(previewSec);}}><Play size={10} fill="currentColor"/><span>{previewClock}</span></button>:<span className="poster-scrub-clock" aria-hidden="true">{previewClock}</span>)}{onSelect&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onClick={e=>{if(e.shiftKey){e.preventDefault();onSelect(true);}}} onChange={()=>onSelect(false)}/>}
+  </button>{activePreviewSrc&&previewClock&&!hidden&&(onPlayAt?<button type="button" className="poster-scrub-clock" title={`从 ${previewClock} 空降播放`} onClick={e=>{e.stopPropagation();onPlayAt(previewSec);}}><Play size={10} fill="currentColor"/><span>{previewClock}</span></button>:<span className="poster-scrub-clock" aria-hidden="true">{previewClock}</span>)}{onSelect&&(!live||selectMode)&&<input className="card-select" type="checkbox" aria-label={`选择 ${hidden?'隐私作品':media.title}`} checked={selected} onClick={e=>{if(e.shiftKey){e.preventDefault();onSelect(true);}}} onChange={()=>onSelect(false)}/>}
   {(!readOnly||live)&&!selectMode&&<div className="card-tools"><Button aria-label={live||readOnly?'播放':'模拟播放'} onClick={onPlay}><Play size={15}/></Button><Button aria-label={media.favorite?'取消收藏':'收藏'} aria-pressed={media.favorite} onClick={onFavorite}><Heart size={15} fill={media.favorite?'currentColor':'none'}/></Button><Button aria-label="加入片单" onClick={onPlaylist}><Plus size={15}/></Button></div>}
   {media.progress>0&&<div className="watch-line"><i style={{width:`${media.progress}%`}}/></div>}</div>
   {live?<div className="card-footer-live">

@@ -29,7 +29,7 @@
 html[data-color-scheme=light] .mpv-console-popover{background:color-mix(in srgb,var(--surface) 92%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.88),0 16px 40px rgba(15,23,42,.15)}
 .hub-toolbox-popover{background:color-mix(in srgb,var(--surface-raised,var(--surface)) 88%,transparent);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 46px rgba(0,0,0,.44);animation:avhub-pop-in .15s cubic-bezier(.22,1,.36,1)}
 html[data-color-scheme=light] .hub-toolbox-popover{background:color-mix(in srgb,var(--surface) 92%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.88),0 14px 38px rgba(15,23,42,.14)}
-.context-menu,.more-popover,.theme-popover,.cover-size-popover,.recycle-popover{animation:avhub-pop-in .14s cubic-bezier(.22,1,.36,1)}
+.context-menu,.more-popover,.theme-popover,.cover-size-popover{animation:avhub-pop-in .14s cubic-bezier(.22,1,.36,1)}
 .toast{animation:avhub-fade-up .18s cubic-bezier(.22,1,.36,1)}
 
 .mpv-console-range{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:10px;background:color-mix(in srgb,var(--text) 4%,transparent);margin-bottom:8px}
@@ -87,9 +87,18 @@ select option{background:var(--surface);color:var(--text)}
 
 .poster:has(.poster-scrub-clock) .poster-type{opacity:0;pointer-events:none}
 
-.mpv-console-popover::-webkit-scrollbar,.spotlight-shell .search-results::-webkit-scrollbar,.notes-heatmap-day-list::-webkit-scrollbar,.notes-heatmap-grid::-webkit-scrollbar,.modal-body::-webkit-scrollbar,.filter-drawer-body::-webkit-scrollbar,.queue-table-scroll::-webkit-scrollbar,.table-wrap::-webkit-scrollbar{width:5px;height:5px}
-.mpv-console-popover::-webkit-scrollbar-thumb,.spotlight-shell .search-results::-webkit-scrollbar-thumb,.notes-heatmap-day-list::-webkit-scrollbar-thumb,.notes-heatmap-grid::-webkit-scrollbar-thumb,.modal-body::-webkit-scrollbar-thumb,.filter-drawer-body::-webkit-scrollbar-thumb,.queue-table-scroll::-webkit-scrollbar-thumb,.table-wrap::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 18%,transparent);border-radius:999px}
-.mpv-console-popover::-webkit-scrollbar-track,.spotlight-shell .search-results::-webkit-scrollbar-track,.notes-heatmap-day-list::-webkit-scrollbar-track,.notes-heatmap-grid::-webkit-scrollbar-track,.modal-body::-webkit-scrollbar-track,.filter-drawer-body::-webkit-scrollbar-track,.queue-table-scroll::-webkit-scrollbar-track,.table-wrap::-webkit-scrollbar-track{background:transparent}
+/* Unified scrollbar architecture:
+   1. Zero native scrollbar on root html/body (OverlayScrollbar handles viewport scrolling)
+   2. Auto-hiding slim pill scrollbars on inner containers (hidden when idle, visible on scroll/hover)
+   3. Explicit zero-scrollbar lists (sidebar nav, horizontal rails, TV shelves) */
+html,body{scrollbar-width:none!important;-ms-overflow-style:none!important}
+:where(:not(html,body))::-webkit-scrollbar{width:5px;height:5px}
+:where(:not(html,body))::-webkit-scrollbar-track,:where(:not(html,body))::-webkit-scrollbar-corner{background:transparent}
+:where(:not(html,body))::-webkit-scrollbar-thumb{border-radius:999px;border:0;background:transparent}
+:where([data-scrolling="true"])::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 26%,transparent)}
+:where(:not(html,body))::-webkit-scrollbar-thumb:hover,:where(:not(html,body))::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--text) 44%,transparent)}
+.sidebar>nav,.poster-row,.landscape-row,.home-actors-strip,.tv-theater-shelves,.tv-shelf-track,.tv-shelf-pills,.tv-drawer-list{scrollbar-width:none!important}
+.sidebar>nav::-webkit-scrollbar,.poster-row::-webkit-scrollbar,.landscape-row::-webkit-scrollbar,.home-actors-strip::-webkit-scrollbar,.tv-theater-shelves::-webkit-scrollbar,.tv-shelf-track::-webkit-scrollbar,.tv-shelf-pills::-webkit-scrollbar,.tv-drawer-list::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 
 dialog.modal[open]{animation:avhub-pop-in .16s cubic-bezier(.22,1,.36,1)}
 dialog.modal[open]::backdrop{animation:avhub-backdrop-in .16s ease}
@@ -111,7 +120,97 @@ dialog.modal[open]::backdrop{animation:avhub-backdrop-in .16s ease}
 .button[aria-pressed="true"] svg.lucide-heart{color:#f43f5e!important;fill:#f43f5e!important}
 .tv-poster-fav{color:#f43f5e!important}
 
+html[data-desktop-overlay="true"] .topbar{-webkit-app-region:drag;height:56px!important;padding-right:148px!important}
+html[data-desktop-overlay="true"] .topbar .workspace-title{font-size:20px}
+html[data-desktop-overlay="true"] .sidebar .brand{height:56px;min-height:56px;padding-top:0;padding-bottom:0;margin-bottom:6px}
+html[data-desktop-overlay="true"] .topbar button,
+html[data-desktop-overlay="true"] .topbar input,
+html[data-desktop-overlay="true"] .topbar select,
+html[data-desktop-overlay="true"] .topbar a,
+html[data-desktop-overlay="true"] .topbar .search,
+html[data-desktop-overlay="true"] .topbar .hub-toolbox-popover,
+html[data-desktop-overlay="true"] .topbar .theme-popover{-webkit-app-region:no-drag}
+html[data-desktop-overlay="true"] .tv-theater-header{-webkit-app-region:drag;padding-right:148px!important}
+html[data-desktop-overlay="true"] .tv-theater-header button,
+html[data-desktop-overlay="true"] .tv-theater-header input,
+html[data-desktop-overlay="true"] .tv-theater-header select{-webkit-app-region:no-drag}
+html[data-desktop-overlay="true"] .filter-drawer-backdrop{top:0;padding:58px 12px 12px 12px;box-sizing:border-box}
+html[data-desktop-overlay="true"] .filter-drawer{height:100%;border-radius:16px;overflow:hidden}
+html[data-color-scheme=light] .filter-drawer-backdrop{background:rgba(15,23,42,.22)!important;backdrop-filter:blur(4px)!important;-webkit-backdrop-filter:blur(4px)!important}
+html[data-desktop-overlay="true"] .gallery-lightbox-bar{padding-right:148px!important}
+html[data-desktop-overlay="true"]:fullscreen .topbar,
+html[data-desktop-overlay="true"]:fullscreen .tv-theater-header,
+html[data-desktop-overlay="true"]:fullscreen .gallery-lightbox-bar{padding-right:var(--page-padding)!important;-webkit-app-region:no-drag}
+html[data-desktop-overlay="true"]:fullscreen .filter-drawer-backdrop{padding:0}
+html[data-desktop-overlay="true"]:fullscreen .filter-drawer{border-radius:0}
+
+.overlay-scrollbar{position:fixed;top:60px;right:0;bottom:8px;width:12px;z-index:45;pointer-events:auto;opacity:0;transition:opacity .22s ease}
+html:not([data-desktop-overlay="true"]) .overlay-scrollbar{top:80px}
+.overlay-scrollbar.is-visible,.overlay-scrollbar:hover{opacity:1}
+.overlay-scrollbar-thumb{position:absolute;top:0;right:4px;width:5px;border-radius:999px;background:color-mix(in srgb,var(--text) 28%,transparent);transition:width .14s ease,background .14s ease}
+.overlay-scrollbar:hover .overlay-scrollbar-thumb,.overlay-scrollbar.is-dragging .overlay-scrollbar-thumb{width:7px;background:color-mix(in srgb,var(--text) 46%,transparent)}
+html[data-desktop-overlay="true"]:fullscreen .overlay-scrollbar{top:8px}
+body:has(dialog.modal[open],.filter-drawer-backdrop,.tv-theater-overlay) .overlay-scrollbar{opacity:0!important;pointer-events:none!important}
+
+:root{--surface-2:color-mix(in srgb,var(--text) 4%,var(--surface))}
+html[data-color-scheme=light]{--surface-2:color-mix(in srgb,var(--text) 3.5%,var(--surface))}
+
+.collection-actions.is-live-toolbar{margin-top:4px;margin-bottom:6px;gap:8px}
+.result-bar.is-live-status-bar{padding:4px 0 8px;margin-bottom:6px}
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .live-tool-pill,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .sort-combo-pill,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .live-resolution-pill,
+html[data-color-scheme=light] .collection-actions.is-live-toolbar .live-view-switch{box-shadow:none;background:color-mix(in srgb,var(--text) 4.5%,transparent)}
+html[data-color-scheme=light] .topbar .header-search,
+html[data-color-scheme=light] .topbar .top-search{box-shadow:none;background:color-mix(in srgb,var(--text) 4.5%,transparent)}
+
+.app:not(.immersive-shell) .topbar .header-search,
+.app:not(.immersive-shell) .topbar .top-search{height:34px!important;min-height:34px!important;border-radius:999px!important;padding:0 12px 0 14px}
+.app:not(.immersive-shell) .topbar .top-actions > .button,
+.app:not(.immersive-shell) .topbar .top-actions > .hub-toolbox-wrap > .button,
+.app:not(.immersive-shell) .topbar .top-actions > .theme-popover-wrap > .button,
+.app:not(.immersive-shell) .topbar .live-status-pill{height:34px;min-height:34px;border-radius:999px}
+.app:not(.immersive-shell) .topbar .top-actions > .button,
+.app:not(.immersive-shell) .topbar .top-actions > .hub-toolbox-wrap > .button,
+.app:not(.immersive-shell) .topbar .top-actions > .theme-popover-wrap > .button{width:34px;min-width:34px;padding:0}
+.theme-quick-mode-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:0;border-radius:999px;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;transition:background .14s ease}
+.theme-quick-mode-btn:hover{background:color-mix(in srgb,var(--text) 14%,transparent)}
+.settings-advanced-disclosure{border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 7%,transparent);overflow:hidden}
+.settings-advanced-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;cursor:pointer;list-style:none;user-select:none;font-size:14px;font-weight:600;color:var(--text)}
+.settings-advanced-summary::-webkit-details-marker{display:none}
+.settings-advanced-summary small{font-size:12px;font-weight:400;color:var(--muted)}
+.settings-advanced-disclosure[open] .settings-advanced-summary{border-bottom:1px solid color-mix(in srgb,var(--text) 7%,transparent)}
+.settings-advanced-disclosure .settings-card{border-radius:0;box-shadow:none;background:transparent}
+.app:not(.immersive-shell) .topbar .header-cmd-pill kbd{padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted);font-size:11px;border:0}
+
+.floating-pagination,.back-to-top-btn{background:color-mix(in srgb,var(--surface-raised,var(--surface)) 86%,transparent);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.34)}
+html[data-color-scheme=light] .floating-pagination,html[data-color-scheme=light] .back-to-top-btn{background:color-mix(in srgb,var(--surface) 90%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 10px 26px rgba(15,23,42,.12)}
+
+.hub-section-card{border-radius:12px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border)}
+.hub-chip{border-radius:999px;transition:background .15s ease,color .15s ease,transform .12s ease}
+.hub-chip:active{transform:scale(.97)}
+.inline-search-box{border-radius:999px!important;padding-left:14px;padding-right:10px}
+.immersive-shell .topbar .top-search{height:34px;min-height:34px;padding:0 12px 0 14px;border-radius:999px!important;background:rgba(15,20,26,.42)!important;color:rgba(255,255,255,.9)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.immersive-shell .topbar .top-search:hover{background:rgba(15,20,26,.58)!important;color:#fff!important}
+.immersive-shell .topbar .top-search kbd{flex-shrink:0;margin-left:8px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.82);font-size:11px}
+.immersive-shell .topbar .top-actions > .button,
+.immersive-shell .topbar .top-actions > .hub-toolbox-wrap > .button,
+.immersive-shell .topbar .top-actions > .theme-popover-wrap > .button,
+.immersive-shell .topbar .live-status-pill{height:34px;min-height:34px;min-width:34px;border-radius:999px!important;background:rgba(15,20,26,.42)!important;color:rgba(255,255,255,.92)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.immersive-shell .topbar .top-actions > .button,
+.immersive-shell .topbar .top-actions > .hub-toolbox-wrap > .button,
+.immersive-shell .topbar .top-actions > .theme-popover-wrap > .button{width:34px;padding:0}
+.immersive-shell .topbar .top-actions > .button:hover,
+.immersive-shell .topbar .top-actions > .hub-toolbox-wrap > .button:hover,
+.immersive-shell .topbar .top-actions > .theme-popover-wrap > .button:hover,
+.immersive-shell .topbar .live-status-pill:hover{background:rgba(15,20,26,.62)!important;color:#fff!important}
+
+.topbar-privacy-btn.is-active{background:rgba(245,158,11,.22)!important;color:#f59e0b!important;box-shadow:inset 0 0 0 1px rgba(245,158,11,.48)!important}
+.topbar-privacy-btn.is-active:hover{background:rgba(245,158,11,.32)!important}
+.private-image{filter:blur(28px) saturate(.45) brightness(.42)!important;transform:scale(1.25)!important}
+.feature-hero.is-private-hero{background-image:none!important;background:radial-gradient(120% 90% at 25% 20%,color-mix(in srgb,var(--accent) 16%,#161a22),#0d1016 70%)!important}
+
 @keyframes avhub-pop-in{from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes avhub-backdrop-in{from{opacity:0}to{opacity:1}}
 @keyframes avhub-fade-up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-html[data-reduced="true"] dialog.modal[open],html[data-reduced="true"] dialog.modal[open]::backdrop,html[data-reduced="true"] .mpv-console-popover,html[data-reduced="true"] .hub-toolbox-popover,html[data-reduced="true"] .context-menu,html[data-reduced="true"] .more-popover,html[data-reduced="true"] .theme-popover,html[data-reduced="true"] .cover-size-popover,html[data-reduced="true"] .recycle-popover,html[data-reduced="true"] .toast,html[data-reduced="true"] .actor-spotlight-card,html[data-reduced="true"] .notes-heatmap-day{animation:none!important}
+html[data-reduced="true"] dialog.modal[open],html[data-reduced="true"] dialog.modal[open]::backdrop,html[data-reduced="true"] .mpv-console-popover,html[data-reduced="true"] .hub-toolbox-popover,html[data-reduced="true"] .context-menu,html[data-reduced="true"] .more-popover,html[data-reduced="true"] .theme-popover,html[data-reduced="true"] .cover-size-popover,html[data-reduced="true"] .toast,html[data-reduced="true"] .actor-spotlight-card,html[data-reduced="true"] .notes-heatmap-day{animation:none!important}

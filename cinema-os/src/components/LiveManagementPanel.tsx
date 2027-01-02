@@ -797,28 +797,17 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
       <div className="panel insights-kpi"><span>观影完成率</span><strong>{watchedPct}%</strong><small>已看 {statsData.watched_count} · 在看 {statsData.in_progress_count} · 收藏 {statsData.favorite_count}</small></div>
      </div>
      <article className="panel insights-card">
-      {(()=>{
-       const tot=Math.max(1,statsData.total_items);
-       const coverScore=(1-Math.min(1,statsData.completeness.missing_cover/tot))*30;
-       const matchScore=(statsData.matched_count/tot)*25;
-       const metaScore=(1-Math.min(1,(statsData.completeness.missing_overview+statsData.completeness.missing_actors)/(tot*2)))*20;
-       const subScore=(1-Math.min(1,statsData.completeness.missing_subtitles/tot))*15;
-       const fileScore=(1-Math.min(1,stateData.total/tot))*10;
-       const healthScore=Math.max(0,Math.min(100,Math.round(coverScore+matchScore+metaScore+subScore+fileScore)));
-       const healthTone=healthScore>=85?'green':healthScore>=60?'amber':undefined;
-       return <div className="section-heading" style={{marginBottom:10}}>
-        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
-         <h3 style={{margin:0}}>片库健康度综合体检</h3>
-         <Badge tone={healthTone}>健康分 {healthScore} / 100</Badge>
-         {stateData.total>0&&<Badge tone="amber">{stateData.total} 项文件状态待核对</Badge>}
-        </div>
-        <div className="actions" style={{gap:6}}>
-         <Button onClick={()=>setTab('duplicates')}>排查重复大文件</Button>
-         <Button onClick={()=>setTab('space')}>空间瘦身治理</Button>
-         <Button onClick={()=>setTab('states')}>文件异常与缩略图</Button>
-        </div>
-       </div>;
-      })()}
+      <div className="section-heading" style={{marginBottom:10}}>
+       <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+        <h3 style={{margin:0}}>资料完整度与待处理项</h3>
+        {stateData.total>0&&<Badge tone="amber">{stateData.total} 项文件状态待核对</Badge>}
+       </div>
+       <div className="actions" style={{gap:6}}>
+        <Button onClick={()=>setTab('duplicates')}>排查重复大文件</Button>
+        <Button onClick={()=>setTab('space')}>空间瘦身治理</Button>
+        <Button onClick={()=>setTab('states')}>文件异常与缩略图</Button>
+       </div>
+      </div>
       <div className="insights-kpi-grid">
        {([
         ['unmatched','待刮削',statsData.completeness.unmatched,'尚未匹配外部元数据'],
@@ -928,62 +917,6 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
        })()}
       </article>;
      })()}
-     {(statsData.hourly_activity.some(h=>h.count>0)||statsData.top_rated.length>0)&&<div className="insights-two-col">
-      <article className="panel insights-card">
-       {(()=>{
-        const hours=statsData.hourly_activity;
-        const maxH=Math.max(1,...hours.map(h=>h.count));
-        const peak=hours.reduce((best,cur)=>cur.count>best.count?cur:best,{hour:22,count:0});
-        const persona=peak.count===0?'等待开播':peak.hour>=23||peak.hour<5?'深夜影迷':peak.hour>=18?'晚间剧场控':peak.hour>=12?'午后放映员':'晨间早鸟';
-        return <>
-         <div className="section-heading">
-          <div>
-           <h3>24 小时观影黄金时段</h3>
-           <p>{peak.count>0?`最高频时段 ${String(peak.hour).padStart(2,'0')}:00（${peak.count} 部）`:'暂无时段分布数据'}</p>
-          </div>
-          <Badge tone="green">{persona}</Badge>
-         </div>
-         <div className="viewing-chart-wrap">
-          <svg className="viewing-chart-svg" viewBox="0 0 480 104" role="img" aria-label="24 小时观影活跃时段柱状图">
-           {hours.map(pt=>{
-            const h=pt.count>0?Math.max(4,Math.round((pt.count/maxH)*72)):2;
-            const x=pt.hour*20+4;
-            const y=82-h;
-            return <g key={pt.hour}>
-             <rect x={x} y={y} width={12} height={h} rx={3} className={pt.count>0?'viewing-bar':'viewing-bar is-empty'}>
-              <title>{`${String(pt.hour).padStart(2,'0')}:00 – ${String(pt.hour).padStart(2,'0')}:59：${pt.count} 部`}</title>
-             </rect>
-             {pt.hour%4===0&&<text x={x+6} y={98} textAnchor="middle" className="viewing-axis-label">{`${String(pt.hour).padStart(2,'0')}h`}</text>}
-            </g>;
-           })}
-          </svg>
-         </div>
-        </>;
-       })()}
-      </article>
-      <article className="panel insights-card">
-       <div className="section-heading">
-        <div>
-         <h3>高分收藏殿堂（≥ 4★）</h3>
-         <p>{statsData.top_rated.length?`精选 ${statsData.top_rated.length} 部高分佳作`:'给喜欢的作品打 4–5 星即可入选高分殿堂'}</p>
-        </div>
-        {statsData.top_rated.length>0&&<Button onClick={async()=>{
-         try{
-          const plName=`高分殿堂精选 (${new Date().getFullYear()})`;
-          const created=await mutateLive('POST','/api/playlists',{name:plName}) as {id?:number};
-          if(typeof created?.id==='number'){
-           for(const item of statsData.top_rated)await addLivePlaylistItem(created.id,item.id);
-           onReload();
-           notify(`已生成高分纪念片单「${plName}」（共 ${statsData.top_rated.length} 部）。`);
-          }
-         }catch(err){notify(err instanceof Error?err.message:'生成纪念片单失败');}
-        }}>生成纪念片单</Button>}
-       </div>
-       {!statsData.top_rated.length?<p className="tab-context">暂无 4 星及以上评分作品。</p>:<div className="insights-chip-list">
-        {statsData.top_rated.map(item=><button key={item.id} type="button" className="insights-chip" onClick={()=>onOpenMedia?.(item.id)}><span>★ {item.rating.toFixed(item.rating%1===0?0:1)} · {item.title}</span>{item.duration>0&&<em>{Math.round(item.duration/60)}m</em>}</button>)}
-       </div>}
-      </article>
-     </div>}
      {(statsData.watched_actors.length>0||statsData.watched_tags.length>0||statsData.watched_makers.length>0)&&<div className="insights-three-col">
       <article className="panel insights-card">
        <h3>最常观看演员 Top 10</h3>

@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Bookmark,ChevronLeft,ChevronRight,Film,Gamepad2,Heart,Info,Layers,ListVideo,Maximize2,Minimize2,Play,RectangleHorizontal,RectangleVertical,Search,Shuffle,Star,X} from 'lucide-react';
 import {Badge,Button} from './ui';
 import {ActorAvatar} from './ActorAvatar';
+import {isActorPrivate,isMediaPrivate,type PrivacyScope} from '../services/privacy';
 import {useLiveArtwork} from '../hooks/useLiveArtwork';
 import {adaptLiveMedia,fetchLiveHoverPreview,fetchLiveMediaVersions,formatBytes,formatClock,listLiveBookmarks,livePlaylistDetail,loadLiveSeriesDetail,readLive,runLiveAppCommand,syncLiveCompanionState,type LiveBookmark,type LiveMediaQuery,type LiveMediaVersion} from '../services/LiveCatalog';
 import type {Actor,Media} from '../types/catalog';
@@ -20,6 +21,7 @@ function TvPosterCard({
  focused,
  portrait,
  privacy,
+ privacyScope='all',
  onFocus,
  onPlay,
 }:{
@@ -27,11 +29,12 @@ function TvPosterCard({
  focused:boolean;
  portrait:boolean;
  privacy:boolean;
+ privacyScope?:PrivacyScope;
  onFocus:()=>void;
  onPlay:()=>void;
 }){
  const m=useLiveArtwork(media,focused);
- const hidden=privacy&&m.mediaType==='jav';
+ const hidden=isMediaPrivate(privacy,m.mediaType,privacyScope);
  const ref=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
   if(focused)ref.current?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
@@ -56,12 +59,14 @@ function TvActorCard({
  actor,
  focused,
  privacy,
+ privacyScope='all',
  onFocus,
  onSelect,
 }:{
  actor:Actor & {mediaCount?:number};
  focused:boolean;
  privacy:boolean;
+ privacyScope?:PrivacyScope;
  onFocus:()=>void;
  onSelect:()=>void;
 }){
@@ -69,11 +74,12 @@ function TvActorCard({
  useEffect(()=>{
   if(focused)ref.current?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
  },[focused]);
+ const hidden=isActorPrivate(privacy,actor.category,privacyScope);
  return <button ref={ref} type="button" className={`tv-actor-card ${focused?'is-focused':''}`} onMouseEnter={onFocus} onFocus={onFocus} onClick={onSelect}>
   <div className="tv-actor-avatar">
-   <ActorAvatar name={actor.name} portrait={actor.portrait} alt={actor.name} privateImage={privacy&&actor.category==='jav'} large/>
+   <ActorAvatar name={actor.name} portrait={actor.portrait} alt={hidden?'隐私演员':actor.name} privateImage={hidden} large/>
   </div>
-  <strong>{actor.name}</strong>
+  <strong>{hidden?'隐私演员':actor.name}</strong>
   {typeof actor.mediaCount==='number'&&actor.mediaCount>0&&<small>{actor.mediaCount} 部作品</small>}
  </button>;
 }
@@ -85,6 +91,7 @@ export function TvTheaterMode({
  smartPresets=[],
  actors=[],
  privacy,
+ privacyScope='all',
  onQueryLibrary,
  onPlay,
  onPlayAt,
@@ -100,6 +107,7 @@ export function TvTheaterMode({
  smartPresets?:readonly SmartFilterPreset[];
  actors?:readonly (Actor & {mediaCount?:number})[];
  privacy:boolean;
+ privacyScope?:PrivacyScope;
  onQueryLibrary?:(params:LiveMediaQuery,signal:AbortSignal)=>Promise<{items:Media[];total:number;page:number;pages:number}>;
  onPlay:(m:Media)=>void;
  onPlayAt?:(m:Media,seconds:number)=>void;
@@ -349,7 +357,7 @@ export function TvTheaterMode({
  const focusedActor=isActors?visibleActors[safeCol]:undefined;
  const focused=useLiveArtwork(focusedRaw??(allItems[0] as Media),true);
 
- const hidden=Boolean(!isActors&&focused&&privacy&&focused.mediaType==='jav');
+ const hidden=Boolean(!isActors&&focused&&isMediaPrivate(privacy,focused.mediaType,privacyScope));
 
  // Sync current TV Theater focus to LAN Companion for live remote echo
  useEffect(()=>{
@@ -644,7 +652,7 @@ export function TvTheaterMode({
   };
  },[onClose,onPlay,onOpenDetail,onToggleFavorite]);
 
- const staticBg=isActors?(focusedActor&&!(privacy&&focusedActor.category==='jav')?focusedActor.portrait:''):(!hidden&&focused?(focused.backdrop||focused.poster):'');
+ const staticBg=isActors?(focusedActor&&!isActorPrivate(privacy,focusedActor.category,privacyScope)?focusedActor.portrait:''):(!hidden&&focused?(focused.backdrop||focused.poster):'');
  const activeBg=(!isActors&&motionBg&&previewFrames.length>0)?previewFrames[previewIdx%previewFrames.length]:staticBg;
  const heroSpecs=!isActors&&focused?[
   shortResBadge(focused.technical.resolution),
@@ -807,11 +815,11 @@ export function TvTheaterMode({
    </div>
    {isActors?(
     <div ref={trackRef} className="tv-shelf-track" onWheel={e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY;}}}>
-     {visibleActors.map((a,idx)=><TvActorCard key={a.id} actor={a} focused={idx===safeCol} privacy={privacy} onFocus={()=>setColIdx(idx)} onSelect={()=>openSearch(a.name)}/>)}
+     {visibleActors.map((a,idx)=><TvActorCard key={a.id} actor={a} focused={idx===safeCol} privacy={privacy} privacyScope={privacyScope} onFocus={()=>setColIdx(idx)} onSelect={()=>openSearch(a.name)}/>)}
     </div>
    ):!activeList.length&&!browseLoading&&!plLoading?<div className="tv-ribbon-empty">未找到匹配作品，试试更换关键词或切换上方分区。</div>:
    <div ref={trackRef} className="tv-shelf-track" onWheel={e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY;}}}>
-    {activeList.map((item,cIdx)=><TvPosterCard key={item.id} media={item} focused={cIdx===safeCol} portrait={portraitCards} privacy={privacy} onFocus={()=>setColIdx(cIdx)} onPlay={()=>onPlay(item)}/>)}
+    {activeList.map((item,cIdx)=><TvPosterCard key={item.id} media={item} focused={cIdx===safeCol} portrait={portraitCards} privacy={privacy} privacyScope={privacyScope} onFocus={()=>setColIdx(cIdx)} onPlay={()=>onPlay(item)}/>)}
    </div>}
   </section>
  </div>;
