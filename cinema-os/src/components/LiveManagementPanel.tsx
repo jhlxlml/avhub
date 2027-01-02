@@ -6,7 +6,7 @@ import {LiveTagsPanel} from './LiveTagsPanel';
 import {LiveLargestFilesPanel} from './LiveLargestFilesPanel';
 import {VersionCompareModal,type CompareVersionItem} from './VersionCompareModal';
 import {downloadInsightsPoster} from '../lib/insightsPoster';
-import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveJournalByDate,fetchLiveLibraryStats,fetchLiveSmartCollections,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveMediaAction,saveLivePreferences,type LiveDuplicatesReport,type LiveJournalDay,type LiveLibraryStats,type LiveScanStatus,type LiveSmartCollectionCandidate} from '../services/LiveCatalog';
+import {addLivePlaylistItem,exportLiveCsv,exportLiveNfo,fetchLiveAutoBackups,fetchLiveDuplicates,fetchLiveIncompleteMedia,fetchLiveJournalByDate,fetchLiveLibraryStats,fetchLivePreviewCache,fetchLiveSmartCollections,fileOpLive,formatBytes,getLiveFailedThumbnails,getLiveFileOperations,getLiveFileStates,getLivePreferences,getLiveRecycleRecords,getLiveRootStatuses,getLiveSourceChanges,importLiveSubtitles,mutateLive,reingestLiveRootSidecars,retryLiveThumbnail,runLiveAutoBackup,runLiveMediaAction,saveLivePreferences,type LiveAutoBackupStatus,type LiveDuplicatesReport,type LiveJournalDay,type LiveLibraryStats,type LivePreviewCacheStats,type LiveScanStatus,type LiveSmartCollectionCandidate} from '../services/LiveCatalog';
 import type {Media} from '../types/catalog';
 
 type RootItem={id:number;path:string;available:boolean|null};
@@ -93,6 +93,18 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  const [stateBusy,setStateBusy]=useState(false);
  const [anomalousItems,setAnomalousItems]=useState<Media[]>([]);
  const [failedThumbs,setFailedThumbs]=useState<{items:{media_id:number;title:string;last_error:string}[];total:number}>({items:[],total:0});
+ const [healthCache,setHealthCache]=useState<LivePreviewCacheStats|null>(null);
+ const [healthBackup,setHealthBackup]=useState<LiveAutoBackupStatus|null>(null);
+ const [healthBackupBusy,setHealthBackupBusy]=useState(false);
+ useEffect(()=>{
+  if(!active)return;
+  const ctrl=new AbortController();
+  void Promise.all([
+   fetchLivePreviewCache(ctrl.signal).then(res=>{if(!ctrl.signal.aborted)setHealthCache(res);}).catch(()=>{}),
+   fetchLiveAutoBackups(ctrl.signal).then(res=>{if(!ctrl.signal.aborted)setHealthBackup(res);}).catch(()=>{}),
+  ]);
+  return ()=>ctrl.abort();
+ },[active,revision,localRev]);
  const [healthBusy,setHealthBusy]=useState(false);
  const [healthTick,setHealthTick]=useState(0);
  useEffect(()=>{
@@ -345,6 +357,7 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
  };
 
  const onlineRootsCount=roots.filter(r=>(Object.hasOwn(rootStatuses,r.id)?rootStatuses[r.id]:r.available)!==false).length;
+ const clearableCacheBytes=(healthCache?.hd_thumbs.bytes??0)+(healthCache?.hover_previews.bytes??0)+(healthCache?.storyboards.bytes??0)+(healthCache?.native_captures.bytes??0)+(healthCache?.ai_temp.bytes??0);
  return <section className="library-workspace">
   <div className="mgmt-health-strip" role="region" aria-label="媒体库健康概览">
    <button type="button" className={`mgmt-health-card ${tab==='roots'?'is-active':''}`} onClick={()=>setTab('roots')}>
@@ -357,10 +370,20 @@ export function LiveManagementPanel({active,roots,rootPerms,scan,revision,onAddR
     <strong className="mgmt-health-value">{stateData.total}</strong>
     <small>{stateData.total>0?'点击核对或批量清理':'所有文件正常在位'}</small>
    </button>
+   <button type="button" className={`mgmt-health-card ${tab==='space'?'is-active':''}`} onClick={()=>setTab('space')}>
+    <div className="mgmt-health-top"><span className="mgmt-health-label">可释放缓存</span><span className="mgmt-health-icon"><RefreshCw size={15}/></span></div>
+    <strong className="mgmt-health-value">{formatBytes(clearableCacheBytes)||'0 B'}</strong>
+    <small>{clearableCacheBytes>0?'点击进入空间页一键瘦身':'暂无多余衍生缓存'}</small>
+   </button>
    <button type="button" className={`mgmt-health-card ${tab==='recycle'?'is-active':''}`} onClick={()=>setTab('recycle')}>
     <div className="mgmt-health-top"><span className="mgmt-health-label">回收记录</span><span className="mgmt-health-icon"><Trash2 size={15}/></span></div>
     <strong className="mgmt-health-value">{recycleData.total}</strong>
     <small>{recycleData.total>0?'可查看恢复或清除':'回收记录为空'}</small>
+   </button>
+   <button type="button" className="mgmt-health-card" disabled={healthBackupBusy} onClick={async()=>{setHealthBackupBusy(true);try{const res=await runLiveAutoBackup(true);const refreshed=await fetchLiveAutoBackups();setHealthBackup(refreshed);notify(res.created?`已生成轻量快照：${String(res.name??'')}`:'当前扫描进行中，请稍后重试。');}catch(err){notify(err instanceof Error?err.message:'自动备份失败');}finally{setHealthBackupBusy(false);}}}>
+    <div className="mgmt-health-top"><span className="mgmt-health-label">自动轻量备份</span><span className="mgmt-health-icon"><CheckCircle2 size={15}/></span></div>
+    <strong className="mgmt-health-value">{healthBackup?`${healthBackup.items.length} / ${healthBackup.retention} 份`:'—'}</strong>
+    <small>{healthBackupBusy?'正在生成快照…':healthBackup?.today_done?'今日已备 · 点击立即快照':'点击立即生成轻量快照'}</small>
    </button>
   </div>
   <div className="tabs management-tabs" role="tablist" aria-label="媒体管理分组">

@@ -174,3 +174,26 @@ class PortableStateTests(unittest.TestCase):
             source=Path(directory)/'file.exe';source.write_bytes(b'not video')
             with m.connection() as db:db.execute('UPDATE media SET path=? WHERE id=1',(str(source),))
             with self.assertRaises(HTTPException):m.native_media_path(1)
+
+    def test_subtitle_appearance_accepts_slider_opacity_and_rejects_out_of_range(self):
+        for bg in (0, 0.2, 0.5, 0.75, 0.85):
+            style = {'size': 34, 'color': '#ffe38a', 'background': bg}
+            res = m.set_preferences(m.PreferencesInput(values={'subtitleAppearance': style}))
+            self.assertTrue(res['ok'])
+            self.assertEqual(m.get_preferences()['values']['subtitleAppearance'], style)
+        for bad in ({'size': 99, 'color': '#ffffff', 'background': 0.5},
+                    {'size': 30, 'color': '#000000', 'background': 0.5},
+                    {'size': 30, 'color': '#ffffff', 'background': 0.9},
+                    {'size': 30, 'color': '#ffffff', 'background': -0.1}):
+            with self.assertRaises(HTTPException):
+                m.set_preferences(m.PreferencesInput(values={'subtitleAppearance': bad}))
+
+    def test_ai_whisper_dir_preference_validates_safe_absolute_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            m.set_preferences(m.PreferencesInput(values={'aiWhisperDir': directory}))
+            self.assertEqual(m.get_preferences()['values']['aiWhisperDir'], directory)
+        m.set_preferences(m.PreferencesInput(values={'aiWhisperDir': ''}))
+        self.assertEqual(m.get_preferences()['values']['aiWhisperDir'], '')
+        for bad in ('relative/dir', 'C:/bad*path', r'\\?\C:\unsafe'):
+            with self.assertRaises(HTTPException):
+                m.set_preferences(m.PreferencesInput(values={'aiWhisperDir': bad}))

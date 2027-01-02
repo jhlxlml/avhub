@@ -317,6 +317,15 @@ class LibraryInsightsAndBookmarksTests(unittest.TestCase):
         unwatched_res = m.library_largest(watch_status='unwatched', root_id=None, limit=10)
         self.assertEqual([item['id'] for item in unwatched_res['items']], [2])
 
+    def test_library_journal_returns_items_played_on_target_date(self):
+        import datetime as _dt
+        ts = _dt.datetime(2026, 6, 15, 20, 30, 0).timestamp()
+        with m.connection() as db:
+            db.execute('UPDATE media SET last_played=? WHERE id=1', (ts,))
+        res = m.library_journal(date='2026-06-15')
+        self.assertEqual(res['date'], '2026-06-15')
+        self.assertEqual([item['id'] for item in res['items']], [1])
+
 
 if __name__ == '__main__':
     unittest.main()

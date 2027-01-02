@@ -10,6 +10,7 @@ from .ai_subtitles import (
     parse_subtitle_file,
     parse_timecode_bounds,
     render_srt,
+    set_bilingual_ass_style,
     shift_srt_timecode,
     test_translation_provider,
 )
@@ -1301,7 +1302,7 @@ def native_prepare_enabled():
 def set_preferences(body:PreferencesInput):
     values={key:validate_preference(key,value) for key,value in body.values.items()}
     if 'subtitleAppearance' in values and isinstance(values['subtitleAppearance'], dict):
-        ai_subtitles.set_bilingual_ass_style(values['subtitleAppearance'])
+        set_bilingual_ass_style(values['subtitleAppearance'])
     with connection() as db:
         for key,value in values.items():
             if body.import_only_missing:
@@ -3982,12 +3983,14 @@ def library_journal(date: str = Query(..., pattern=r'^\d{4}-\d{2}-\d{2}$')):
         raise HTTPException(400, '日期格式无效')
     day_start = _dt.datetime(target_day.year, target_day.month, target_day.day, 0, 0, 0).timestamp()
     day_end = day_start + 86400.0
-    with connect() as db:
+    with read_connection() as db:
         rows = db.execute(
-            'SELECT id, title, name, catalog_localized_title, duration, progress, watched, favorite, rating, user_note, last_played, width, height, ext '
-            'FROM media WHERE last_played IS NOT NULL AND last_played > 0 '
-            'AND ((last_played >= ? AND last_played < ?) OR (last_played >= ? AND last_played < ?)) '
-            'ORDER BY last_played DESC LIMIT 100',
+            'SELECT m.id, m.title, m.name, cm.localized_title AS catalog_localized_title, '
+            'm.duration, m.progress, m.watched, m.favorite, m.rating, m.user_note, m.last_played, m.width, m.height, m.ext '
+            'FROM media m LEFT JOIN media_catalog_meta cm ON cm.media_id = m.id '
+            'WHERE m.last_played IS NOT NULL AND m.last_played > 0 '
+            'AND ((m.last_played >= ? AND m.last_played < ?) OR (m.last_played >= ? AND m.last_played < ?)) '
+            'ORDER BY m.last_played DESC LIMIT 100',
             (day_start, day_end, day_start * 1000.0, day_end * 1000.0),
         ).fetchall()
     items = []

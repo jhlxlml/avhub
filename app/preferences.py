@@ -3,7 +3,7 @@ import math
 import re
 from fastapi import HTTPException
 
-GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','mouseSideAction','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','mpvEnhancePreset','mpvWheelAction','mpvStartWindow','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','scanIgnoreDirs','autoScanOnStartup','autoScanIntervalMinutes'}
+GLOBAL_KEYS = {'audio','playbackSpeed','subtitleAppearance','hoverPreview','queueOpen','autoNext','queueMode','queueScope','screenshots','appearance','privacyMode','nativePrepare','resumeBehavior','librarySort','mouseSeekSeconds','mouseSideAction','keyboardSeekSeconds','keyboardLongSeekSeconds','playerEngine','mpvWindowMode','mpvSeekPolicy','mpvEnhancePreset','mpvWheelAction','mpvStartWindow','playbackControllerEnabled','nativeRenderEnabled','playbackSessionCoordinatorEnabled','scanIgnoreDirs','autoScanOnStartup','autoScanIntervalMinutes','aiWhisperDir'}
 
 
 def validate(key, value):
@@ -68,8 +68,14 @@ def validate(key, value):
         valid = set(value)=={'volume','muted'} and number(value.get('volume'),0,1) and isinstance(value.get('muted'),bool)
     elif key == 'subtitleAppearance' and isinstance(value,dict):
         valid = (set(value)=={'size','color','background'} and value.get('size') in (22,26,30,34,38)
-                 and value.get('color') in ('#ffffff','#ffe38a','#9de7ff') and number(value.get('background'),0,.85)
-                 and value.get('background') in (0,.35,.65,.85))
+                 and value.get('color') in ('#ffffff','#ffe38a','#9de7ff') and number(value.get('background'),0,.85))
+    elif key == 'aiWhisperDir' and isinstance(value,str):
+        from pathlib import Path
+        directory = value.strip()
+        valid = (len(directory)<=4096 and not re.search(r'[\x00-\x1f<>"|?*]',directory)
+                 and not directory.startswith(('\\\\?\\','\\\\.\\')) and ':' not in directory[len(Path(directory).drive):]
+                 and (not directory or Path(directory).is_absolute()))
+        if valid: return directory
     elif key=='screenshots' and isinstance(value,dict):
         from pathlib import Path
         directory=value.get('directory')

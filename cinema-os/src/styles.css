@@ -257,8 +257,10 @@ html[data-desktop-overlay="true"] .pl-summary-card{top:68px}
 
 .detail-hero-art{transition:opacity .18s ease}
 .detail-hero.is-portrait-hero,.detail-hero.is-pending-art{aspect-ratio:auto;min-height:max(440px,46vh)}
-.detail-intro h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.detail-intro .original-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.detail-intro h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.detail-intro .original-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.feature-hero .hero-copy h1,.tv-theater-hero h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pl-summary-card h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .no-poster.is-loading{background:linear-gradient(100deg,color-mix(in srgb,var(--surface) 88%,var(--text) 4%) 25%,color-mix(in srgb,var(--surface) 80%,var(--text) 10%) 50%,color-mix(in srgb,var(--surface) 88%,var(--text) 4%) 75%);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
 @keyframes avhub-pop-in{from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes avhub-backdrop-in{from{opacity:0}to{opacity:1}}
