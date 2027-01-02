@@ -20,7 +20,7 @@ test('unknown duration does not fabricate playback progress or source score',()=
  assert.equal(media.progress,0);assert.equal(media.nativeData.progressSeconds,100);assert.equal(media.rating,null);
 });
 test('all UI sorts map to backend sort spellings',()=>{
- assert.deepEqual(['added','recent','modified','name','duration','resolution','size','number','releaseDate','maker'].flatMap(sort=>['asc','desc'].map(direction=>liveSort(sort,direction))),['added_asc','added','recent_asc','recent','modified_asc','modified_desc','name','name_desc','duration_asc','duration_desc','resolution_asc','resolution_desc','size_asc','size_desc','number_asc','number_desc','release_date_asc','release_date_desc','maker_asc','maker_desc']);
+ assert.deepEqual(['added','recent','lastPlayed','modified','name','title','duration','resolution','size','rating','year','number','releaseDate','maker'].flatMap(sort=>['asc','desc'].map(direction=>liveSort(sort,direction))),['added_asc','added','recent_asc','recent','recent_asc','recent','modified_asc','modified_desc','name','name_desc','name','name_desc','duration_asc','duration_desc','resolution_asc','resolution_desc','size_asc','size_desc','rating_asc','rating_desc','year_asc','year_desc','number_asc','number_desc','release_date_asc','release_date_desc','maker_asc','maker_desc']);
 });
 test('adaptLiveMedia consumes catalog enrichment fields',()=>{
  const media=adaptLiveMedia({id:9,title:'Raw',name:'raw.mp4',kind:'video',catalog_media_type:'jav',catalog_metadata_status:'matched',catalog_number:'SSIS-001',catalog_normalized_number:'SSIS001',catalog_maker:'S1',catalog_release_date:'2024-06-01',catalog_year:2024,catalog_localized_title:'中文片名'});

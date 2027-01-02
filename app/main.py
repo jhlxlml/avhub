@@ -2298,7 +2298,7 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
           has_note: Literal['yes'] | None = None,
           root_id: int | None = None, folder: str = '', recursive: bool = True, limit: int = Query(300, ge=1, le=1000),
           page: int | None = Query(None, ge=1), page_size: int = Query(48, ge=1, le=120),
-          sort: Literal['recent','recent_asc','added','added_asc','modified_desc','modified_asc','name','name_desc','duration_desc','duration_asc','resolution_desc','resolution_asc','size_desc','size_asc','number_asc','number_desc','release_date_asc','release_date_desc','maker_asc','maker_desc'] = 'recent'):
+          sort: Literal['recent','recent_asc','added','added_asc','modified_desc','modified_asc','name','name_desc','duration_desc','duration_asc','resolution_desc','resolution_asc','size_desc','size_asc','rating_desc','rating_asc','year_desc','year_asc','number_asc','number_desc','release_date_asc','release_date_desc','maker_asc','maker_desc'] = 'recent'):
     sql = "SELECT * FROM media WHERE missing=0"; args: list[Any] = []
     if q:
         literal_query = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -2413,6 +2413,10 @@ def media(q: str = "", view: str = "all", favorite: bool = False, unwatched: boo
         'number_desc': "COALESCE((SELECT NULLIF(c.normalized_number,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.normalized_number FROM main.media_catalog_meta c WHERE c.media_id=media.id) DESC, id ASC",
         'release_date_asc': "COALESCE((SELECT NULLIF(c.release_date,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.release_date FROM main.media_catalog_meta c WHERE c.media_id=media.id) ASC, id ASC",
         'release_date_desc': "COALESCE((SELECT NULLIF(c.release_date,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.release_date FROM main.media_catalog_meta c WHERE c.media_id=media.id) DESC, id ASC",
+        'rating_desc': "(rating IS NULL OR rating<=0), rating DESC, id ASC",
+        'rating_asc': "(rating IS NULL OR rating<=0), rating ASC, id ASC",
+        'year_desc': "COALESCE(NULLIF((SELECT c.year FROM main.media_catalog_meta c WHERE c.media_id=media.id),0),0)=0, COALESCE((SELECT c.year FROM main.media_catalog_meta c WHERE c.media_id=media.id),0) DESC, id ASC",
+        'year_asc': "COALESCE(NULLIF((SELECT c.year FROM main.media_catalog_meta c WHERE c.media_id=media.id),0),0)=0, COALESCE((SELECT c.year FROM main.media_catalog_meta c WHERE c.media_id=media.id),0) ASC, id ASC",
         'maker_asc': "COALESCE((SELECT NULLIF(c.maker,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.maker FROM main.media_catalog_meta c WHERE c.media_id=media.id) COLLATE NOCASE ASC, id ASC",
         'maker_desc': "COALESCE((SELECT NULLIF(c.maker,'') FROM main.media_catalog_meta c WHERE c.media_id=media.id),'')='', (SELECT c.maker FROM main.media_catalog_meta c WHERE c.media_id=media.id) COLLATE NOCASE DESC, id ASC",
     }
@@ -5900,10 +5904,15 @@ def get_thumb(media_id: int, v: str | None = None, request: Request = None):
         return StreamingResponse(chunks(),media_type='image/jpeg',headers=headers,background=BackgroundTask(release))
     with read_connection() as db,artwork_readers.lock:
         row = db.execute("SELECT thumbnail,updated_at FROM media WHERE id=?", (media_id,)).fetchone()
-        if not row or not row['thumbnail']:
+        if not row:
             raise HTTPException(404, '预览图缓存已失效，请刷新媒体库', headers={'Cache-Control':'no-store'})
         path = THUMBS / f"{media_id}.jpg"
-        if not valid_thumbnail(path): raise HTTPException(404, '预览图尚未生成或缓存已失效，请刷新媒体库',headers={'Cache-Control':'no-store'})
+        if not (row['thumbnail'] and valid_thumbnail(path)):
+            hd_fallback = THUMBS / f"{media_id}.hd2.jpg"
+            if valid_thumbnail(hd_fallback):
+                path = hd_fallback
+            else:
+                raise HTTPException(404, '预览图尚未生成或缓存已失效，请刷新媒体库',headers={'Cache-Control':'no-store'})
         try:info=path.stat()
         except OSError:raise HTTPException(404,'预览图缓存已失效，请刷新媒体库',headers={'Cache-Control':'no-store'})
         headers=thumbnail_headers(thumbnail_cache_policy(v,row['updated_at']),info)

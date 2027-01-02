@@ -133,8 +133,9 @@ function liveSeries(value:unknown){const row=object(value);return {id:id(row.id)
 function liveEpisodes(value:unknown){const row=object(value);return {...livePage(value),id:id(row.id),title:text(row.title),seasons:array(row.seasons).map(value=>{const item=object(value);return {season:item.season===null?null:number(item.season),count:number(item.count)};})};}
 function liveFolders(value:unknown){const row=object(value);return {...livePage(value),items:array(row.items).map(value=>{const item=object(value);return {name:text(item.name),folder:text(item.folder),count:number(item.count)};})};}
 export function liveSort(sort:string,direction:string){
- if(sort==='added'||sort==='recent')return direction==='asc'?`${sort}_asc`:sort;
- if(sort==='name')return direction==='asc'?'name':'name_desc';
+ if(sort==='added')return direction==='asc'?'added_asc':'added';
+ if(sort==='recent'||sort==='lastPlayed')return direction==='asc'?'recent_asc':'recent';
+ if(sort==='name'||sort==='title')return direction==='asc'?'name':'name_desc';
  if(sort==='releaseDate')return `release_date_${direction}`;
  return `${sort}_${direction}`;
 }

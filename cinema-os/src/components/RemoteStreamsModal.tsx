@@ -126,7 +126,7 @@ export function RemoteStreamsModal({
         try{const res=await playLiveRemoteStream(it.id,true);if(!res.cancelled)notify(`已挂载外挂字幕并启动播放：${it.title}`);}
         catch(err){notify(err instanceof Error?err.message:'带字幕启动播放失败');}
        }}><Subtitles size={14}/></Button>
-       <Button aria-pressed={it.favorite} title="收藏" onClick={async()=>{try{await updateLiveRemoteStream(it.id,{favorite:!it.favorite});await refresh();}catch{}}}><Heart size={14} fill={it.favorite?'currentColor':'none'}/></Button>
+       <Button className="remote-fav-btn" aria-label={it.favorite?'取消收藏':'收藏'} aria-pressed={it.favorite} title={it.favorite?'取消收藏':'收藏'} onClick={async()=>{try{await updateLiveRemoteStream(it.id,{favorite:!it.favorite});await refresh();}catch{}}}><Heart size={14} fill={it.favorite?'currentColor':'none'}/></Button>
        <Button className="danger" title="删除" onClick={async()=>{try{await deleteLiveRemoteStream(it.id);setItems(prev=>prev.filter(x=>x.id!==it.id));}catch{}}}><Trash2 size={14}/></Button>
       </div>
      </div>)}

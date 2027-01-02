@@ -1,7 +1,7 @@
 import {memo,useEffect,useId,useRef,useState,type ReactNode,type ButtonHTMLAttributes} from 'react';
 import {X,ArrowUpRight,Check,Film,Heart,Play,Plus,Star,Ellipsis,ExternalLink,type LucideIcon} from 'lucide-react';
 import {openContextMenu} from './ContextMenu';
-import {useLiveArtwork} from '../hooks/useLiveArtwork';
+import {isLiveArtPending,useLiveArtwork} from '../hooks/useLiveArtwork';
 import {fetchLiveHoverPreview} from '../services/LiveCatalog';
 import {isMediaPrivate,type PrivacyScope} from '../services/privacy';
 import type {Media} from '../types/catalog';
@@ -144,7 +144,7 @@ export const MediaCard=memo(function MediaCard({media:rawMedia,privacy,privacySc
   openContextMenu(e,[...base,...extra]);
  }}>
   <div className="poster" onMouseEnter={startPreview} onMouseMove={scrubPreview} onMouseLeave={stopPreview}><button className="poster-link" onClick={e=>{if(selectMode&&onSelect)onSelect(e.shiftKey);else if(e.shiftKey&&previewSec>0&&onPlayAt)onPlayAt(previewSec);else onOpen();}} aria-label={hidden?'查看隐私作品':`查看 ${media.title}`}>
-   {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
+   {media.poster?<img src={landscape?media.landscape:media.poster} alt="" loading="lazy" decoding="async" className={hidden?'private-image':''}/>:isLiveArtPending(media)?<div className="no-poster is-loading" aria-hidden="true"/>:<div className="no-poster"><Film/><span>暂无封面</span></div>}
    {activePreviewSrc&&!hidden&&<img className="poster-preview-frame" src={activePreviewSrc} alt="" aria-hidden="true" decoding="async"/>}
    {previewFrames.length>1&&!hidden&&<div className={`poster-preview-bars ${scrubbing?'is-scrubbing':''}`} aria-hidden="true">{previewFrames.map((_,i)=><span key={i} className={i===previewIdx?'is-active':''}/>)}</div>}
    {liveBadge&&<div className="poster-type">{liveBadge}</div>}

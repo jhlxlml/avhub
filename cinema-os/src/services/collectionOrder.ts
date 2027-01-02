@@ -1,7 +1,7 @@
 import type {Media} from '../types/catalog';
 
 export const resolutionOptions=[['8K','8K'],['4K','4K'],['QHD','2K'],['FHD','FHD'],['HD','HD'],['SD','SD'],['unknown','未知']] as const;
-export const collectionSorts=[['added','添加时间'],['lastPlayed','观看时间'],['modified','文件修改时间'],['title','名称'],['duration','时长'],['resolution','分辨率'],['size','文件大小'],['rating','评分'],['year','发行年份']] as const;
+export const collectionSorts=[['added','添加时间'],['lastPlayed','观看时间'],['modified','修改时间'],['title','名称'],['duration','时长'],['resolution','分辨率'],['size','文件大小'],['rating','评分'],['year','发行年份']] as const;
 
 export function orderCollection(items:Media[],sort:string,direction:string,resolution:string){
  const entries=items.map(media=>{
