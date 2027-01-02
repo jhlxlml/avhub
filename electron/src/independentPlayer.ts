@@ -791,6 +791,13 @@ export class IndependentPlayer{
       await this.toast(s,`字幕位置 ${v}%`,1.4);
       return {ok:true,value:v};
     }
+    if(action==='subtitle-style'){
+      if(s.stopped)return {ok:true,applied:false};
+      const style=subtitleStyle(input);
+      await Promise.all(subtitleOptions(style).map(([key,v])=>s.client.command(['set_property',key,v])));
+      await this.toast(s,'字幕外观已实时同步',1.4);
+      return {ok:true,applied:true};
+    }
     if(action==='reset-video'){
       if(s.stopped)throw new Error('播放窗口已关闭');
       await Promise.all([

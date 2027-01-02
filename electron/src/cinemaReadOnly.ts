@@ -8,7 +8,7 @@ import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 import {LanCompanionServer} from './lanCompanion';
 
-type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'toggle-fullscreen'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'toggle-fullscreen'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'subtitle-style'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -330,7 +330,11 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    try{const err=await response.json() as {detail?:unknown};if(typeof err.detail==='string'&&err.detail)detail=err.detail;}catch{}
    throw new Error(detail);
   }
-  return response.json();
+  const result=await response.json();
+  if((method==='PUT'||method==='PATCH')&&url.pathname==='/api/preferences'&&isObject(body)&&isObject(body.values)&&body.values.subtitleAppearance&&playback){
+   void playback('subtitle-style',body.values.subtitleAppearance).catch(()=>{});
+  }
+  return result;
  });
  ipcMain.handle('cinema:file-op',async(event,input:unknown)=>{
   trusted(event);

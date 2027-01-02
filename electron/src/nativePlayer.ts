@@ -150,7 +150,7 @@ export class NativePlayer {
     return this.handleTrustedAction(BrowserWindow.fromWebContents(event.sender),action,input);
   }
   /** Main-process-only entrypoint for secondary trusted windows (e.g. Cinema OS). */
-  invokeTrusted(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'toggle-fullscreen'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown){
+  invokeTrusted(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'toggle-fullscreen'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'subtitle-style'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown){
     return this.handleTrustedAction(this.deps.main(),action,input);
   }
   private async handleTrustedAction(sender:BrowserWindow|null,action:unknown,input:unknown){
@@ -163,6 +163,13 @@ export class NativePlayer {
       if(sender!==this.deps.main())throw new Error('独立播放器仅接受媒体库操作');
       if(action==='recover'&&this.pendingOpen)throw new Error('原生播放正在启动，请稍后重试');
       return this.independent.invoke(action,input);
+    }
+    if(action==='subtitle-style'){
+      if(!this.active||this.active.closing)return {ok:true,applied:false};
+      const style=subtitleStyle(input);
+      await Promise.all(subtitleOptions(style).map(([key,v])=>this.active!.client.command(['set_property',key,v])));
+      this.active.subtitleAppearance=style;
+      return {ok:true,applied:true};
     }
     if(action==='recover'){
       if(sender!==this.deps.main())throw new Error('仅媒体库窗口可以重试启动清理');
