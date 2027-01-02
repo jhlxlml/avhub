@@ -8,7 +8,7 @@ import {loadDesktopIcon} from './appIcon';
 import {attachCinemaScraper} from './cinemaScraperBridge';
 import {LanCompanionServer} from './lanCompanion';
 
-type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown)=>Promise<unknown>;
+type PlaybackBridge=(action:'status'|'snapshot'|'open'|'close'|'show'|'toggle-pause'|'toggle-mute'|'toggle-pip'|'toggle-fullscreen'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'volume'|'volume-delta'|'bookmark'|'screenshot'|'cycle-sub'|'cycle-audio'|'next'|'previous'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'audio-delay'|'audio-preset'|'reset-video',input?:unknown)=>Promise<unknown>;
 type FileOpBridge=(input:unknown)=>Promise<unknown>;
 type FolderBridge=(owner:BrowserWindow,kind?:'media'|'screenshots')=>Promise<{cancelled?:boolean;path?:string}>;
 type DesktopActionsBridge={
@@ -1011,8 +1011,8 @@ export function cinemaReadOnlyWindow(root:string,origin:string,token:string,play
    throw error;
   }finally{clearTimeout(timer);requests.delete(input.id);}
  });
- window.webContents.session.setPermissionCheckHandler(()=>false);
- window.webContents.session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
+ window.webContents.session.setPermissionCheckHandler((_wc,permission)=>permission==='clipboard-sanitized-write');
+ window.webContents.session.setPermissionRequestHandler((_contents,permission,callback)=>callback(permission==='clipboard-sanitized-write'));
  const assets=pathToFileURL(path.join(normalizedRoot,'cinema-os/dist')+path.sep).href;
  window.webContents.session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith(assets)&&!details.url.startsWith('data:')&&!details.url.startsWith('blob:')}));
  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));

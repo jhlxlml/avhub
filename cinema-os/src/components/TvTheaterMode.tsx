@@ -3,7 +3,7 @@ import {Bookmark,ChevronLeft,ChevronRight,Film,Gamepad2,Heart,Info,Layers,ListVi
 import {Badge,Button} from './ui';
 import {ActorAvatar} from './ActorAvatar';
 import {isActorPrivate,isMediaPrivate,type PrivacyScope} from '../services/privacy';
-import {useLiveArtwork} from '../hooks/useLiveArtwork';
+import {isLiveArtPending,useLiveArtwork} from '../hooks/useLiveArtwork';
 import {adaptLiveMedia,fetchLiveHoverPreview,fetchLiveMediaVersions,formatBytes,formatClock,listLiveBookmarks,livePlaylistDetail,loadLiveSeriesDetail,readLive,runLiveAppCommand,syncLiveCompanionState,type LiveBookmark,type LiveMediaQuery,type LiveMediaVersion} from '../services/LiveCatalog';
 import type {Actor,Media} from '../types/catalog';
 import type {SmartFilterPreset} from '../pages/Library';
@@ -33,17 +33,17 @@ function TvPosterCard({
  onFocus:()=>void;
  onPlay:()=>void;
 }){
- const m=useLiveArtwork(media,focused);
+ const m=useLiveArtwork(media,false);
  const hidden=isMediaPrivate(privacy,m.mediaType,privacyScope);
  const ref=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
-  if(focused)ref.current?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  if(focused)ref.current?.scrollIntoView({behavior:document.documentElement.dataset.reduced==='true'?'auto':'smooth',inline:'center',block:'nearest'});
  },[focused]);
  const art=hidden?'':(m.poster||m.backdrop);
  const resTag=shortResBadge(m.technical.resolution);
  return <button ref={ref} type="button" className={`tv-poster-card ${portrait?'is-portrait':''} ${focused?'is-focused':''}`} onMouseEnter={onFocus} onFocus={onFocus} onClick={onPlay}>
   <div className="tv-poster-art">
-   {art?<img src={art} alt={hidden?'已隐藏':m.title} loading="lazy" decoding="async"/>:<div className="tv-poster-empty">{hidden?'PRIVATE':'NO ART'}</div>}
+   {art?<img src={art} alt={hidden?'已隐藏':m.title} loading="lazy" decoding="async"/>:!hidden&&isLiveArtPending(m)?<div className="tv-poster-empty" aria-hidden="true"/>:<div className="tv-poster-empty">{hidden?'PRIVATE':'NO ART'}</div>}
    <div className="tv-poster-badges">
     {resTag&&<span className="tv-poster-res">{resTag}</span>}
     {m.favorite&&<span className="tv-poster-fav" aria-label="已收藏">♥</span>}
@@ -72,7 +72,7 @@ function TvActorCard({
 }){
  const ref=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
-  if(focused)ref.current?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  if(focused)ref.current?.scrollIntoView({behavior:document.documentElement.dataset.reduced==='true'?'auto':'smooth',inline:'center',block:'nearest'});
  },[focused]);
  const hidden=isActorPrivate(privacy,actor.category,privacyScope);
  return <button ref={ref} type="button" className={`tv-actor-card ${focused?'is-focused':''}`} onMouseEnter={onFocus} onFocus={onFocus} onClick={onSelect}>

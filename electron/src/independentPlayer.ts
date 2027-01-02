@@ -735,6 +735,16 @@ export class IndependentPlayer{
     }
     if(action==='bookmark'){await this.bookmark(s);return {ok:true};}
     if(action==='toggle-pip'){await this.setPip(s,!s.pip);return {ok:true,pip:Boolean(s.pip)};}
+    if(action==='toggle-fullscreen'){
+      if(s.stopped)throw new Error('播放窗口已关闭');
+      const p=s.client.playbackProperties??s.client.snapshot.properties;
+      const next=p.fullscreen!==true;
+      if(next&&s.pip)await this.setPip(s,false);
+      await s.client.command(['set_property','window-minimized',false]).catch(()=>{});
+      await s.client.command(['set_property','fullscreen',next]);
+      await this.toast(s,next?'已进入全屏':'已退出全屏',1.4);
+      return {ok:true,fullscreen:next};
+    }
     if(action==='pip-size'){const list=['sm','md','lg'] as const;const idx=typeof request.value==='number'?Math.max(0,Math.min(2,Math.round(request.value))):1;await this.updatePipPrefs(s,{size:list[idx]});return {ok:true,size:list[idx]};}
     if(action==='pip-corner'){const list=['br','bl','tr','tl'] as const;const idx=typeof request.value==='number'?Math.max(0,Math.min(3,Math.round(request.value))):0;await this.updatePipPrefs(s,{corner:list[idx]});return {ok:true,corner:list[idx]};}
     if(action==='ab-loop'){await this.toggleAbLoop(s);return {ok:true};}

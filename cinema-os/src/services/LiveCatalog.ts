@@ -1043,6 +1043,7 @@ export type LiveCompanionDesktopState={
  queueIndex?:number;
  sleep?:{mode:'off'|'eof'|'minutes';endAt:number};
  tv?:{open:boolean;mediaId?:number;title?:string;res?:string;duration?:number;favorite?:boolean;section?:string};
+ privacy?:boolean;
 };
 export async function runLiveCompanion(action:'status'|'start'|'stop'|'rotate-pin'):Promise<LiveCompanionStatus>{
  if(!window.cinemaReadOnly?.companion)return {running:false,port:null,pin:'',urls:[]};

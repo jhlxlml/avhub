@@ -57,15 +57,19 @@ export function CompanionPopover({notify}:{notify:(msg:string)=>void}){
 
  const copyUrl=()=>{
   const done=()=>{setCopied(true);window.setTimeout(()=>setCopied(false),1800);notify('已复制手机直连地址（含配对码，打开即自动登录）。');};
-  if(navigator.clipboard?.writeText){
-   void navigator.clipboard.writeText(target).then(done).catch(()=>notify('无法写入剪贴板'));
-  }else{
+  const fallback=()=>{
+   const host=document.querySelector('dialog[open]')??document.body;
    const ta=document.createElement('textarea');
-   ta.value=target;ta.style.position='fixed';ta.style.opacity='0';
-   document.body.appendChild(ta);ta.select();
+   ta.value=target;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';ta.style.pointerEvents='none';
+   host.appendChild(ta);ta.focus();ta.select();
    const ok=document.execCommand('copy');
-   document.body.removeChild(ta);
+   host.removeChild(ta);
    if(ok)done();else notify('无法写入剪贴板');
+  };
+  if(navigator.clipboard?.writeText){
+   void navigator.clipboard.writeText(target).then(done).catch(fallback);
+  }else{
+   fallback();
   }
  };
 
@@ -99,7 +103,7 @@ export function CompanionPopover({notify}:{notify:(msg:string)=>void}){
        {status.urls.length>1&&<select aria-label="选择局域网网卡地址" value={safeIdx} onChange={e=>setUrlIdx(Number(e.target.value))}>
         {status.urls.map((u,idx)=><option key={u} value={idx}>网卡 {idx+1}: {u.replace(/^http:\/\//,'').replace(/\/\?.*$/,'')}</option>)}
        </select>}
-       <Button onClick={copyUrl}>{copied?<Check size={14}/>:<Copy size={14}/>}{copied?'已复制地址':'复制直连地址'}</Button>
+       <Button className="primary" style={{borderRadius:10}} onClick={copyUrl}>{copied?<Check size={14}/>:<Copy size={14}/>}{copied?'已复制地址':'复制直连地址'}</Button>
       </div>
      </div>
      <div style={{fontSize:12,fontFamily:'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',padding:'8px 10px',borderRadius:8,background:'var(--surface)',border:'1px solid var(--border)',wordBreak:'break-all',userSelect:'text',color:'var(--muted)'}}>{target}</div>

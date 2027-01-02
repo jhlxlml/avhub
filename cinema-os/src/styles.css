@@ -159,6 +159,8 @@ html[data-color-scheme=light] .detail-hero .detail-main-actions>.detail-fav-btn[
 .tv-poster-fav{color:#f43f5e!important}
 
 html[data-desktop-overlay="true"] .topbar{-webkit-app-region:drag;height:56px!important;padding-right:148px!important}
+html[data-desktop-overlay="true"] .tv-theater-overlay .tv-theater-header{padding-right:156px}
+html[data-desktop-overlay="true"] .tv-theater-overlay:fullscreen .tv-theater-header{padding-right:42px}
 html[data-desktop-overlay="true"] .topbar .workspace-title{font-size:20px}
 html[data-desktop-overlay="true"] .sidebar .brand{height:56px;min-height:56px;padding-top:0;padding-bottom:0;margin-bottom:6px}
 html[data-desktop-overlay="true"] .topbar button,
