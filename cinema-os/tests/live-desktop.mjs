@@ -55,16 +55,15 @@ try{
 
  await nav('我的片单');await expect(page.getByRole('button',{name:'新建片单',exact:true})).toBeVisible();
  await nav('刮削中心');await expect(page.getByRole('button',{name:'独立目录',exact:true})).toBeVisible();await expect(page.getByRole('navigation',{name:'主导航'})).toBeVisible();
- await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();await expect(page.getByRole('button',{name:'添加媒体目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'扫描全部目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'重定位',exact:true}).first()).toBeVisible();await expect(page.getByRole('button',{name:'移除目录',exact:true}).first()).toBeVisible();await expect(page.getByLabel('允许永久删除').first()).toBeVisible();
+ await nav('媒体管理');await expect(page.getByRole('heading',{name:'媒体目录整理权限（默认只读）'})).toBeVisible();await expect(page.getByRole('button',{name:'添加媒体目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'扫描全部目录',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'重定位',exact:true}).first()).toBeVisible();await expect(page.getByRole('button',{name:'移除目录',exact:true}).first()).toBeVisible();await expect(page.getByLabel('允许永久删除').first()).toBeVisible();await page.getByRole('tab',{name:/^回收记录/}).click();await expect(page.getByRole('heading',{name:/^回收记录/})).toBeVisible();
  await page.getByRole('button',{name:'设置',exact:true}).click();await expect(page.getByText('本地媒体库')).toBeVisible();await expect(page.getByRole('combobox',{name:'合成目录规模'})).toHaveCount(0);
  assert.equal(await page.locator('.settings-filter-box').evaluate(el=>getComputedStyle(el).flexDirection),'row');
  await page.getByRole('textbox',{name:'筛选设置分组'}).fill('不存在的设置项xyz');await expect(page.getByText('未找到与「不存在的设置项xyz」匹配的设置项')).toBeVisible();await page.getByRole('button',{name:'清空搜索'}).first().click();
  await page.getByRole('textbox',{name:'筛选设置分组'}).fill('字幕字号');await page.locator('.settings-search-hit').first().click();await expect(page.getByLabel('字幕字号')).toBeVisible();
- await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'播放',exact:true}).click();await expect(page.getByLabel('跳播模式')).toBeVisible();
+ await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'播放',exact:true}).click();await page.getByText('高级播放与键鼠控制').click();await expect(page.getByLabel('跳播模式')).toBeVisible();
  await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'字幕',exact:true}).click();await expect(page.getByLabel('字幕字号')).toBeVisible();
  await page.getByRole('navigation',{name:'设置分组'}).getByRole('button',{name:'快捷键',exact:true}).click();await expect(page.getByText('旋转画面')).toBeVisible();
  await nav('全部媒体');await page.getByRole('button',{name:'筛选',exact:true}).click();await expect(page.getByRole('dialog',{name:'筛选条件'})).toBeVisible();await expect(page.getByRole('group',{name:'观看状态'})).toBeVisible();await expect(page.getByRole('group',{name:'时长筛选'})).toBeVisible();await page.getByRole('button',{name:'关闭筛选',exact:true}).click();
- await page.getByRole('button',{name:'回收站记录',exact:true}).click();await page.getByRole('menuitem',{name:'全部回收记录',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('回收记录');await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.getByRole('button',{name:'一键清除',exact:true}).click();
  await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setContentSize(608,400);});await shot(page,'04-live-compact.png');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 
