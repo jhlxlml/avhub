@@ -4,6 +4,8 @@
 ; user's library directory (`AVHub-data`) or custom data-location pointer
 ; (`avhub-data-location.json`).
 
+!include "LogicLib.nsh"
+
 !ifndef BUILD_UNINSTALLER
   Var avhubOldInstallDir
   Var avhubPreserveDir
