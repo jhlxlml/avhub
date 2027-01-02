@@ -766,6 +766,9 @@ progress {
   border-left: 0;
   box-shadow: -12px 0 36px rgba(0, 0, 0, 0.32), inset 1px 0 0 color-mix(in srgb, var(--text) 9%, transparent);
 }
+html[data-color-scheme=light] .filter-drawer {
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.12), inset 1px 0 0 color-mix(in srgb, var(--text) 7%, transparent);
+}
 
 /* 3. Management Center: Health Overview, Root Cards & Insights */
 .mgmt-health-card {
@@ -838,8 +841,8 @@ progress {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .root-card-perms .perm-toggle.is-danger:has(input:checked) {
-  background: color-mix(in srgb, var(--danger, #e11d48) 14%, transparent);
-  color: var(--danger, #fb7185);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
 }
 .insights-kpi {
   border-radius: 14px;

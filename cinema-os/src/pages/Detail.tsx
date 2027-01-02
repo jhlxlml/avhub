@@ -437,15 +437,22 @@ export function Detail({media:rawMedia,privacy,privacyScope='all',actions,back,o
  const cachedScraperCount=matchedRecord&&scraperGalleryCache.has(matchedRecord.id)?scraperGalleryCache.get(matchedRecord.id)!.filter(item=>!item.cover).length:0;
  const galleryBadgeCount=(tab==='gallery'||!live)?galleryImages.length:Math.max(galleryImages.length,(cover?1:0)+(liveGalleryPaths.length>0?liveGalleryPaths.length:cachedScraperCount)+stills.length);
  const displayBackdropKey=displayBackdrop?artCacheKey(displayBackdrop):'';
+ const lastHeroMediaIdRef=useRef(m.id);
  useEffect(()=>{
+  const sameMedia=lastHeroMediaIdRef.current===m.id;
+  lastHeroMediaIdRef.current=m.id;
   const img=heroArtRef.current;
   if(img?.complete&&img.naturalWidth>0&&displayBackdropKey){
    const next=img.naturalWidth>=img.naturalHeight*1.08?'landscape':'portrait';
    if(heroOrientationCache.size>=160){const oldest=heroOrientationCache.keys().next().value;if(oldest!==undefined)heroOrientationCache.delete(oldest);}
    heroOrientationCache.set(displayBackdropKey,next);
    setHeroOrientation(next);
+  }else if(displayBackdropKey){
+   const cached=heroOrientationCache.get(displayBackdropKey);
+   if(cached)setHeroOrientation(cached);
+   else if(!sameMedia)setHeroOrientation('unknown');
   }else{
-   setHeroOrientation(displayBackdropKey?(heroOrientationCache.get(displayBackdropKey)??'unknown'):'unknown');
+   setHeroOrientation('unknown');
   }
  },[m.id,displayBackdropKey]);
  const portraitHero=Boolean(displayBackdrop&&!hidden&&heroOrientation==='portrait');

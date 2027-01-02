@@ -4269,13 +4269,19 @@ html[data-color-scheme=dark] .hub-seg-btn.is-active {
   width: 288px;
   padding: 8px;
   border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 46px rgba(0, 0, 0, 0.44);
+  border: 0;
   z-index: 60;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+html[data-color-scheme=light] .hub-toolbox-popover {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 14px 38px rgba(15, 23, 42, 0.14);
 }
 .hub-toolbox-head {
   display: flex;
@@ -4375,7 +4381,8 @@ html[data-color-scheme=dark] .hub-seg-btn.is-active {
 }
 
 /* ── MPV Real-Time Console Popover above Playback Dock ── */
-.mpv-console-popover{position:absolute;right:12px;bottom:calc(100% + 10px);width:min(390px,calc(100vw - 32px));padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--surface) 94%,var(--bg));border:1px solid var(--border);box-shadow:0 16px 40px rgba(0,0,0,.38);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);display:flex;flex-direction:column;gap:10px;z-index:45;color:var(--text)}
+.mpv-console-popover{position:absolute;right:12px;bottom:calc(100% + 10px);width:min(390px,calc(100vw - 32px));padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--surface-raised) 90%,transparent);border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 46px rgba(0,0,0,.44);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);display:flex;flex-direction:column;gap:10px;z-index:45;color:var(--text)}
+html[data-color-scheme=light] .mpv-console-popover{background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 14px 38px rgba(15,23,42,.14)}
 .mpv-console-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
 .mpv-console-head strong{display:inline-flex;align-items:center;gap:6px}
 .mpv-console-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
@@ -4414,21 +4421,25 @@ html[data-color-scheme=light] .playback-dock.is-pip{
   width:40px;
   height:40px;
   border-radius:999px;
-  border:1px solid var(--border);
+  border:0;
   background:color-mix(in srgb,var(--surface-raised) 88%,transparent);
   backdrop-filter:blur(16px);
   -webkit-backdrop-filter:blur(16px);
-  color:var(--ink);
+  color:var(--text);
   display:grid;
   place-items:center;
   cursor:pointer;
-  box-shadow:0 10px 28px rgba(0,0,0,.22);
-  transition:transform .16s ease,background .16s ease,bottom .2s ease,border-color .16s ease;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 10%,transparent),0 10px 28px rgba(0,0,0,.22);
+  transition:transform .16s ease,background .16s ease,bottom .2s ease,box-shadow .16s ease;
+}
+html[data-color-scheme=light] .back-to-top-btn{
+  background:color-mix(in srgb,var(--surface) 94%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 8%,transparent),0 8px 22px rgba(15,23,42,.12);
 }
 .back-to-top-btn.has-dock{bottom:136px}
-.back-to-top-btn:hover{transform:translateY(-2px);border-color:var(--accent);color:var(--accent)}
-html[data-color-scheme=light] .media-card .card-title{color:color-mix(in srgb,var(--ink) 96%,#000)}
-html[data-color-scheme=light] .media-card .card-meta{color:color-mix(in srgb,var(--ink) 64%,var(--surface))}
+.back-to-top-btn:hover{transform:translateY(-2px);color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent),0 12px 28px rgba(0,0,0,.24)}
+html[data-color-scheme=light] .media-card .card-title{color:color-mix(in srgb,var(--text) 96%,#000)}
+html[data-color-scheme=light] .media-card .card-meta{color:color-mix(in srgb,var(--text) 64%,var(--surface))}
 @keyframes avhub-modal-pop{from{opacity:0;transform:translateY(6px) scale(.988)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:no-preference){
   html:not([data-reduced-motion=true]) .dialog{animation:avhub-modal-pop .15s cubic-bezier(.22,1,.36,1)}

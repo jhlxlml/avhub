@@ -345,17 +345,43 @@ export async function setLiveActorPortrait(actorId:number,dataUrl:string){
  return res;
 }
 const portraitCache=new Map<string,string>();
+const MAX_CONCURRENT_PORTRAIT=8;
+const portraitQueue:(()=>void)[]=[];
+let activePortraitCount=0;
+function runPortraitSlot<T>(task:()=>Promise<T>):Promise<T>{
+ return new Promise<T>((resolve,reject)=>{
+  const start=()=>{
+   activePortraitCount++;
+   void task().then(resolve,reject).finally(()=>{
+    activePortraitCount=Math.max(0,activePortraitCount-1);
+    const next=portraitQueue.shift();
+    if(next)next();
+   });
+  };
+  if(activePortraitCount<MAX_CONCURRENT_PORTRAIT)start();
+  else portraitQueue.push(start);
+ });
+}
+export function getCachedLivePortrait(path?:string){
+ if(!path||!path.startsWith('/actor-portraits/'))return '';
+ return portraitCache.get(path)??'';
+}
 export async function loadLivePortrait(path:string,signal:AbortSignal){
  if(!path.startsWith('/actor-portraits/'))return '';
  const cached=portraitCache.get(path);
  if(cached)return cached;
- const dataUrl=await readLive(path,signal);
- if(typeof dataUrl==='string'&&dataUrl.startsWith('data:image/')){
-  if(portraitCache.size>400)portraitCache.clear();
-  portraitCache.set(path,dataUrl);
-  return dataUrl;
- }
- return '';
+ return runPortraitSlot(async()=>{
+  if(signal.aborted)return '';
+  const hit=portraitCache.get(path);
+  if(hit)return hit;
+  const dataUrl=await readLive(path,signal);
+  if(typeof dataUrl==='string'&&dataUrl.startsWith('data:image/')){
+   if(portraitCache.size>400)portraitCache.clear();
+   portraitCache.set(path,dataUrl);
+   return dataUrl;
+  }
+  return '';
+ });
 }
 const galleryCache=new Map<string,string>();
 export async function listLiveGallery(mediaId:number,signal:AbortSignal):Promise<string[]>{

@@ -253,6 +253,7 @@ html[data-desktop-overlay="true"] .pl-summary-card{top:68px}
 .private-image{filter:blur(28px) saturate(.45) brightness(.42)!important;transform:scale(1.25)!important}
 .feature-hero.is-private-hero{background-image:none!important;background:radial-gradient(120% 90% at 25% 20%,color-mix(in srgb,var(--accent) 16%,#161a22),#0d1016 70%)!important}
 
+.detail-hero-art{transition:opacity .18s ease}
 .no-poster.is-loading{background:linear-gradient(100deg,color-mix(in srgb,var(--surface) 88%,var(--text) 4%) 25%,color-mix(in srgb,var(--surface) 80%,var(--text) 10%) 50%,color-mix(in srgb,var(--surface) 88%,var(--text) 4%) 75%);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
 @keyframes avhub-pop-in{from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes avhub-backdrop-in{from{opacity:0}to{opacity:1}}

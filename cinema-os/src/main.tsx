@@ -1,5 +1,5 @@
 import {createRoot} from 'react-dom/client';
-import {Fragment,lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {Fragment,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Activity,ArrowUp,Camera,Cloud,FileText,Gauge,Home,Keyboard,LayoutGrid,LibraryBig,Clapperboard,Film,Tv,Sparkles,Heart,History,ListVideo,MessageSquareText,PictureInPicture2,Repeat,ScanLine,FolderCog,Settings as SettingsIcon,Search,EyeOff,Eye,ArrowUpRight,ArrowLeft,Play,Pause,Plus,ChevronLeft,ChevronRight,ChevronDown,SlidersHorizontal,GripVertical,Check,Sun,Moon,PanelLeftClose,PanelLeftOpen,ScanSearch,UsersRound,FolderHeart,CirclePlay,X,Files,RefreshCw,Smartphone,Timer,Trash2,FolderPlus,UserRound,ImagePlus,AlertCircle,Palette,ExternalLink,FileCog,FolderOpen,RotateCcw,RotateCw,Volume2,VolumeX,Bookmark} from 'lucide-react';
 import {Badge,Button,Empty,MediaCard,Modal,Notice,SectionTitle,MoreMenu} from './components/ui';
 import {ContextMenuHost} from './components/ContextMenu';
@@ -230,9 +230,20 @@ function App(){
  useEffect(()=>{const mode=isLightTheme(theme)?'light':'dark';document.documentElement.dataset.theme=theme;document.documentElement.dataset.colorScheme=mode;document.documentElement.dataset.reduced=String(reduced);document.documentElement.dataset.privacy=String(privacy);if(liveMode)document.documentElement.dataset.desktopOverlay='true';void window.cinemaReadOnly?.setTheme?.(mode==='light'&&overlayImmersive?'light-immersive':mode);},[theme,reduced,privacy,liveMode,overlayImmersive]);
  useEffect(()=>{const focusSearch=()=>{if(librarySearch.current)librarySearch.current.focus();else if(actorSearch.current)actorSearch.current.focus();else {const scoped=Array.from(document.querySelectorAll<HTMLInputElement>('main input[aria-label="任务搜索"],main input[aria-label="文件搜索"],main input[aria-label="快照搜索"],main input[aria-label="独立目录搜索"]')).find(input=>input.checkVisibility());if(scoped)scoped.focus();else setSearch(true);}};const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='p'){e.preventDefault();const next=!privacy;setPrivacy(next);notify(next?'隐私模式已开启':'已关闭隐私模式');return;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setSearch(v=>!v);return;}if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();setCollapsed(!collapsed);return;}if(e.altKey&&e.key==='ArrowLeft'&&route.page==='actors'&&actor){e.preventDefault();setActor(null);return;}if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const target=e.target as HTMLElement|null;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable))return;e.preventDefault();focusSearch();return;}if(e.key==='?'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const target=e.target as HTMLElement|null;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable))return;e.preventDefault();setShortcutsOpen(v=>!v);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[route.page,actor,collapsed,privacy]);
  useEffect(()=>{setHomeReady(true);},[]);
- const go=(page:string,id?:string)=>{if(page===route.page&&id===route.id)return;scrolls.current.set(`${route.page}:${route.id||''}`,window.scrollY);routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});routeForward.current=[];setRoute({page,id});if(['all','jav','movie','series','anime','documentary','other','favorites','continue','history','recent','unmatched'].includes(page)){setLastLibrary(page);}requestAnimationFrame(()=>window.scrollTo(0,scrolls.current.get(`${page}:${id||''}`)||0));};
- const back=()=>{const prior=routeHistory.current.pop();if(prior)routeForward.current.push({route,scroll:window.scrollY,library:lastLibrary});setRoute(prior?.route||{page:'home'});if(prior)setLastLibrary(prior.library);requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,prior?.scroll||0);const opener=route.id?document.querySelector<HTMLButtonElement>(`[data-media-id="${CSS.escape(route.id)}"] .card-title`):null;if(opener?.checkVisibility())opener.focus({preventScroll:true});}));};
- const forward=()=>{const next=routeForward.current.pop();if(!next)return;routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});setRoute(next.route);setLastLibrary(next.library);requestAnimationFrame(()=>window.scrollTo(0,next.scroll||0));};
+ const pendingScrollRef=useRef<{top:number;focusId?:string}|null>(null);
+ useLayoutEffect(()=>{
+  const pending=pendingScrollRef.current;
+  if(!pending)return;
+  pendingScrollRef.current=null;
+  window.scrollTo(0,pending.top);
+  if(pending.focusId){
+   const opener=document.querySelector<HTMLButtonElement>(`[data-media-id="${CSS.escape(pending.focusId)}"] .card-title`);
+   if(opener?.checkVisibility())opener.focus({preventScroll:true});
+  }
+ },[route.page,route.id]);
+ const go=(page:string,id?:string)=>{if(page===route.page&&id===route.id)return;scrolls.current.set(`${route.page}:${route.id||''}`,window.scrollY);routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});routeForward.current=[];pendingScrollRef.current={top:scrolls.current.get(`${page}:${id||''}`)||0};setRoute({page,id});if(['all','jav','movie','series','anime','documentary','other','favorites','continue','history','recent','unmatched'].includes(page)){setLastLibrary(page);}};
+ const back=()=>{const prior=routeHistory.current.pop();if(prior)routeForward.current.push({route,scroll:window.scrollY,library:lastLibrary});pendingScrollRef.current={top:prior?.scroll||0,focusId:route.id};setRoute(prior?.route||{page:'home'});if(prior)setLastLibrary(prior.library);};
+ const forward=()=>{const next=routeForward.current.pop();if(!next)return;routeHistory.current.push({route,scroll:window.scrollY,library:lastLibrary});pendingScrollRef.current={top:next.scroll||0};setRoute(next.route);setLastLibrary(next.library);};
  const handleSideNavRef=useRef<(dir:'back'|'forward')=>void>(()=>{});
  handleSideNavRef.current=(dir:'back'|'forward')=>{
   const now=Date.now();
@@ -259,7 +270,7 @@ function App(){
  const detailIdx=route.page==='detail'&&route.id?detailListRef.current.indexOf(route.id):-1;
  const prevDetailId=detailIdx>0?detailListRef.current[detailIdx-1]:'';
  const nextDetailId=detailIdx>=0&&detailIdx<detailListRef.current.length-1?detailListRef.current[detailIdx+1]:'';
- const stepDetail=(targetId:string)=>{if(!targetId)return;setRoute({page:'detail',id:targetId});window.scrollTo(0,0);};
+ const stepDetail=(targetId:string)=>{if(!targetId)return;pendingScrollRef.current={top:0};setRoute({page:'detail',id:targetId});};
  useEffect(()=>{
   if(route.page!=='detail')return;
   const onBracket=(e:KeyboardEvent)=>{
@@ -302,7 +313,6 @@ function App(){
  const detailMediaId=liveMode&&route.page==='detail'&&route.id?.startsWith('live:media:')?Number(route.id.slice('live:media:'.length)):media?.nativeData?.mediaId;
  useEffect(()=>{
   if(!liveMode||route.page!=='detail'||!detailMediaId||!Number.isSafeInteger(detailMediaId))return;
-  window.scrollTo({top:0,behavior:reduced?'auto':'smooth'});
   const controller=new AbortController();
   void live.loadDetail(detailMediaId,controller.signal).then(loaded=>setDetailItem(loaded)).catch(()=>{});
   return ()=>controller.abort();

@@ -1,14 +1,17 @@
 import {useEffect,useState} from 'react';
 import {UserRound} from 'lucide-react';
-import {loadLivePortrait} from '../services/LiveCatalog';
+import {getCachedLivePortrait,loadLivePortrait} from '../services/LiveCatalog';
 
 export function ActorAvatar({name,portrait,alt,privateImage=false,large=false}:{name:string;portrait?:string;alt?:string;privateImage?:boolean;large?:boolean}){
  const needsLive=Boolean(portrait&&portrait.startsWith('/actor-portraits/'));
- const [src,setSrc]=useState<string>(needsLive?'':(portrait||''));
+ const [src,setSrc]=useState<string>(()=>(needsLive?getCachedLivePortrait(portrait):(portrait||'')));
 
  useEffect(()=>{
   if(!portrait){setSrc('');return;}
   if(!portrait.startsWith('/actor-portraits/')){setSrc(portrait);return;}
+  const cached=getCachedLivePortrait(portrait);
+  if(cached){setSrc(cached);return;}
+  setSrc('');
   const controller=new AbortController();
   void loadLivePortrait(portrait,controller.signal).then(dataUrl=>{
    if(!controller.signal.aborted&&dataUrl)setSrc(dataUrl);

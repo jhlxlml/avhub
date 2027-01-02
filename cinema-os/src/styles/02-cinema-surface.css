@@ -1163,7 +1163,7 @@ kbd {
   -webkit-backdrop-filter: blur(22px) saturate(140%);
   box-shadow: 0 14px 36px rgba(0, 0, 0, .28);
   font-size: 12.5px;
-  color: var(--ink);
+  color: var(--text);
 }
 
 .playback-dock.is-error {
@@ -1230,11 +1230,11 @@ kbd {
   padding: 0 10px;
   border-radius: 999px;
   font-size: 11.5px;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   border: 0;
 }
 .playback-dock-win-actions .button:hover {
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 .playback-dock-win-actions .button.primary {
   background: var(--accent);
@@ -1264,8 +1264,8 @@ kbd {
   color: var(--muted);
 }
 .playback-dock-bottom .button:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
 }
 .playback-dock-bottom .playback-dock-play-btn {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -1322,8 +1322,8 @@ kbd {
   color: var(--muted);
 }
 .playback-dock-actions .button:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
 }
 .playback-dock-actions .button:first-child {
   background: color-mix(in srgb, var(--accent) 16%, transparent);

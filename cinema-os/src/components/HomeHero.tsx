@@ -25,14 +25,17 @@ export function HomeHero({media,features,onSelect,actions,onLibrary,onAddFolder,
  const {shown,outgoing,phase,fade,outgoingRef,copyRef,retry}=useFeatureTransition(loadedRequested,rotation,reduced,onSelect);
  const select=(id:string)=>{if(id===requestedId&&phase==='error')retry();else setRequestedId(id);};
  const currentArtKey=shown?.backdrop?artCacheKey(shown.backdrop):'';
- const heroRef=useRef<HTMLElement>(null),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),[visible,setVisible]=useState(true),[active,setActive]=useState(()=>!document.hidden&&document.hasFocus()),[portraitState,setPortraitState]=useState<{key:string;portrait:boolean}>(()=>({key:currentArtKey,portrait:currentArtKey?(homePortraitCache.get(currentArtKey)??false):false}));
+ const heroRef=useRef<HTMLElement>(null),lastHeroIdRef=useRef(shown?.id??''),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),[visible,setVisible]=useState(true),[active,setActive]=useState(()=>!document.hidden&&document.hasFocus()),[portraitState,setPortraitState]=useState<{key:string;portrait:boolean}>(()=>({key:currentArtKey,portrait:currentArtKey?(homePortraitCache.get(currentArtKey)??false):false}));
  const portraitArt=Boolean(currentArtKey&&(portraitState.key===currentArtKey?portraitState.portrait:homePortraitCache.get(currentArtKey)===true));
  useEffect(()=>{
+  const sameMedia=lastHeroIdRef.current===(shown?.id??'');
+  lastHeroIdRef.current=shown?.id??'';
   const src=shown?.backdrop;
   if(!src||!currentArtKey){setPortraitState({key:'',portrait:false});return;}
   const cached=homePortraitCache.get(currentArtKey);
   if(cached!==undefined){setPortraitState({key:currentArtKey,portrait:cached});return;}
-  setPortraitState({key:currentArtKey,portrait:false});
+  if(!sameMedia)setPortraitState({key:currentArtKey,portrait:false});
+  else setPortraitState(prev=>({key:currentArtKey,portrait:prev.portrait}));
   let cancelled=false;
   const img=new Image();
   img.onload=()=>{
@@ -41,10 +44,10 @@ export function HomeHero({media,features,onSelect,actions,onLibrary,onAddFolder,
    homePortraitCache.set(currentArtKey,isPortrait);
    if(!cancelled)setPortraitState({key:currentArtKey,portrait:isPortrait});
   };
-  img.onerror=()=>{if(!cancelled)setPortraitState({key:currentArtKey,portrait:false});};
+  img.onerror=()=>{if(!cancelled&&!sameMedia)setPortraitState({key:currentArtKey,portrait:false});};
   img.src=src;
   return ()=>{cancelled=true;};
- },[currentArtKey,shown?.backdrop]);
+ },[currentArtKey,shown?.backdrop,shown?.id]);
  const nextId=features.length>1?features[(features.findIndex(item=>item.id===shown?.id)+1)%features.length].id:undefined;
  useEffect(()=>{const update=()=>setActive(!document.hidden&&document.hasFocus());window.addEventListener('focus',update);window.addEventListener('blur',update);document.addEventListener('visibilitychange',update);return()=>{window.removeEventListener('focus',update);window.removeEventListener('blur',update);document.removeEventListener('visibilitychange',update);};},[]);
  useEffect(()=>{const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting),{threshold:0});if(heroRef.current)observer.observe(heroRef.current);return()=>observer.disconnect();},[]);
