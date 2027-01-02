@@ -81,7 +81,7 @@
                 RMDir "$avhubPreserveDir"
                 Quit
               ${EndIf}
-              MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "检测到 AVHub 正在运行或片库数据目录被占用。$\r$\n$\r$\n请先完全退出 AVHub 后点击「重试」，以保护你的原有数据在升级安装期间不被清理。" IDRETRY avhub_retry_move
+              MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "AVHub is still running or its data folder is locked.$\r$\n$\r$\nPlease close AVHub completely and click Retry so your library data can be preserved safely during upgrade." IDRETRY avhub_retry_move
               RMDir "$avhubPreserveDir"
               Quit
             ${EndIf}
@@ -137,7 +137,9 @@
     ${EndIf}
   !macroend
 
-  Function .onUserAbort
+  !define MUI_CUSTOMFUNCTION_ABORT avhubOnAbort
+
+  Function avhubOnAbort
     !insertmacro avhubRestoreToOldDir
   FunctionEnd
 
