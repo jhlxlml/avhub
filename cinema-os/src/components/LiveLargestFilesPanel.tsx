@@ -39,11 +39,12 @@ export function LiveLargestFilesPanel({active,roots,revision,onReload,onOpenMedi
 
  const resLabel=(w:number,h:number)=>{const s=Math.min(w,h);return s>=4320?'8K':s>=2160?'4K':s>=1440?'2K':s>=1080?'1080P':s>=720?'720P':s>0?'SD':'-';};
 
- const clearableBytes=(cacheStats?.hover_previews.bytes??0)+(cacheStats?.storyboards.bytes??0)+(cacheStats?.native_captures.bytes??0)+(cacheStats?.ai_temp.bytes??0);
- const clearableFiles=(cacheStats?.hover_previews.files??0)+(cacheStats?.storyboards.files??0)+(cacheStats?.native_captures.files??0)+(cacheStats?.ai_temp.files??0);
+ const clearableBytes=(cacheStats?.hd_thumbs.bytes??0)+(cacheStats?.hover_previews.bytes??0)+(cacheStats?.storyboards.bytes??0)+(cacheStats?.native_captures.bytes??0)+(cacheStats?.ai_temp.bytes??0);
+ const clearableFiles=(cacheStats?.hd_thumbs.files??0)+(cacheStats?.hover_previews.files??0)+(cacheStats?.storyboards.files??0)+(cacheStats?.native_captures.files??0)+(cacheStats?.ai_temp.files??0);
  const cacheBuckets=cacheStats?[
   {label:'缩略图索引',files:cacheStats.thumbs.files,bytes:cacheStats.thumbs.bytes,clearable:false},
   {label:'作品画廊',files:cacheStats.gallery.files,bytes:cacheStats.gallery.bytes,clearable:false},
+  {label:'高清详情帧缓存',files:cacheStats.hd_thumbs.files,bytes:cacheStats.hd_thumbs.bytes,clearable:true},
   {label:'时间轴预览',files:cacheStats.storyboards.files,bytes:cacheStats.storyboards.bytes,clearable:true},
   {label:'悬停预览',files:cacheStats.hover_previews.files,bytes:cacheStats.hover_previews.bytes,clearable:true},
   {label:'临时抓帧/AI 缓存',files:cacheStats.native_captures.files+cacheStats.ai_temp.files,bytes:cacheStats.native_captures.bytes+cacheStats.ai_temp.bytes,clearable:true},

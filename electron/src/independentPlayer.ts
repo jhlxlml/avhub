@@ -766,6 +766,20 @@ export class IndependentPlayer{
       await this.toast(s,`音效预设：${labels[mode]}`,1.6);
       return {ok:true,value:mode};
     }
+    if(action==='sub-scale'){
+      if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value))throw new Error('字幕字号参数无效');
+      const v=Math.max(0.4,Math.min(2.5,Math.round(request.value*10)/10));
+      await s.client.command(['set_property','sub-scale',v]);
+      await this.toast(s,`字幕字号 ${v.toFixed(1)}×`,1.4);
+      return {ok:true,value:v};
+    }
+    if(action==='sub-pos'){
+      if(s.stopped||typeof request.value!=='number'||!Number.isFinite(request.value))throw new Error('字幕位置参数无效');
+      const v=Math.max(50,Math.min(100,Math.round(request.value)));
+      await s.client.command(['set_property','sub-pos',v]);
+      await this.toast(s,`字幕位置 ${v}%`,1.4);
+      return {ok:true,value:v};
+    }
     if(action==='reset-video'){
       if(s.stopped)throw new Error('播放窗口已关闭');
       await Promise.all([
@@ -775,6 +789,8 @@ export class IndependentPlayer{
         s.client.command(['set_property','gamma',0]).catch(()=>{}),
         s.client.command(['set_property','sub-delay',0]).catch(()=>{}),
         s.client.command(['set_property','audio-delay',0]).catch(()=>{}),
+        s.client.command(['set_property','sub-scale',1]).catch(()=>{}),
+        s.client.command(['set_property','sub-pos',100]).catch(()=>{}),
         s.client.command(['set_property','af','']).catch(()=>{}),
       ]);
       await this.toast(s,'已恢复原画与原声默认参数',1.6);

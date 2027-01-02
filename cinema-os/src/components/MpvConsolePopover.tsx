@@ -3,7 +3,7 @@ import {Bookmark,Camera,Gauge,Repeat,RotateCcw,RotateCw,Scissors,SlidersHorizont
 import {Button} from './ui';
 import {addLiveBookmark,exportLiveClip,formatBytes,formatClock} from '../services/LiveCatalog';
 
-type ConsoleControl=(action:'seek-relative'|'screenshot'|'ab-loop'|'speed-up'|'pip-size'|'pip-corner'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',value?:number)=>Promise<void>;
+type ConsoleControl=(action:'seek-relative'|'screenshot'|'ab-loop'|'speed-up'|'pip-size'|'pip-corner'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'audio-delay'|'audio-preset'|'reset-video',value?:number)=>Promise<void>;
 
 export function MpvConsolePopover({
  mediaId,
@@ -32,6 +32,12 @@ export function MpvConsolePopover({
  const [gamma,setGamma]=useState(0);
  const [subDelay,setSubDelay]=useState(0);
  const [audioDelay,setAudioDelay]=useState(0);
+ const [subScale,setSubScale]=useState<number>(()=>{
+  try{const v=Number(localStorage.getItem('cinema-os-v2:mpv-sub-scale')||'1');return Number.isFinite(v)&&v>=0.4&&v<=2.5?Math.round(v*10)/10:1;}catch{return 1;}
+ });
+ const [subPos,setSubPos]=useState<number>(()=>{
+  try{const v=Number(localStorage.getItem('cinema-os-v2:mpv-sub-pos')||'100');return Number.isFinite(v)&&v>=50&&v<=100?Math.round(v):100;}catch{return 100;}
+ });
  const [audioPreset,setAudioPreset]=useState<0|1|2>(()=>{
   try{const v=Number(localStorage.getItem('cinema-os-v2:mpv-audio-preset')||'0');return v===1||v===2?v:0;}catch{return 0;}
  });
@@ -85,9 +91,23 @@ export function MpvConsolePopover({
   onNotify(clean>0?`已设本剧片头跳过：${formatClock(clean)}（后续剧集起播自动跳过）`:'已清除本剧片头跳过设置。');
  };
 
+ const updateSubScale=(nextRaw:number)=>{
+  const next=Math.max(0.4,Math.min(2.5,Math.round(nextRaw*10)/10));
+  setSubScale(next);
+  try{localStorage.setItem('cinema-os-v2:mpv-sub-scale',String(next));}catch{}
+  void onControl('sub-scale',next).catch(()=>{});
+ };
+
+ const updateSubPos=(nextRaw:number)=>{
+  const next=Math.max(50,Math.min(100,Math.round(nextRaw)));
+  setSubPos(next);
+  try{localStorage.setItem('cinema-os-v2:mpv-sub-pos',String(next));}catch{}
+  void onControl('sub-pos',next).catch(()=>{});
+ };
+
  const resetAll=()=>{
-  setBrightness(0);setContrast(0);setSaturation(0);setGamma(0);setSubDelay(0);setAudioDelay(0);setAudioPreset(0);
-  try{localStorage.setItem('cinema-os-v2:mpv-audio-preset','0');}catch{}
+  setBrightness(0);setContrast(0);setSaturation(0);setGamma(0);setSubDelay(0);setAudioDelay(0);setAudioPreset(0);setSubScale(1);setSubPos(100);
+  try{localStorage.setItem('cinema-os-v2:mpv-audio-preset','0');localStorage.setItem('cinema-os-v2:mpv-sub-scale','1');localStorage.setItem('cinema-os-v2:mpv-sub-pos','100');}catch{}
   void onControl('reset-video').then(()=>onNotify('已恢复 MPV 原画与原声默认参数。')).catch(()=>{});
  };
 
@@ -182,6 +202,17 @@ export function MpvConsolePopover({
      <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>stepDelay('audio-delay',audioDelay,0,10,setAudioDelay)}>0</Button>
      <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>stepDelay('audio-delay',audioDelay,0.05,10,setAudioDelay)}>+0.05s</Button>
      <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} onClick={()=>stepDelay('audio-delay',audioDelay,0.2,10,setAudioDelay)}>+0.2s</Button>
+    </div>
+   </div>
+   <div className="mpv-console-delay-row">
+    <span>字幕字号 / 位置 <strong>{subScale.toFixed(1)}× · {subPos}%</strong></span>
+    <div className="actions" style={{gap:4}}>
+     <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} title="缩小字幕" onClick={()=>updateSubScale(subScale-0.1)}>A−</Button>
+     <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} title="重置字幕字号" onClick={()=>updateSubScale(1)}>1.0×</Button>
+     <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} title="放大字幕" onClick={()=>updateSubScale(subScale+0.1)}>A+</Button>
+     <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} title="上移字幕位置" onClick={()=>updateSubPos(subPos-3)}>↑</Button>
+     <Button style={{minHeight:24,padding:'2px 7px',fontSize:11}} title="下移字幕位置" onClick={()=>updateSubPos(subPos+3)}>↓</Button>
+     {subPos!==100&&<Button style={{minHeight:24,padding:'2px 6px',fontSize:11}} title="恢复底部默认位置" onClick={()=>updateSubPos(100)}>底</Button>}
     </div>
    </div>
    <div className="mpv-console-delay-row">

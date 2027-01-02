@@ -14,7 +14,7 @@ import { previousDirectory,rememberDirectory,type DirectoryPurpose } from './dir
 import {configName,readDataLocation,writeDataLocation,writableDirectory,migrationConfig,type DataMigration} from './dataLocation';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
-import { existsSync } from 'node:fs';
+import { existsSync, renameSync, rmdirSync } from 'node:fs';
 import path from 'node:path';
 import { mkdir,realpath,stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -394,10 +394,28 @@ ipcMain.handle('avhub:open-release',async(event,tag:unknown,format:unknown)=>{
   await shell.openExternal(format===undefined?`https://github.com/jhlxlml/avhub/releases/tag/${tag}`:`https://github.com/jhlxlml/avhub/releases/download/${tag}/${filename}`);return {ok:true};
 });
 
+function recoverPreservedUpgradeData(): void {
+  const cleanHome = dataHome.replace(/[\\/]+$/, '');
+  for (const suffix of ['.avhub-preserve', '.avhub-uninst-preserve']) {
+    const preserveDir = `${cleanHome}${suffix}`;
+    if (!existsSync(preserveDir)) continue;
+    const preservedData = path.join(preserveDir, 'AVHub-data');
+    if (existsSync(preservedData) && !existsSync(path.join(defaultDataDir, 'library.db')) && !existsSync(defaultDataDir)) {
+      try { renameSync(preservedData, defaultDataDir); } catch {}
+    }
+    const preservedConfig = path.join(preserveDir, configName);
+    if (existsSync(preservedConfig) && !existsSync(dataConfigFile)) {
+      try { renameSync(preservedConfig, dataConfigFile); } catch {}
+    }
+    try { rmdirSync(preserveDir); } catch {}
+  }
+}
+
 function chooseDataDirectory(): string {
   if (process.env.AVHUB_DATA_DIR) {
     return writableDirectory(path.resolve(process.env.AVHUB_DATA_DIR));
   }
+  recoverPreservedUpgradeData();
   const configured=readDataLocation(dataConfigFile);
   if(configured){pendingDataMigration=configured.pending;return writableDirectory(configured.directory);}
   const profileLegacy=path.join(!isPackaged&&process.env.AVHUB_APP_HOME?dataHome:app.getPath('userData'),'data');

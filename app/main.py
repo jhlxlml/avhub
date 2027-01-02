@@ -313,7 +313,13 @@ def bootstrap() -> None:
           CREATE INDEX IF NOT EXISTS media_size_added ON media(size DESC,id DESC) WHERE missing=0;
           CREATE INDEX IF NOT EXISTS media_duration_added ON media(duration DESC,id DESC) WHERE missing=0;
           CREATE INDEX IF NOT EXISTS media_series_order ON media(series_id,season,episode,id) WHERE missing=0 AND series_id IS NOT NULL;
+          CREATE INDEX IF NOT EXISTS media_modified_order ON media(missing,modified DESC,id DESC);
+          CREATE INDEX IF NOT EXISTS media_rating_order ON media(missing,rating DESC,created_at DESC,id DESC);
+          CREATE INDEX IF NOT EXISTS media_ext_added ON media(missing,ext,created_at DESC,id DESC);
+          CREATE INDEX IF NOT EXISTS media_resolution_added ON media(missing,height DESC,width DESC,id DESC);
           CREATE INDEX IF NOT EXISTS idx_catalog_meta_type_status ON media_catalog_meta(media_type,metadata_status,media_id);
+          CREATE INDEX IF NOT EXISTS idx_catalog_meta_release_date ON media_catalog_meta(media_type,release_date DESC,media_id);
+          CREATE INDEX IF NOT EXISTS idx_catalog_meta_year ON media_catalog_meta(year DESC,media_id);
         ''')
         bm_columns = {row[1] for row in db.execute('PRAGMA table_info(media_bookmarks)')}
         if 'end_position' not in bm_columns:
@@ -1014,13 +1020,17 @@ native_prepare=NativePrepare(lambda:DATA,native_sources)
 async def background_lifespan(app):
     task=None
     async def sweep():
+        ticks=0
         while True:
             await asyncio.sleep(10)
+            ticks+=1
             # One transient OS/cache error must not stop the other maintenance
             # step or permanently retire the ten-second loop. No mutation is
             # replayed here: these are the existing idempotent sweeps only.
             await service_lifecycle.attempt('playback-sweep',playback.sweep)
             await service_lifecycle.attempt('data-sweep',data_jobs.sweep)
+            if ticks%6==0 and os.environ.get('AVHUB_HEADLESS_TEST')!='1':
+                await service_lifecycle.attempt('auto-backup',lambda:trigger_auto_backup(False))
     try:
         error=await service_lifecycle.attempt('covers-start',thumbnail_service.start,threaded=False)
         if error:raise error
@@ -1660,6 +1670,80 @@ def create_backup(full: bool = False, thumbnails: bool = False):
         if full:snapshot.unlink(missing_ok=True)
     return FileResponse(destination, filename=destination.name, media_type="application/zip" if full else "application/vnd.sqlite3",
                         background=BackgroundTask(destination.unlink, missing_ok=True))
+
+
+AUTO_BACKUP_RETENTION = 7
+
+
+def _list_auto_backups() -> list[dict[str, Any]]:
+    auto_dir = DATA / "auto-backups"
+    if not auto_dir.is_dir():
+        return []
+    entries: list[dict[str, Any]] = []
+    for p in auto_dir.iterdir():
+        try:
+            if not p.is_file() or p.is_symlink() or not p.name.startswith("avhub-auto-") or p.suffix != ".db":
+                continue
+            st = p.stat()
+            entries.append({"name": p.name, "size": st.st_size, "modified": int(st.st_mtime * 1000)})
+        except OSError:
+            continue
+    entries.sort(key=lambda item: item["modified"], reverse=True)
+    return entries
+
+
+@app.get("/api/backup/auto")
+def list_auto_backups():
+    items = _list_auto_backups()
+    today_prefix = f"avhub-auto-{datetime.now().strftime('%Y%m%d')}-"
+    today_done = any(it["name"].startswith(today_prefix) for it in items)
+    return {
+        "retention": AUTO_BACKUP_RETENTION,
+        "today_done": today_done,
+        "total_bytes": sum(it["size"] for it in items),
+        "items": items,
+    }
+
+
+@app.post("/api/backup/auto")
+def trigger_auto_backup(force: bool = False):
+    if scanner.busy():
+        return {"ok": False, "created": False, "skipped": "scanning", "items": _list_auto_backups()}
+    with read_connection() as db:
+        media_count = int(db.execute("SELECT COUNT(*) FROM media").fetchone()[0])
+    if media_count == 0 and not force:
+        return {"ok": True, "created": False, "skipped": "empty", "items": _list_auto_backups()}
+    existing = _list_auto_backups()
+    today_prefix = f"avhub-auto-{datetime.now().strftime('%Y%m%d')}-"
+    if not force and any(it["name"].startswith(today_prefix) for it in existing):
+        return {"ok": True, "created": False, "skipped": "today_exists", "items": existing}
+    auto_dir = DATA / "auto-backups"
+    auto_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest = auto_dir / f"avhub-auto-{stamp}.db"
+    if dest.exists():
+        dest = auto_dir / f"avhub-auto-{stamp}-{uuid.uuid4().hex[:4]}.db"
+    try:
+        with backup_snapshot(dest):
+            pass
+    except Exception as exc:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(500, f"自动备份失败：{exc}") from exc
+    items = _list_auto_backups()
+    for stale in items[AUTO_BACKUP_RETENTION:]:
+        try:
+            (auto_dir / stale["name"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+    items = _list_auto_backups()
+    return {
+        "ok": True,
+        "created": True,
+        "name": dest.name,
+        "retention": AUTO_BACKUP_RETENTION,
+        "total_bytes": sum(it["size"] for it in items),
+        "items": items,
+    }
 
 
 def _build_nfo_xml(row: dict, actors: list[str]) -> str:
@@ -4315,10 +4399,27 @@ def preview_cache_status():
             except OSError:
                 continue
         return {'files': count, 'bytes': total}
+    thumbs_count, thumbs_bytes, hd_count, hd_bytes = 0, 0, 0, 0
+    thumbs_dir = DATA / 'thumbs'
+    if thumbs_dir.is_dir():
+        for p in thumbs_dir.iterdir():
+            try:
+                if not p.is_file() or p.is_symlink():
+                    continue
+                sz = p.stat().st_size
+                if p.name.endswith('.hd2.jpg') or p.name.endswith('.hd.jpg'):
+                    hd_count += 1
+                    hd_bytes += sz
+                else:
+                    thumbs_count += 1
+                    thumbs_bytes += sz
+            except OSError:
+                continue
     return {
         'hover_previews': measure(DATA / 'hover-previews'),
         'storyboards': measure(DATA / 'storyboards'),
-        'thumbs': measure(DATA / 'thumbs'),
+        'thumbs': {'files': thumbs_count, 'bytes': thumbs_bytes},
+        'hd_thumbs': {'files': hd_count, 'bytes': hd_bytes},
         'gallery': measure(DATA / 'gallery', recursive=True),
         'native_captures': measure(DATA / 'native-captures', recursive=True),
         'ai_temp': measure(DATA / 'ai-subtitles-tmp', recursive=True),
@@ -4338,6 +4439,20 @@ def clear_preview_cache():
             try:
                 resolved = p.resolve()
                 if folder in resolved.parents and resolved.is_file() and not p.is_symlink():
+                    sz = resolved.stat().st_size
+                    resolved.unlink(missing_ok=True)
+                    removed += 1
+                    freed += sz
+            except OSError:
+                continue
+    thumbs_dir = (DATA / 'thumbs').resolve()
+    if thumbs_dir.is_dir():
+        for p in list(thumbs_dir.iterdir()):
+            try:
+                if not (p.name.endswith('.hd2.jpg') or p.name.endswith('.hd.jpg')) or p.is_symlink():
+                    continue
+                resolved = p.resolve()
+                if resolved.parent == thumbs_dir and resolved.is_file():
                     sz = resolved.stat().st_size
                     resolved.unlink(missing_ok=True)
                     removed += 1

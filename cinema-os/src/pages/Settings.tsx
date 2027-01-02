@@ -3,7 +3,7 @@ import {Palette,PlayCircle,Subtitles,HardDrive,Keyboard,Info,Check,Copy,FolderOp
 import {homeRotationDefaults,type HomeRotation} from '../hooks/useHomeRotation';
 import {usePreference} from '../hooks/usePreference';
 import type {PlaybackPreferences} from '../hooks/usePlaybackPreferences';
-import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,importLiveExternalHistory,retryLiveThumbnail,runLiveAppCommand,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails,type LiveCompanionStatus} from '../services/LiveCatalog';
+import {chooseLiveFolder,cleanupLiveStorage,exportLiveNfo,fetchLiveAutoBackups,getLiveDataLocation,getLiveDiagnostics,getLiveFailedThumbnails,getLivePreferences,getLiveScreenshotSettings,getLiveStorage,getLiveThumbnailStatus,importLiveExternalHistory,retryLiveThumbnail,runLiveAppCommand,runLiveAutoBackup,runLiveCompanion,saveLivePreferences,saveLiveScreenshotSettings,toggleLiveThumbnails,type LiveAutoBackupStatus,type LiveCompanionStatus} from '../services/LiveCatalog';
 import {generateQrMatrix,qrMatrixToSvgPath} from '../lib/qrcode';
 import {PreviewDesktopTools} from './PreviewDesktopTools';
 import {Badge,Button,Notice,SectionTitle} from '../components/ui';
@@ -98,6 +98,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
  const [liveBusy,setLiveBusy]=useState(false);
  const [dataLoc,setDataLoc]=useState<{current:string;default:string;next:string;locked:boolean}|null>(null);
  const [storageInfo,setStorageInfo]=useState<Record<string,unknown>|null>(null);
+ const [autoBackupInfo,setAutoBackupInfo]=useState<LiveAutoBackupStatus|null>(null);
  const [thumbStatus,setThumbStatus]=useState<Record<string,unknown>|null>(null);
  const [failedThumbs,setFailedThumbs]=useState<{id:number;title:string;reason:string}[]>([]);
  const [diagnostics,setDiagnostics]=useState<Record<string,unknown>|null>(null);
@@ -123,6 +124,7 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
   if(group==='存储与备份'){
    void getLiveDataLocation().then(setDataLoc).catch(()=>{});
    void getLiveStorage(controller.signal).then(setStorageInfo).catch(()=>{});
+   void fetchLiveAutoBackups(controller.signal).then(setAutoBackupInfo).catch(()=>{});
    void getLiveThumbnailStatus(controller.signal).then(setThumbStatus).catch(()=>{});
    void getLiveFailedThumbnails(controller.signal).then(res=>{
     const list=Array.isArray(res.items)?res.items:[];
@@ -431,6 +433,16 @@ export function Settings({liveMode=false,defaultStartPage='home',setDefaultStart
      {onExportBackup&&<div className="settings-group">
       <h2 className="settings-group-title">数据备份与恢复</h2>
       <div className="settings-card">
+       <div className="setting-row">
+        <div>
+         <h3>每日自动轻量备份 {autoBackupInfo?.today_done&&<Badge tone="green">今日已备份</Badge>}</h3>
+         <p>{autoBackupInfo&&autoBackupInfo.items.length>0?`已自动保留最近 ${autoBackupInfo.items.length} / ${autoBackupInfo.retention} 份数据库快照（共 ${formatBytes(autoBackupInfo.total_bytes)}），最新：${new Date(autoBackupInfo.items[0].modified).toLocaleString('zh-CN')} · 位于数据目录 auto-backups`:'每天首次启动自动静默备份评分、收藏、片单、书签与观影笔记（仅几 MB，滚动保留最近 7 份）'}</p>
+        </div>
+        <div className="actions">
+         <Button disabled={liveBusy} onClick={async()=>{setLiveBusy(true);try{const res=await runLiveAutoBackup(true);const refreshed=await fetchLiveAutoBackups();setAutoBackupInfo(refreshed);notify(res.created?`已生成轻量快照：${String(res.name??'')}`:'当前扫描进行中，请稍后重试。');}catch(err){notify(err instanceof Error?err.message:'自动备份失败');}finally{setLiveBusy(false);}}}>立即快照</Button>
+         <Button onClick={()=>void runLiveAppCommand('data-folder').catch(err=>notify(err instanceof Error?err.message:'无法打开目录'))}><FolderOpen size={14}/>打开目录</Button>
+        </div>
+       </div>
        <div className="setting-row">
         <div><h3>导出备份</h3><p>保存媒体库索引、收藏、片单与自定义封面</p></div>
         <div className="actions">

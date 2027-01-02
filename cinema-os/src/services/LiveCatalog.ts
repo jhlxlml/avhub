@@ -28,7 +28,7 @@ declare global {
    play?:(mediaId:number,start?:number,paused?:boolean,replace?:boolean,notice?:string,upNext?:string)=>Promise<unknown>;
    showPlayback?:(session:string)=>Promise<unknown>;
    closePlayback?:(session:string)=>Promise<unknown>;
-   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',session:string,value?:number)=>Promise<unknown>;
+   controlPlayback?:(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'audio-delay'|'audio-preset'|'reset-video',session:string,value?:number)=>Promise<unknown>;
    onPlaybackState?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackEvent?:(listener:(value:unknown)=>void)=>()=>void;
    onPlaybackClosed?:(listener:(value:unknown)=>void)=>()=>void;
@@ -188,7 +188,7 @@ export async function closeLivePlayback(session:string){
  if(!bridge?.closePlayback)return;
  await bridge.closePlayback(session);
 }
-export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'audio-delay'|'audio-preset'|'reset-video',session:string,value?:number){
+export async function controlLivePlayback(action:'toggle-pause'|'toggle-mute'|'toggle-pip'|'pip-size'|'pip-corner'|'seek'|'seek-relative'|'bookmark'|'screenshot'|'ab-loop'|'frame-step'|'frame-back-step'|'speed-down'|'speed-up'|'speed-reset'|'brightness'|'contrast'|'saturation'|'gamma'|'sub-delay'|'sub-scale'|'sub-pos'|'audio-delay'|'audio-preset'|'reset-video',session:string,value?:number){
  const bridge=window.cinemaReadOnly;
  if(!bridge?.controlPlayback)return;
  await bridge.controlPlayback(action,session,value);
@@ -568,7 +568,7 @@ export async function fetchLiveJournalByDate(date:string,signal?:AbortSignal):Pr
  });
  return {date:text(raw.date)||date,count:number(raw.count,items.length),total_duration_seconds:number(raw.total_duration_seconds),items};
 }
-export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number};gallery:{files:number;bytes:number};native_captures:{files:number;bytes:number};ai_temp:{files:number;bytes:number}};
+export type LivePreviewCacheStats={hover_previews:{files:number;bytes:number};storyboards:{files:number;bytes:number};thumbs:{files:number;bytes:number};hd_thumbs:{files:number;bytes:number};gallery:{files:number;bytes:number};native_captures:{files:number;bytes:number};ai_temp:{files:number;bytes:number}};
 export async function reingestLiveSidecar(mediaId:number){
  return object(await mutateLive('POST',`/api/media/${mediaId}/reingest-sidecar`));
 }
@@ -578,7 +578,21 @@ export async function reingestLiveRootSidecars(rootId:number){
 export async function fetchLivePreviewCache(signal?:AbortSignal):Promise<LivePreviewCacheStats>{
  const raw=object(await readLive('/api/storage/preview-cache',signal??new AbortController().signal));
  const bucket=(v:unknown)=>{const o=v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};return {files:number(o.files),bytes:number(o.bytes)};};
- return {hover_previews:bucket(raw.hover_previews),storyboards:bucket(raw.storyboards),thumbs:bucket(raw.thumbs),gallery:bucket(raw.gallery),native_captures:bucket(raw.native_captures),ai_temp:bucket(raw.ai_temp)};
+ return {hover_previews:bucket(raw.hover_previews),storyboards:bucket(raw.storyboards),thumbs:bucket(raw.thumbs),hd_thumbs:bucket(raw.hd_thumbs),gallery:bucket(raw.gallery),native_captures:bucket(raw.native_captures),ai_temp:bucket(raw.ai_temp)};
+}
+export type LiveAutoBackupItem={name:string;size:number;modified:number};
+export type LiveAutoBackupStatus={retention:number;today_done:boolean;total_bytes:number;items:LiveAutoBackupItem[]};
+export async function fetchLiveAutoBackups(signal?:AbortSignal):Promise<LiveAutoBackupStatus>{
+ const raw=object(await readLive('/api/backup/auto',signal??new AbortController().signal));
+ const items=array(raw.items??[]).flatMap(v=>{
+  const o=object(v);
+  const name=text(o.name);
+  return name?[{name,size:number(o.size),modified:number(o.modified)}]:[];
+ });
+ return {retention:number(raw.retention,7),today_done:Boolean(raw.today_done),total_bytes:number(raw.total_bytes),items};
+}
+export async function runLiveAutoBackup(force=false){
+ return object(await mutateLive('POST',force?'/api/backup/auto?force=true':'/api/backup/auto'));
 }
 export async function clearLivePreviewCache(){
  return object(await mutateLive('POST','/api/storage/preview-cache/clear'));
